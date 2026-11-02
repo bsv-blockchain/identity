@@ -62,9 +62,13 @@
         earlier.last().body
       } else { [] }
       set text(size: 8.5pt, fill: ink-soft, font: "Libertinus Serif")
+      // Long document titles crowd the current section in running headers.
+      // Keep the complete title on the title page and in document metadata.
+      let running-title = if title.len() > 64 { title.split(":").first() } else { title }
       grid(
         columns: (1fr, auto),
-        align(left, emph(title)),
+        column-gutter: 5mm,
+        align(left, emph(running-title)),
         align(right, emph(current)),
       )
       v(-2mm)
@@ -112,6 +116,7 @@
   set list(indent: 0.6em, spacing: 0.62em, marker: text(fill: ink-soft, [•]))
   set enum(indent: 0.6em, spacing: 0.62em)
   show table: set text(size: 9.5pt)
+  show table: set par(justify: false)
   set table(stroke: (x, y) => (top: if y <= 1 { 0.5pt + rule-col }, bottom: 0.5pt + rule-col))
 
   // Title block, then a rule. No separate title page: these documents run from

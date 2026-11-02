@@ -1,0 +1,47 @@
+# ADR 0001: private-credential reuse boundaries
+
+Date: 11 September 2026. Status: proposed; production component selections pending.
+
+Review item: R08. Related: [evidence plan](../identity-evidence-plan.md), [critical assessment](../../privado-billions-review-response.md).
+
+## Context
+
+The [specification](../../whitepaper.md) fixes BSV control and authentication interfaces and the complete §10 proof relation. Privado/iden3 offers overlapping credential, profile, circuit and status infrastructure. The educational [PoC](../../zk-proofs-and-poc.md) already uses Circom tooling, `iden3/go-rapidsnark` verification and `iden3/go-iden3-crypto` Poseidon; reuse is not a new principle for this repository.
+
+Those imports do not establish compatibility with `poseidon-commit-v2`, private current-device authorization, authenticated RP scope binding, BSV state resolution or receipt-bound migration. The comparison source pin is evidence for selected circuit observations, not a production dependency selection.
+
+## Decision boundary
+
+Preserve the normative interfaces and proof relation while evaluating reuse. No wholesale stack adoption, circuit modification, biometric gallery or new chain adapter is approved by this record. No implementation or license clearance is claimed.
+
+The alternatives are:
+
+| Alternative | What it could reuse | What still needs evidence |
+|---|---|---|
+| Selective component reuse | Parsers, schema utilities, cryptographic primitives, tree/witness tooling or compatible proof components. | Exact versions and licenses; canonical encodings, caller policies, side channels and integration tests. |
+| Bridged integration | Existing credential issuance or verifier infrastructure behind explicit BSV adapters. | Authenticated state mapping, credential-format boundaries, device authority, transcript privacy and any extra trusted operator. |
+| Separate implementation | Code for relations or lifecycle rules not met by selected components, retaining suitable lower-level libraries. | Necessity of each new component, equivalent tests, maintenance cost and independent review of the composition. |
+
+Changing a DID prefix does not establish protocol compatibility. Separately signed credential formats require their own verification; a source signature does not automatically transfer between encodings. Circuit changes require a fresh assessment of setup artifacts and upstream audit applicability. Chain adapters can change availability, freshness and trust assumptions even when the cryptographic primitive is unchanged.
+
+## Component dispositions
+
+All production choices are **deferred pending evidence**. The table identifies candidate routes, not accepted implementation decisions. After investigation, each row should record one of: reuse unchanged, adapt, reuse lower-level primitives only, implement separately, or defer.
+
+| Area | Candidate route to evaluate | Evidence needed before selection |
+|---|---|---|
+| Credential/schema handling | Reuse unchanged utilities or adapt interfaces. | Claim encodings, canonicalization, signature/attestation binding, format boundaries and pinned dependency licenses. |
+| Status and witness retrieval | Reuse tree primitives; evaluate RHS-style retrieval separately. | Hash parameters, leaf encodings, hidden witness paths, authenticated current roots, updater completeness, failure behavior and retrieval metadata. |
+| Credential-query circuits | Adapt only if the selected relation covers the required obligations; otherwise reuse primitives. | Public/private signal inventory, authenticated scope and credential binding, §10.3(a)-(g) coverage, optional-check policy, setup/key provenance and review scope. |
+| Identity/authentication | Evaluate primitives and adapters against the existing BSV interfaces. | Genesis/profile assumptions versus `did:bsv`, isolated BRC contexts, control/device separation and hidden current-device signatures. |
+| Chain adapters | Evaluate a separate adapter, not an implicit DID-method port. | State authentication, SPV/current-state boundaries, accepted roots, rollback/finality, availability and application transaction binding. |
+| Passport enrolment | Evaluate reusable signature/PKI components before a complete enrolment adapter. | Passive authentication, supported AA algorithms and challenge binding, document coverage, registry admission and atomic transitions. |
+| Lifecycle and CDD | Evaluate existing components against the specified workflow before building new orchestration. | Exact old/new transition receipts, authorized destination checks, independent CDD packages/shares, recovery before acceptance, trigger policy and observation limits. |
+
+## Required selection record
+
+For each candidate, record repository/package, immutable revision, transitive dependencies, license files at those revisions and intended distribution model. Licensing remains **not assessed** for production selection; library-table labels in the PoC are not a substitute for inspecting those artifacts.
+
+Also record the supported proof relation, all public signals and wrapper checks, parameter and key hashes, setup provenance, named audit revision/scope, and reproducible positive and negative integration results. Missing artifacts remain **unknown**. An upstream audit applies only within its stated scope; publication or successful installation is not independent review.
+
+The [evidence plan](../identity-evidence-plan.md) supplies the acceptance and benchmark work. A component choice is ready for acceptance only when its gaps, required new code, maintenance responsibility and effect on the normative profile are explicit. Any proposed requirement change needs a separate decision. Organizational and agent profiles remain deferred (R12).

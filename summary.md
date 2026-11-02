@@ -1,36 +1,44 @@
 # BSV Unified Identity: Executive Summary
-### Private, Verifiable, Unlinkable KYC, from a free passport scan to eIDAS
 
-**Status:** v0.2 (companion to the full standards proposal and technical white paper)
+### Private, verifiable identity and a path to eIDAS
+
+**Status:** v0.3 · September 2026. Proposed design; production implementation and independent audit remain outstanding.
 **Editors:** Siggi (BSV Association); additional editors TBD
 
 ---
 
-## The idea, in one picture
+## The proposal
 
-Digital identity forces a choice no one should have to make. Either you prove who you are, handing a copy of your documents to every service, which stores them, leaks them, and tracks you across the web, or you stay private and prove nothing a counterparty can actually trust. KYC makes it worse: the more thoroughly you are verified, the more widely you are exposed.
+Identity checks often require people to send copies of their documents to multiple services. Each retained copy adds exposure to breaches, and reused identifiers let services connect a person's activity.
 
-This proposal breaks that trade-off. A person proves they are a **real, current, uniquely-identified human who meets a stated condition** (over 18, EU-resident, KYC'd to a given level) **without revealing who they are**, and presents a **different identifier to every service**, so their activity cannot be joined up across services even if those services pool their data.
+This proposal aims to let someone prove a fact, such as being over 18, without revealing their identity or date of birth. Their wallet gives each service a different identifier. The service can recognize a returning user, but distinct services cannot use those identifiers to connect their records.
 
 ![One person, a different identifier per service](diagrams/exec-figure-4-scoped-pseudonyms.svg)
 
-That is the whole idea: **private, verifiable, and unlinkable at the same time.** Existing systems deliver at most two of the three.
+This privacy property requires the complete zero-knowledge protocol, including controls that hide reusable authentication and device keys. It is not a deployed capability. Reading a genuine passport also does not, by itself, prove that the person operating the phone is its rightful holder.
 
-## Why it matters now
+## How it would work
 
-Three forces converge. **Regulation:** eIDAS 2.0 obliges every EU member state to make a digital identity wallet available by late December 2026, with mandatory acceptance by regulated-sector relying parties and large platforms following about a year later. Most member states are currently behind schedule, so the practical window for a standards-aligned entrant is widening, not closing. **AI:** as generated content and bots erode trust, proof that a counterparty is a unique real human becomes infrastructure. **Privacy fatigue:** breach after breach has made centralized identity stores a recognized liability, not an asset.
+1. A holder reads their passport with a wallet. The wallet checks the signed document data. Supported documents can also prove that their chip is participating in a fresh check; other documents receive a lower assurance label.
+2. An accountable registry allows at most one active registration for that document. Its document tag stays off the public blockchain and is never shown to services.
+3. A service requests a fact, such as whether the holder is over 18. The wallet produces a zero-knowledge proof linking the answer and the service-specific identifier to a valid registration and an authorized device.
+4. If the holder needs stronger assurance, an accountable provider verifies that the document belongs to them. Higher tiers add this verification to the same identity.
 
-The gap none of the mainstream options closes is **unlinkability**. The EU's own baseline credential formats can be correlated across colluding verifiers. The EU has now written zero-knowledge requirements into its technical framework, but their deployment is deferred to *after* the December 2026 launch, layered onto credentials already issued in the linkable formats. So the launch ecosystem is linkable, and this design's edge is being unlinkable by default from day one. That gap is precisely where it leads.
+The wallet's secret generates the service-specific identifiers. Replacing that secret or registering again can produce new identifiers, so one active registration does not mean one account forever or permanent enforcement of a ban. Uniqueness across a person's different documents requires providers to share a governed issuance system; stronger identity checks alone do not supply it.
 
-## How it works, briefly
+The entry tier needs no third-party proofing issuer. Registry operation and blockchain anchoring still cost money, but a sponsor can make onboarding free to the holder. Fresh remote chip checks require supported Active Authentication; ordinary wallet-supplied Chip Authentication transcripts are insufficient. The technical paper explains the distinction.
 
-The design **reuses existing standards rather than inventing a new stack**: a registered, blockchain-native decentralized identifier (`did:bsv`), W3C Verifiable Credentials, the OpenID and ISO credential protocols the EU mandates, and BSV's established key and certificate primitives, bound together with a thin new layer plus zero-knowledge proofs.
+The design combines `did:bsv` identifiers, W3C Verifiable Credentials, OpenID and ISO exchange protocols, and BSV's key and certificate standards with a zero-knowledge proof layer.
 
-Three values do the work. A **secret** held only in the user's wallet generates a *different* pseudonym for every service. A separate, **passport-derived uniqueness anchor** enforces one-account-per-passport-document once, at sign-up, at a supervised multi-party registry (held off the public chain, because the anchor is recomputable by anyone who has read the chip), and it is never shown to any service afterwards. One person per account, as opposed to one document, is what the accountable higher tiers add. A **zero-knowledge proof** ties a presentation to a valid credential and proves the requested facts without disclosing the underlying identity, the credential, or any extra attribute.
+## Why now
 
-Onboarding is **tiered and starts free**: a person scans their own passport's chip with a phone, the wallet verifies it against the issuing country's cryptography, and that becomes a usable, privacy-preserving identity with no third party involved. Higher tiers add an accountable verifier and, ultimately, government-grade assurance.
+eIDAS 2.0 requires every EU member state to make a digital identity wallet available by late December 2026, with mandatory acceptance by regulated-sector relying parties and large platforms following about a year later. Most member states are behind schedule, leaving time for standards-aligned implementations.
 
-## How it compares
+Generated content and bots increase demand for evidence that a counterparty is a real person. Repeated breaches also increase the cost of retaining identity documents.
+
+The EU's baseline credential formats can be correlated by services that pool their records. This proposal targets presentations that avoid that correlation without contacting the issuer. The complete implementation and audit milestone, called Phase 1 in the roadmap, is required before claiming that capability. The initial foundation phase and EU-format compatibility alone do not provide it.
+
+## Comparison
 
 | System | Verifiable KYC | Private (selective disclosure) | Unlinkable across services |
 |---|---|---|---|
@@ -40,33 +48,38 @@ Onboarding is **tiered and starts free**: a person scans their own passport's ch
 | SpruceID (mDL / state wallets) | Yes | Partial | No |
 | Dock / Truvera | Yes | Yes | Partial (BBS+) |
 | World ID | Personhood only; no attribute KYC | Partial | Yes (nullifiers) |
-| Privado ID / Billions (ex-Polygon ID) | Yes | Yes | Yes |
-| **This proposal** | **Yes (Tiers 1 to 3)** | **Yes** | **Yes (zero-knowledge path)** |
+| Privado ID / iden3 toolkit | Depends on credential and issuer | Credential-query proofs | Private profiles supported; configuration matters |
+| Billions PoU service | Person-deduplication policy, not a universal KYC profile | Service-specific | Not established by the policy alone |
+| **This proposal** | **Document authenticity at Tier 1; accountable proofing at Tiers 2-3** | **Target** | **Target after Phase-1 gate** |
 
-**World ID** proves you are a unique human but learns nothing about who you are. It cannot do attribute KYC (name, age, residency), and it depends on dedicated iris-scanning hardware. The **EU wallet** has unmatched regulatory force but ships linkable baseline formats. The closest peer is **Privado ID / Billions** (the former Polygon ID team), which also does passport-based zero-knowledge identity, but on an Ethereum-style ecosystem rather than a high-throughput public UTXO ledger, and without a defined path into eIDAS notification.
+Privado ID / iden3 provides [credential proofs](https://docs.privado.id/docs/introduction/) and [private profiles](https://docs.privado.id/docs/category/profile/). Billions' [PoU policy](https://billions.network/privacy-policy) describes biometric person deduplication; its [July 2026 announcement](https://billions.network/blog/billions-network-x-stable-xyz-verified-identity-for-the-agentic-economy) describes an agent-linked flow without biometrics. Neither applies to every deployment. Checked on 11 September 2026; the main paper's §22 records the evidence limits.
 
-This proposal's distinctive combination is all four at once: **verifiable government-attribute KYC, proof of account uniqueness (per passport document at the free tier, per person at the accountable tiers), unlinkability, and a concrete eIDAS path**, anchored on a low-fee, high-throughput public ledger, entered through a **free** self-serve passport scan. The unlinkability advantage is realized on the zero-knowledge path and holds from day one. The EU has written zero-knowledge requirements into its framework but defers them to after the December 2026 launch, so its baseline-format presentations stay linkable in the meantime; those same EU requirements also make this design a natural conformant zero-knowledge layer for EU-issued credentials rather than only a competitor, on the cryptographic track the EU itself names, with direct proving over the EU's own credential formats a stated work item.
+This proposal integrates existing techniques with BSV, current-device checks, recovery and optional delegated CDD custody. A stable `pid` intentionally links repeat visits to one service; privacy across services retains disclosure and metadata limits. Tier 1 proves neither rightful holding nor cross-document person uniqueness. Public anchors retain registry-operator trust; proofs are verified off-chain.
 
-## The regulatory opportunity
+Implementation, tests and independent audit remain outstanding. eIDAS interoperability and qualified/national recognition require separate external acceptance; provider announcements do not establish certification. Complete-flow performance is unmeasured. The demo does not establish passport freshness, safe recovery, device revocation or production privacy.
 
-The eIDAS alignment is staged, and each stage is independently useful.
+## Regulatory path
 
 ![eIDAS maturity path](diagrams/exec-figure-5-eidas-roadmap.svg)
 
-Stage 1 delivers value immediately and depends on no one's permission. Stage 2 brings regulated KYC through a qualified provider partnership. Stage 3, a government-recognized scheme, is a long-horizon, politically-gated destination, not a near-term claim. (National wallets are due by late December 2026, with relying-party acceptance obligations about a year later; real-world rollout is running behind, into 2027.)
+- Stage 1 supports credential exchange with EU wallets under the applicable registration and trust requirements.
+- Stage 2 adds qualified attestations through a qualified provider.
+- Stage 3 requires Member State sponsorship and certification of the complete scheme, including custody and recovery.
 
-## Honest about the limits
+Each stage has its own value and requirements. National recognition is not a near-term deployment claim.
 
-This document does not trade in blockchain magic.
+## Trust and limitations
 
-- **The free tier is bootstrap-grade, not government KYC.** A self-read passport proves the *document* is genuine; it does not prove the person holding the phone is its rightful owner. It resists casual fraud and bot armies, not a determined impostor with a borrowed or stolen passport. Accountable verification is exactly what the higher tiers add.
-- **Unlinkable KYC is not AML KYC.** Where anti-money-laundering law applies, a regulated business must identify its customer and keep the record, and no anonymous proof substitutes for that. There, this system's offer is verified, minimized, consented disclosure; the unlinkable mode serves age checks, one-account-per-person, and access gating. An optional profile goes one step further: the business itself holds only a proof of due diligence and a sealed retrieval right, while a regulated custodian holds the record, so even AML onboarding stops multiplying identity honeypots.
-- **Cryptography is not network anonymity.** Unlinkable credentials do not hide your IP address or device. Real privacy requires network-level measures too, and the design says so.
-- **The heaviest privacy proofs are real engineering.** Proving a passport's authenticity in zero knowledge is feasible on phones today (several production systems do it) but is computationally heavy; the design amortizes it into a one-time enrolment so everyday use stays fast.
-- **Stage 3 carries a strategic, not just technical, risk:** whether EU regulators will anchor a notified scheme on a public, permissionless ledger at all. This is now evidenced, not hypothetical. At least one early national wallet pilot was dropped partly because a blockchain-and-zero-knowledge stack did not meet secure-hardware requirements, and the EU is expected to admit such cryptography only cautiously and late. The answer here is on-device proving, secure-element keys, and only blinded data on-chain; but Stages 1 and 2 are deliberately built to deliver value without depending on that answer.
+The entry tier checks a document, not its rightful owner. It can deter casual fraud and automated registrations, but not a determined impostor with a borrowed or stolen passport. Higher tiers add accountable holder verification.
 
-## Status and what's next
+Anonymous proofs do not replace legally required customer identification and record retention. An optional custody arrangement keeps the record with an accredited custodian, while each company holds a distinct, verified retrieval package. The custodian and escrow check and countersign each package, observe its provisioning, and the custodian can connect the holder's company relationships. A private offline variant remains experimental.
 
-The architecture is specified in full (a proposed standard plus an eIDAS interoperability profile) and a companion technical white paper. The near-term path: publish the standard, build the open reference implementation and conformance tests, prove out the free passport tier end-to-end, and engage a qualified trust provider for the regulated stage. The strongest near-term wedge is the **free, private, unique-per-document passport tier**, useful on day one for age-gating, Sybil-resistant accounts, and bot-resistant services (one account per passport document; per-person guarantees arrive with the accountable tiers), with a clean upgrade path to regulated KYC and, eventually, government identity.
+Cryptographic unlinkability does not hide IP addresses or device information. Network privacy requires separate measures.
 
-*For the architecture and rationale, see the technical white paper; for normative detail, the full standards proposal.*
+Performance remains unmeasured for the complete design. Passport enrolment, device-authorization proofs, signature verification, recovery, and the retrieval of fresh registry evidence all need mobile latency and memory measurements and independent audit.
+
+The baseline phone design encrypts software secrets using available hardware protections. Those secrets enter application memory during proving. Keeping them entirely inside hardware, or proving without reconstructing shared secrets, requires separately demonstrated implementations. A passkey or hardware wrapping alone does not establish EUDI certification.
+
+## Next milestone
+
+Build and test complete passport enrolment, presentation, device-revocation and account-recovery flows, including malicious-input tests and independent audit. Production unlinkability requires that milestone. Qualified interoperability and national recognition also require external providers, certification and governance decisions. See the technical white paper for architecture and rationale, and the standards proposal for normative requirements.

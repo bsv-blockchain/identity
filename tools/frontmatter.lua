@@ -8,6 +8,17 @@
 -- its "### 1. Executive summary" heading, and every paper uses bold lead-ins
 -- ("**Changes since v0.2:**") in the body that must survive.
 
+-- Papers live at the repository root. Engineering notes are not bundled in
+-- their PDF/EPUB editions, so resolve those source-relative links to the
+-- published repository. Keep local links in the Markdown for repository use.
+function Link(el)
+  local path, suffix = el.target:match("^(docs/[^?#]+%.md)(.*)$")
+  if path and (suffix == "" or suffix:sub(1, 1) == "#") then
+    el.target = "https://github.com/bsv-blockchain/identity/blob/main/" .. path .. suffix
+    return el
+  end
+end
+
 function Pandoc(doc)
   local blocks = doc.blocks
 
