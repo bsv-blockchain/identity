@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-02: EUDI regulatory refresh
+
+Brought the EU-side facts and the eIDAS profile in line with the July 2026 implementing acts and ARF v3.0.0, after checking the claims of an October 2026 market memo on EUDI relying-party orchestration against primary sources (EUR-Lex texts of Regulation 2024/1183, CIR 2026/1730 and CIR 2026/1731; ARF v3.0.0 release and Annex 2).
+
+| Item | Change | Source |
+|---|---|---|
+| Format baseline | §§16.2, 17.4, 19.1 rewritten: CIR 2026/1731 makes SD-JWT VC and ISO/IEC mdoc (ETSI TS 119 472-1) the binding PID/EAA encodings; W3C VCDM is no longer binding. The VCDM 2.0→1.1 issuance profile changes from MUST to MAY (§19.1); its §21.2 test vector becomes conditional. | CIR 2026/1731 |
+| Presentation | §19.2: OpenID4VP under HAIP and the ISO/IEC mdoc profile (18013-7 Annex C) are binding via ETSI TS 119 472-2. "MUST use" HAIP becomes "MUST support", with a SHOULD for the mdoc profile (replacing §19.1's old 18013-7 SHOULD) and a SHOULD for web verifiers to support both over the W3C Digital Credentials API. Wallets authenticate RP access certificates themselves. §21.3 and §23 Phase 2 follow. | CIR 2026/1731 |
+| RP registration | §16.1: registration in the Member State of establishment under CIR 2025/848 (from 24 Dec 2026); automatic registration certificates under CIR 2026/1730. New intermediary role, which registers as an RP and is subject to the Art. 5b(10) storage ban. §16.2 now points to the binding acts instead of the ARF/HAIP profile. §17.4 QEAA formats become SD-JWT VC or mdoc. | Reg. 2024/1183 Art. 5b; CIR 2026/1730 |
+| CDD custody | §10.10: a custodian MUST NOT act as an Art. 5b(10) intermediary in the same flow, including in the outsourcing variant. | Reg. 2024/1183 Art. 5b(10) |
+| Timeline | §2, §23: private acceptance from 24 Dec 2027, on user request, micro and small enterprises exempt; AMLR from 10 Jul 2027 (§§5.3, 10.9). | Art. 5f(2); AMLR |
+| ARF and certification | §2: ARF v3.0.0 (23 Jul 2026), ENISA draft scheme v0.4.614; removed the unsourced "fewer than a third" readiness claim. §19.3 adds Lists of Trusted Entities; §19.2 cites the conformance framework. | ARF v3.0.0; ENISA |
+| ZKP sources | §19.4 and the technical paper attributed the ETSI TR 119 476 citation and the scheme list to Annex 2; they come from the ARF's Topic G discussion paper. Annex 2 holds the requirements (Topics 53 and 11). | ARF v3.0.0 Topic G, Annex 2 |
+| Age verification | §15.8 cites Recommendation (EU) 2026/1035 (by 31 Dec 2026). | Rec. 2026/1035 |
+| Market | New §22.5 on EUDI relying-party services (Signicat, IDnow, eID Easy, walt.id, sproof). Ver.iD dropped: its claimed offering could not be verified. | Vendor pages, trade press |
+
+Not adopted from the memo: per-state registration (eIDAS Art. 5b(1) has registration in the state of establishment), threat ratings, pricing and revenue strategy (out of scope per §3). technical-whitepaper.md and summary.md carry the matching timeline, ARF and format changes. This pass adds no implementation, conformance result or legal validation.
+
 ## 2026-09-11: Privado / Billions review integration
 
 Applied the verified documentation recommendations from `claude-code-review-privado-billions.md`, with the qualifications recorded in `privado-billions-review-response.md`. Existing security requirements, section identifiers, code examples and data schemas are preserved.

@@ -36,9 +36,9 @@ Centralized storage, forgeable paper or PDF evidence, and reused identifiers cre
 
 A UTXO blockchain records credential issuance, key rotation, and revocation as immutable, block-ordered state transitions protected against double spending. A verifier checks inclusion using simplified payment verification (SPV) against the header chain and obtains an authenticated current-state proof. SPV alone does not prove the absence of a later spend; block time gives approximate ordering, not a qualified timestamp (Spec §7.6). BSV supports low-fee, high-throughput anchoring, and `did:bsv` supplies a registered, resolvable identifier.
 
-eIDAS 2.0 (Regulation (EU) 2024/1183) requires every member state to make at least one EU Digital Identity Wallet available: the first implementing regulations were published in December 2024, putting national wallet availability at late December 2026 on the regulation's 24-month clock, with mandatory acceptance by specified relying parties (regulated sectors requiring strong authentication, and very large online platforms) following about a year later. Readiness is lagging, with fewer than a third of member states meeting the readiness benchmark and several national wallets slipping into 2027, leaving additional time for standards-aligned implementations.
+eIDAS 2.0 (Regulation (EU) 2024/1183) requires every member state to make at least one EU Digital Identity Wallet available: the first implementing regulations were published in December 2024, putting national wallet availability at late December 2026 on the regulation's 24-month clock. Private relying parties that must use strong authentication have to accept the wallet on user request by 24 December 2027, with micro and small enterprises exempt, and very large online platforms have a separate duty. Readiness is lagging: ENISA's wallet certification scheme was still a draft (v0.4.614) in April 2026, and several national wallets are slipping into 2027, leaving additional time for standards-aligned implementations.
 
-The Architecture and Reference Framework (ARF) is now on a structured iterative release cycle (v2.9.0 as of May 2026). The specific gap the work targets is **unlinkability**: the EU's mainstream selective-disclosure formats (SD-JWT VC, mdoc) are linkable across colluding verifiers, and although the ARF has now taken up zero-knowledge proof as a first-class topic (high-level requirements in its Annex 2, referencing ETSI TR 119 476), it defers deployment to *after* the December 2026 launch, over credentials already issued in those linkable formats. The target is issuer-independent unlinkable presentation after the Phase-1 gate; Phase 0 does not deliver it.
+The Architecture and Reference Framework (ARF) is on a structured iterative release cycle; v3.0.0 (23 July 2026) added relying-party services, Lists of Trusted Entities and a functional conformance framework. The specific gap the work targets is **unlinkability**: the EU's mainstream selective-disclosure formats (SD-JWT VC, mdoc) are linkable across colluding verifiers, and although the ARF has now taken up zero-knowledge proof as a first-class topic (high-level requirements in its Annex 2, Topic 53; ETSI TR 119 476 surveys the candidate schemes), it defers deployment to *after* the December 2026 launch, over credentials already issued in those linkable formats. The target is issuer-independent unlinkable presentation after the Phase-1 gate; Phase 0 does not deliver it.
 
 ## 3. Architecture at a glance
 
@@ -192,13 +192,13 @@ The eIDAS profile is a three-stage maturity path, each stage independently usefu
 
 *Figure 5. The eIDAS maturity path (Spec Part IV).*
 
-- **Stage 1 (interop bridge)** lets a BSV service accept EU wallet presentations and issue attributes consumable as non-qualified attestations, registering with a member-state registrar for an access certificate.
+- **Stage 1 (interop bridge)** lets a BSV service accept EU wallet presentations and issue attributes consumable as non-qualified attestations, registering in its member state of establishment (CIR 2025/848, from 24 December 2026) for an access certificate. A service that relays presentations for other relying parties is itself a relying party under eIDAS Art. 5b(10) and may not store transaction content.
 - **Stage 2 (qualified)** issues qualified attestations through a qualified trust service provider, mapped onto EU Trusted Lists.
 - **Stage 3 (notified eID)** is the wallet acting as the technical vehicle of a member-state-sponsored scheme at the highest assurance, a long-term objective requiring national sponsorship.
 
 ### Credential formats
 
-The internal credential model is W3C VCDM 2.0. At the EU boundary, the binding acts require ISO/IEC 18013-5 and W3C VCDM 1.1; SD-JWT VC is specified by the ARF profile rather than the binding acts. Each encoding needs its own signature. The bridge therefore needs multi-format issuance, including a VCDM 2.0→1.1 issuance profile, rather than signature-preserving conversion. Spec §19.1 distinguishes the format obligations for PID and attribute attestations.
+The internal credential model is W3C VCDM 2.0. At the EU boundary, CIR 2026/1731 (in force since August 2026) made SD-JWT VC and ISO/IEC mdoc, in the ETSI TS 119 472-1 profiles, the binding encodings, and OpenID4VP under HAIP plus ISO/IEC 18013-7 Annex C the binding presentation profiles; W3C VCDM is no longer a binding encoding. Each encoding needs its own signature. The bridge therefore needs multi-format issuance rather than signature-preserving conversion; the VCDM 2.0→1.1 issuance profile becomes optional. Spec §19.1 gives the format obligations.
 
 ### Trust
 
@@ -206,7 +206,7 @@ A verifier can resolve trust through EU Trusted Lists or the on-chain accredited
 
 ### Unlinkability
 
-The EU mandates unlinkability in principle: Recital 14 calls for zero-knowledge integration, and the ARF's "full unlinkability" definition coincides with this design's goal. In the cited 2026 ARF, Annex 2 has dedicated topics for zero-knowledge proofs and pseudonyms. It references ETSI TR 119 476 and names BBS+, pairing-free ECDSA-compatible BBS#, zk-SNARKs, and ECDSA-based anonymous credentials.
+The EU mandates unlinkability in principle: Recital 14 calls for zero-knowledge integration, and the ARF's "full unlinkability" definition coincides with this design's goal. In the cited 2026 ARF, Annex 2 has dedicated topics for zero-knowledge proofs and pseudonyms. The ZKP discussion paper (Topic G) references ETSI TR 119 476 and names BBS+, pairing-free ECDSA-compatible BBS#, zk-SNARKs, and ECDSA-based anonymous credentials.
 
 The requirements call for proofs over PIDs and attestations already issued as SD-JWT VC or mdoc and prohibit linkable ZKP interactions. Deployment has three limitations:
 

@@ -32,7 +32,7 @@ The design combines `did:bsv` identifiers, W3C Verifiable Credentials, OpenID an
 
 ## Why now
 
-eIDAS 2.0 requires every EU member state to make a digital identity wallet available by late December 2026, with mandatory acceptance by regulated-sector relying parties and large platforms following about a year later. Most member states are behind schedule, leaving time for standards-aligned implementations.
+eIDAS 2.0 requires every EU member state to make a digital identity wallet available by late December 2026, with mandatory acceptance on user request by regulated-sector relying parties from 24 December 2027 and a separate acceptance duty for very large online platforms. Most member states are behind schedule, leaving time for standards-aligned implementations.
 
 Generated content and bots increase demand for evidence that a counterparty is a real person. Repeated breaches also increase the cost of retaining identity documents.
 
