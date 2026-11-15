@@ -14,21 +14,21 @@ The selected implementation needs a machine-readable signal manifest covering th
 
 | Boundary | Data and permitted observation | Required evidence / failure case |
 |---|---|---|
-| RP request and shared inputs | Authenticated RP identity/scope, predicates and tier policy, challenge/nonce, accepted state roots and freshness policy, proof-suite identifiers. | Canonical bindings and policy manifest; reject caller-selected scope substitution, altered predicates/challenges and stale or unauthorized roots. Shared roots/policies may narrow anonymity sets. |
+| RP request and shared inputs | Authenticated RP identity/scope, predicates and tier policy, challenge/nonce, accepted accumulator states and freshness policy, proof-suite identifiers. | Canonical bindings and policy manifest; reject caller-selected scope substitution, altered predicates/challenges and stale or unauthorized states. Shared states/policies may narrow anonymity sets. |
 | RP result and transport | `pid`, predicate truth, satisfied assurance, exact relationship key `Q_RP`, proof and declared shared inputs (§10.3). Explicitly disclosed values retain their identifying potential. | T1 transcripts across distinct RPs and repeat visits; reject substituted transport keys. No indexing by proof bytes. |
-| Hidden proof witness | `s`, credential/commitment `C`, hidden attributes and source evidence, credential status witness; `n` and registry membership where required; root-DID binding, current document/device membership, hidden device key and fresh authorization signature. | Relation coverage for §10.3(a)-(g), canonical input negatives and witness-leak checks. The RP receives neither root DID, device position/key, `C` nor any `n`-derived value. |
+| Hidden proof witness | `s`, BBS credential `C` and its serial, hidden attributes, credential status witness; `n` and registry membership where required; root-DID binding, device credential, device-allowlist membership and hidden device secret. | Relation coverage for §10.3(a)-(g) and Appendix G, canonical input negatives and witness-leak checks. The RP receives neither root DID, device serial/key, `C`, its serial nor any `n`-derived value. |
 | Device versus controller | Presenting device holds its permitted secrets and witnesses without routine control/recovery authority. | T2 and custody inspection; reject device self-authorization. State removal bounds future acceptance, not retained-secret correlation. |
-| Issuer visibility | Issuer-set hiding remains conditional under §§10.5 and 13.4. Public suite, trust-set and policy choices are recorded. | Test the declared profile without treating a `SHOULD` as an unconditional guarantee. |
+| Issuer visibility | No issuer-hiding construction is adopted (§13.4), so presentations reveal their issuer. Public suite, trust-set and policy choices are recorded. | Test the declared profile without treating a `SHOULD` as an unconditional guarantee. |
 | Full protocol transcript | Authentication headers, certificate requests and failures, redirects, retries, error bodies, logs and recovery/provider interactions. | Pool successful, denied and error transcripts; identify forbidden stable handles, root-linked certificates and cross-context key reuse. |
-| Network and custody | IP/timing/device metadata, witness-fetch patterns and any remote proving/provider access. | Declared observation boundary and capture policy; do not claim network anonymity or hardware-only execution from a circuit proof. Protect test secrets and use synthetic records. |
+| Network and custody | IP/timing/device metadata, witness-fetch patterns and any remote proving/provider access. | Declared observation boundary and capture policy; do not claim network anonymity or hardware-only execution from a proof. Protect test secrets and use synthetic records. |
 
 ### Lifecycle observations and failures
 
 | Operation | Who can observe what | Relation, limit and evidence |
 |---|---|---|
-| Enrolment | Wallet sees document material; registry sees its authorized off-chain registration record and deterministic tag. Chain observers see permitted blinded/salted anchors. | Supported AA and document PKI checks, operation/challenge binding, one active tag per declared domain. Document authenticity is not rightful-holder proofing. F.2/F.4 fixtures; reject unsupported assurance and duplicate live admissions. |
-| Status refresh | Updater publishes state; witness service can observe access metadata. RP receives accepted common roots and a hidden-status proof, not a root-DID lookup. | Current leaf/version/device set, freshness and update completeness (§10.6, C.3). Test stale, unavailable, inconsistent and holder-selected historical roots; record retrieval metadata. |
-| Device addition/removal | Controller and state updater handle authorized changes; RP should not receive hidden device keys or positions. | Fresh device signature and membership under current state. T2 tests the acceptance-window boundary and unaffected-device continuity. |
+| Enrolment | Wallet sees document material; registry sees its authorized off-chain registration record and deterministic tag. Chain observers see accumulator states and opaque hashes. | Supported AA and document PKI checks, operation/challenge binding, one active tag per declared domain. Document authenticity is not rightful-holder proofing. F.2/F.4 fixtures; reject unsupported assurance and duplicate live admissions. |
+| Status refresh | Updater publishes state; witness service can observe access metadata. RP receives accepted common accumulator states and a hidden-status proof, not a root-DID lookup. | Current device allowlist for the document version, wall-clock freshness and update completeness (§10.6, C.3, G.R5). Test stale, unavailable, inconsistent and holder-selected historical states; record retrieval metadata. |
+| Device addition/removal | Controller and state updater handle authorized changes; RP should not receive hidden device keys or serials. | Fresh proof of the device secret and device-allowlist membership under the current state. T2 tests the acceptance-window boundary and unaffected-device continuity. |
 | Secret replacement | Registry processes the exact authorized old/new commitments and privately supplies the transition receipt. | Atomic replacement, same hidden tag, authorization and finalized receipt (F.4). Test races, wrong commitments, crashes and rollback. A new `s` can create new `pid` values; bans are not permanent across resets. |
 | RP handover | The accepting RP intentionally learns the old-to-new account link. Other RPs are not given a public handover identifier. | Old-secret knowledge, exact receipt relation and currently authorized destination (§8.10). Reject unrelated valid credentials, same-tag substitutions without the exact transition, replay and occupied destinations. An eviction winner without old `s` uses separate RP recovery. |
 | Delegated CDD | Custodian and escrow observe relationship provisioning. Company receives its bound package/share; authorized recovery need not disclose plaintext to the company. | Independent relationship anchors, locators, keys, snapshots and shares; countersignatures and recovery before acceptance (C.6). T3 covers substitution, unavailable escrow and trigger policy. Two share holders can collude; full identity disclosure defeats the relevant identity-unlinkability claim. |
@@ -44,11 +44,11 @@ Every run needs a revision, proof-suite/configuration hash, synthetic fixtures, 
 
 Status: **not executed**. References: §§8.2, 10.3-10.6, 14, 20.2, 21.2.
 
-Use synthetic credentials, a declared assurance tier, a pinned suite, authenticated RPs A/B, accepted current roots and a legitimate device. A Tier-1 fixture proves the document's age attribute, not rightful holding or acceptance under a legal age-assurance regime.
+Use synthetic credentials, a declared assurance tier, a pinned suite, authenticated RPs A/B, accepted current accumulator states and a legitimate device. A Tier-1 fixture proves the document's age attribute, not rightful holding or acceptance under a legal age-assurance regime.
 
 Present to A twice and B once. A should receive the same `pid`; B a different one. Each verifies the required predicates, assurance and current-device proof, and authenticates the correct isolated relationship key.
 
-Attempt scope substitution, a wrong RP identity, replay, altered predicate/root/challenge bindings, substituted relationship keys and root-linked certificate requests. Pool successful, denied and error transcripts. Check for root DIDs, hidden device/parent keys, credential commitments, document tags and other forbidden stable handles. Record shared policy/root inputs and network metadata as permitted limits, not as absent observations.
+Attempt scope substitution, a wrong RP identity, replay, altered predicate/state/challenge bindings, substituted relationship keys and root-linked certificate requests. Pool successful, denied and error transcripts. Check for root DIDs, hidden device/parent keys, credentials or serials, document tags and other forbidden stable handles. Record shared policy/state inputs and network metadata as permitted limits, not as absent observations.
 
 Evidence: fixture and signal manifests, expected/actual verifier decisions, annotated full transcripts and a statement of the limits of the empirical check.
 
@@ -58,9 +58,9 @@ Status: **not executed**. References: §§8.9-8.11, 10.3(g), 10.6, 20.3, 21.2.
 
 Authorize two devices with independent authorization keys and derivation seeds. Give the simulated compromised device its legitimate `s`, credentials, keys and old witnesses, but no control/recovery authority. Remove it through an authorized DID update and publish current state. The unaffected device should continue with the same account pseudonym and valid authorization.
 
-Pin the acceptance-window rule and test immediately before, at and after its boundary, with expected decisions derived from that rule. After the allowed window, reject the removed device using old roots or fresh challenges. Reject `s` alone, device self-authorization, unauthorized replacement and handover lacking the required control/receipt conditions.
+Pin the acceptance-window rule and test immediately before, at and after its boundary, with expected decisions derived from that rule. After the allowed window, reject the removed device using old states or fresh challenges. Reject `s` alone, device self-authorization, unauthorized replacement and handover lacking the required control/receipt conditions.
 
-Evidence: state/root timeline, freshness policy, retained-secret attack fixtures and verifier decisions. The removed device still knows `s` and can derive pseudonyms; revocation does not erase correlation knowledge. Controller compromise is a separate lifecycle test.
+Evidence: accumulator-state timeline, freshness policy, retained-secret attack fixtures and verifier decisions. The removed device still knows `s` and can derive pseudonyms; revocation does not erase correlation knowledge. Controller compromise is a separate lifecycle test.
 
 ### T3: CDD onboarding with recoverable records
 
@@ -82,13 +82,13 @@ T1-T3 supplement, not replace, §21.2. Retain canonical-field and domain-tag neg
 
 Status: **not measured**. Reference: §13.8. Select a Privado configuration only after the reuse investigation identifies its exact statement and wrapper policies.
 
-Record hardware/OS, software and circuit commits, security parameters, setup/key hashes, credential and document algorithm coverage, data sizes, local/remote proving location, state-update/finality assumptions and network conditions. Separate cold and warm runs and publish harness commands, run counts, raw samples, failures and the statistical summary method.
+Record hardware/OS, software and enrolment-circuit commits, security parameters, enrolment setup/key hashes, credential and document algorithm coverage, data sizes, local/remote proving location, state-update/finality assumptions and network conditions. Separate cold and warm runs and publish harness commands, run counts, raw samples, failures and the statistical summary method.
 
 | Flow | Measurements | Comparison boundary |
 |---|---|---|
 | Enrolment | Passport algorithm coverage, proving latency distribution, peak memory, failures, state publication/finality delays and operating cost. | Compare the same authenticity, AA freshness, proofing and registration guarantees. |
 | Presentation | Proving/verification latency distributions, peak memory, proof/public-input bytes and verifier cost. | Credential binding, predicates, scoped identity, device authorization and current status must be named; unmatched guarantees are **not comparable**. |
-| Status refresh | Witness traffic, latency, availability failures, update lag and observable requests. | Pin cache state, accepted-root freshness and updater/availability assumptions. |
+| Status refresh | Witness traffic, latency, availability failures, update lag and observable requests. | Pin cache state, accepted-state freshness and updater/availability assumptions. |
 | Recovery/handover | Transition and witness costs, recovery latency, failure rate and acceptance outcomes. | Match authority, receipt binding and old-secret assumptions. |
 | CDD provisioning | Package sizes, provisioning/recovery latency, availability failures and service cost. | Match provisioning, record integrity, observation and recovery boundaries. |
 

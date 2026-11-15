@@ -8,7 +8,9 @@ Review item: R08. Related: [evidence plan](../identity-evidence-plan.md), [criti
 
 The [specification](../../whitepaper.md) fixes BSV control and authentication interfaces and the complete §10 proof relation. Privado/iden3 offers overlapping credential, profile, circuit and status infrastructure. An earlier educational proof of concept in this repository used Circom tooling, `iden3/go-rapidsnark` verification and `iden3/go-iden3-crypto` Poseidon; reuse is not a new principle for this repository.
 
-Those imports do not establish compatibility with `poseidon-commit-v2`, private current-device authorization, authenticated RP scope binding, BSV state resolution or receipt-bound migration. The comparison source pin is evidence for selected circuit observations, not a production dependency selection.
+Since the November 2026 suite alignment (specification Appendix G), presentation uses BBS signatures on BLS12-381 with Sigma proofs and pairing accumulators, shared with the Mandala stablecoin's credential layer. iden3's BN254, Poseidon and Groth16/Circom tooling no longer matches the presentation relation. Its fit for the Tier-1 enrolment circuit, which moved to the BLS12-381 scalar field, needs re-evaluation before any reuse.
+
+Those imports do not establish compatibility with the BBS credential suite, private current-device authorization, authenticated RP scope binding, BSV state resolution or receipt-bound migration. The comparison source pin is evidence for selected circuit observations, not a production dependency selection.
 
 ## Decision boundary
 
@@ -31,9 +33,10 @@ All production choices are **deferred pending evidence**. The table identifies c
 | Area | Candidate route to evaluate | Evidence needed before selection |
 |---|---|---|
 | Credential/schema handling | Reuse unchanged utilities or adapt interfaces. | Claim encodings, canonicalization, signature/attestation binding, format boundaries and pinned dependency licenses. |
-| Status and witness retrieval | Reuse tree primitives; evaluate RHS-style retrieval separately. | Hash parameters, leaf encodings, hidden witness paths, authenticated current roots, updater completeness, failure behavior and retrieval metadata. |
-| Credential-query circuits | Adapt only if the selected relation covers the required obligations; otherwise reuse primitives. | Public/private signal inventory, authenticated scope and credential binding, §10.3(a)-(g) coverage, optional-check policy, setup/key provenance and review scope. |
-| Identity/authentication | Evaluate primitives and adapters against the existing BSV interfaces. | Genesis/profile assumptions versus `did:bsv`, isolated BRC contexts, control/device separation and hidden current-device signatures. |
+| BBS and Sigma libraries | Evaluate BBS and blind-BBS implementations against the pinned drafts. | Draft version, ciphersuite, generator derivation against the Appendix G table, blind-issuance interface, constant-time behaviour and pinned dependency licenses. |
+| Status and witness retrieval | Evaluate pairing-accumulator and witness-update libraries; RHS-style tree retrieval no longer matches the profile. | Accumulator scheme, witness-update protocol, authenticated current states, updater completeness, trapdoor custody, failure behavior and retrieval metadata. |
+| Credential-query circuits | Re-evaluate: presentation no longer uses circuits, so reuse is limited to enrolment-circuit components re-targeted to the BLS12-381 scalar field. | Public/private signal inventory, authenticated scope and credential binding, §10.3(a)-(g) coverage, optional-check policy, setup/key provenance and review scope. |
+| Identity/authentication | Evaluate primitives and adapters against the existing BSV interfaces. | Genesis/profile assumptions versus `did:bsv`, isolated BRC contexts, control/device separation and hidden current-device authorization through BBS device credentials. |
 | Chain adapters | Evaluate a separate adapter, not an implicit DID-method port. | State authentication, SPV/current-state boundaries, accepted roots, rollback/finality, availability and application transaction binding. |
 | Passport enrolment | Evaluate reusable signature/PKI components before a complete enrolment adapter. | Passive authentication, supported AA algorithms and challenge binding, document coverage, registry admission and atomic transitions. |
 | Lifecycle and CDD | Evaluate existing components against the specified workflow before building new orchestration. | Exact old/new transition receipts, authorized destination checks, independent CDD packages/shares, recovery before acceptance, trigger policy and observation limits. |

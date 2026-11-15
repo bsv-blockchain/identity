@@ -56,7 +56,7 @@ The design assigns different roles to the presentation secret `s`, document-deri
 
 ### Presentation secret
 
-The presentation secret `s` is a high-entropy value derived from the holder's root secret under a dedicated domain separator, held only in the wallet and never disclosed. It is the source of the holder's per-service pseudonyms and of holder binding. Because it is derived from the root secret, the same backup that protects signing keys restores it; because it is independent of any individual signing key, a holder's relationships survive key rotation and recovery unchanged. (Spec §8.4.)
+The presentation secret `s` is a uniform BLS12-381 scalar derived from the holder's root secret under a dedicated domain separator, held only in the wallet and never disclosed. It is the source of the holder's per-service pseudonyms and of holder binding. Because it is derived from the root secret, the same backup that protects signing keys restores it; because it is independent of any individual signing key, a holder's relationships survive key rotation and recovery unchanged. (Spec §8.4.)
 
 ### Document-derived nullifier
 
@@ -68,11 +68,11 @@ The personhood nullifier `n`, also called the "uniKey", is a deterministic, one-
 
 The scoped pseudonym `pid = PRF(s, scope)` is what a relying party actually sees and stores: stable for that relying party (so a relying party recognizes the same secret locally; fresh-secret resets remain possible), uncorrelated with the pseudonym the same person presents anywhere else, and one-way (a `pid` reveals nothing about `s`, the root identity, or any other `pid`).
 
-The full presentation statement binds the same hidden credential to `s`, `n`, attributes and the root-DID commitment, proves the requested predicates and registry/status membership, derives `pid`, and verifies a fresh signature from a currently authorized hidden device key over the relationship transport key and session. The RP sees relationship-specific identifiers and common policy/status inputs. The holder's root DID, device key and credential commitment stay hidden. This complete statement is a Phase-1 deliverable; the companion circuit demonstrates only its smaller predicate/pseudonym/membership subset.
+The full presentation statement proves possession of a BBS credential whose hidden messages carry `s`, `n`, attributes and the root-DID binding, proves the requested predicates and registry/status membership, derives `pid`, and proves knowledge of the secret of a currently authorized device credential under the same root DID, bound to the relationship transport key and session. The RP sees relationship-specific identifiers and common policy/status inputs. The holder's root DID, device key and credentials stay hidden. This complete statement is a Phase-1 deliverable. (Spec §10.3, App. G.)
 
 ![Figure 4 - Scoped pseudonyms](diagrams/figure-4-scoped-pseudonyms.svg)
 
-*Figure 4. One commitment supports a distinct stable pseudonym per relying party. The complete profile targets unlinkability across distinct authenticated RP scopes. (Spec §10.)*
+*Figure 4. One secret supports a distinct stable pseudonym per relying party. The complete profile targets unlinkability across distinct authenticated RP scopes. (Spec §10.)*
 
 ## 5. Identity control, device revocation, and recovery
 
@@ -88,7 +88,7 @@ The root DID stays hidden in routine presentations. It is the control and recove
 
 ### Presenting-device keys
 
-Chain and BRC-103 authentication keys use secp256k1/ECDSA; proof-system and hardware-wrapping keys can use different suites. Each device has independent authorization and derivation secrets. BRC-103 runs inside an isolated per-device/per-RP BRC-100 context: its public `identityKey` is a relationship key, never a common wallet master or device key. Ordinary BRC-42 counterparty derivation alone does not hide master keys from colluding counterparties. The presentation proves a hidden signature from a currently authorized device, bound to that relationship key and session. (Spec §8.2, §10.3(g).)
+Chain and BRC-103 authentication keys use secp256k1/ECDSA. The credential layer uses BLS12-381, so each device holds two independent keys: a secp256k1 key for the BRC-100 ecosystem and a BLS12-381 key for hidden authorization, both listed in the DID Document by its controller. BRC-103 runs inside an isolated per-device/per-RP BRC-100 context: its public `identityKey` is a relationship key, never a common wallet master or device key. Ordinary BRC-42 counterparty derivation alone does not hide master keys from colluding counterparties. The presentation proves knowledge of a currently authorized device's secret, bound to that relationship key and session. That secret is a proof witness, so it sits in application memory on current phones. (Spec §8.2, §8.7, §10.3(g).)
 
 ### Provisioning and revocation
 
@@ -151,15 +151,15 @@ NIST SP 800-63-4 separates identity proofing (IAL), authenticator strength (AAL)
 
 ## 8. Credentials and presentation
 
-The canonical credential is a W3C Verifiable Credential. Its blinded commitment binds `s`, `n`, authenticated attributes and a commitment to the root DID (`holderBinding`). That binding survives control-key rotation; a successor DID requires explicit re-binding. Presentation proves a current device's authorization under the same DID without exposing the DID, device key or credential commitment. (Spec §10.3(g), §10.6, §11.)
+The canonical credential is a W3C Verifiable Credential. Its unlinkable form is a BBS signature whose hidden messages carry `s`, `n`, authenticated attributes and an encoding of the root DID (`holderBinding`). That binding survives control-key rotation; a successor DID requires explicit re-binding. Presentation proves a current device's authorization under the same DID without exposing the DID, device key or credential. (Spec §10.3(g), §10.6, §11.)
 
 ![Figure 3 - Credential lifecycle](diagrams/figure-3-credential-lifecycle.svg)
 
-*Figure 3. Credential lifecycle (Spec §11). Only blinded commitments and status anchors touch the chain.*
+*Figure 3. Credential lifecycle (Spec §11). Only accumulator states, status anchors and opaque hashes touch the chain.*
 
-A Tier-1 credential is **self-issued**: the wallet packages the genuine passport data groups with their passive-authentication evidence and commits `s`; its verifiability derives from the document PKI chain, not a third-party signature. A Tier-2/3 credential is signed by an accountable issuer, who may attest over the holder's *existing* commitment so an upgrade adds assurance without forking the identity.
+A Tier-1 credential is **registry-signed without proofing**: the wallet proves the passport's validity in a zero-knowledge enrolment proof, and the enrolment registry blind-signs a BBS credential over the committed values without seeing the passport data. Its assurance derives from the document PKI chain, not from any check of the holder. A Tier-2/3 credential is signed by an accountable issuer, who may issue over the holder's *existing* secrets once the holder proves them linked to a current credential, so an upgrade adds assurance without forking the identity.
 
-A credential is expressible in any of three interoperable selective-disclosure encodings: **SD-JWT VC** (for EU interop; linkable, so not the sole encoding where unlinkability is required), **ISO/IEC 18013-5 mdoc** (for proximity/mobile-document and remote use), and **BRC-52/53 keyrings** (the BSV-native profile). Where §10 unlinkability is needed, the credential is additionally issuable in an anonymous-credential form (BBS+) or as a commitment a zero-knowledge circuit can consume.
+A credential is expressible in any of three interoperable selective-disclosure encodings: **SD-JWT VC** (for EU interop; linkable, so not the sole encoding where unlinkability is required), **ISO/IEC 18013-5 mdoc** (for proximity/mobile-document and remote use), and **BRC-52/53 keyrings** (the BSV-native profile). Where §10 unlinkability is needed, the credential is additionally issued as a BBS credential (Spec App. G).
 
 Presentation runs over two protocols from one identity: **BRC-103** for BSV-native peer-to-peer mutual authentication (which also authenticates the relying party to the holder, defeating phishing), and **OpenID4VP with SIOP** for the W3C/eIDAS world. Disclosure granularity is set by the request: a bare pseudonymous login, a predicate-only proof (over-18 with no identity revealed), or full attribute disclosure under explicit per-disclosure consent. Sessions and single-sign-on are supported without a central cross-service correlation store: the identifier exposed to each relying party is always the pairwise pseudonym, and a hosted bridge, if used, must not retain cross-RP correlation data. (Spec §§11, 14.)
 
@@ -169,18 +169,20 @@ Where anti-money-laundering law requires customer due diligence, the obliged ent
 
 ## 9. The zero-knowledge toolbox
 
-The chain and proof layers use different cryptographic suites: the chain layer (DID operations, key derivation, signing) is fixed to secp256k1, but the **proof layer is not bound to that curve**, so a presentation proof may use whatever group its proof system needs. Pairing-based and SNARK-friendly constructions run in the credential layer while identity and control stay anchored on secp256k1. The standard fixes the *capabilities* required and the proof *statement*, not the proving system, which is pluggable.
+The chain layer (DID operations, key derivation, signing) is fixed to secp256k1 by BSV. The credential and proof layer uses one suite, shared with the Mandala stablecoin's Phase 2 credential layer: BBS signatures with blind issuance on BLS12-381, Sigma-protocol proofs made non-interactive by Fiat-Shamir, pairing-based allowlist accumulators and hash-to-curve over SHA-256. Presentations need no trusted setup; only the Tier-1 enrolment SNARK has one. One wallet can hold identity and Mandala credentials under the suite. The two credential families share primitives and layout conventions, not secrets: a Mandala credential is issued after an identity presentation, over its own secret. (Spec §13.1, App. G.)
 
 The toolbox defines four capability layers:
 
-- **A:** selective disclosure (reveal chosen fields);
-- **B:** attribute predicates (prove age ≥ 18 without the date of birth, for example with Bulletproof range proofs, native to secp256k1, no trusted setup);
-- **C:** randomized credential proofs can avoid exposing reusable credential material, for example with BBS+. The complete presentation intentionally retains the same-RP `pid`; identifying disclosures and metadata can add other links (§6). Cross-RP privacy requires the full profile and its disclosure limits;
-- **D:** a single succinct proof of the full statement: a credential is validly attested, predicates hold, and `pid = PRF(s, scope)` for a committed `s`, including, for Tier-1 self-read, verifying the ICAO passive-authentication signature chain in-circuit.
+- **A:** selective disclosure (reveal chosen fields), in the linkable SD-JWT, mdoc and BRC-52 formats;
+- **B:** attribute predicates (prove age ≥ 18 without the date of birth): a fresh commitment to the hidden attribute plus a transparent range proof such as Bulletproofs, or an issuer-signed boolean claim;
+- **C:** randomized BBS proofs avoid exposing reusable credential material. The complete presentation intentionally retains the same-RP `pid`; identifying disclosures and metadata can add other links (§6). Cross-RP privacy requires the full profile and its disclosure limits;
+- **D:** one composed proof of the full statement: the credential is validly signed and active, predicates hold, `pid` derives from its hidden `s`, and a current device credential under the same root DID is held.
 
-The central technical task is the **binding problem**: proving that a hidden attribute is the one an accountable source attested, without showing a reusable signature that would itself be a correlation handle. Three strategies address it: an issuer-side commitment, signature-verification-in-circuit, or a zero-knowledge-native credential signature (BBS+/PS). (Spec §13.)
+The central technical task is the **binding problem**: proving that a hidden attribute is the one an accountable source attested, without showing a reusable signature that would itself be a correlation handle. BBS solves it at presentation. The one exception is the Tier-1 passport: Sigma proofs cannot verify passport signatures, so a SNARK proves the passport once, at enrolment, and its committed output is linked to the BBS credential the registry blind-signs. (Spec §13, F.2, G.R8.)
 
-**Feasibility.** Existing disclosure, anonymous-credential and passport-ZK components support prototyping, but do not establish the security or performance of this composition. Passport enrolment and AA need supported-algorithm circuits; each production presentation additionally proves current DID/device state and a hidden device signature. Phase 1 requires named-device benchmarks covering complete proofs, memory, witness refresh, enrolment, recovery and failure cases, plus independent protocol/ZK audits. Commodity secure-element APIs are not general-purpose secp256k1/Poseidon proving environments. (Spec §8.11, §13.8, §21, §23.)
+Several constructions remain open and gate Phase 1: linking a new credential to an existing one at issuance, device authorization, and the enrolment link, as well as the BBS draft pins and the composition route, which Mandala has also left open. No issuer-hiding construction is adopted, so a presentation reveals its issuer. (Spec G.7, §13.4.)
+
+**Feasibility.** Existing disclosure, anonymous-credential and passport-ZK components support prototyping, but do not establish the security or performance of this composition. Passport enrolment and AA need supported-algorithm circuits, now over the BLS12-381 scalar field; each presentation additionally proves current device authorization and accumulator membership, and its proof grows with the statement. Phase 1 requires named-device benchmarks covering complete proofs, memory, witness refresh, enrolment, recovery and failure cases, plus independent protocol/ZK audits. Commodity secure-element APIs are not general-purpose secp256k1/BLS12-381 proving environments. (Spec §8.11, §13.8, §21, §23.)
 
 ## 10. eIDAS interoperability
 
@@ -212,7 +214,7 @@ The requirements call for proofs over PIDs and attestations already issued as SD
 - BBS#, the ARF's leading ECDSA-compatible candidate, requires issuer interaction for each presentation. This proposal targets presentations without that interaction.
 - Making device binding recommended rather than mandatory eases anonymous-credential deployment but does not change the launch formats.
 
-This proposal could supply a conformant zero-knowledge presentation layer for ARF-issued credentials, subject to the BBS# track as specified. That is a roadmap objective, not a present conformance claim. Proving existing SD-JWT/mdoc credentials inside a circuit is substantially more expensive than proving the enrolment-commitment statement and remains a named work item. The EU's TS4 ZKP specification also finds no evaluated approach mature enough for direct EUDI integration.
+This proposal's suite cannot prove over already-issued SD-JWT/mdoc credentials: Sigma proofs over BBS do not verify their ECDSA signatures or SHA-256 digests. The EUDI path is therefore re-issuance: the holder presents the PID in its linkable baseline form to an accountable issuer acting as a registered relying party, which issues a BBS credential over the holder's existing secrets. Later presentations of that credential are unlinkable across relying parties. Zero-knowledge proving directly over ARF formats is left to the ARF's own track. The EU's TS4 ZKP specification finds no evaluated approach mature enough for direct EUDI integration, and its concern about missing secure-element support for pairing-friendly curves applies to this suite. (Spec §19.4.)
 
 ### Pseudonyms
 
@@ -220,13 +222,13 @@ CIR 2024/2979 Annex V defines wallet pseudonyms through WebAuthn. The scoped `pi
 
 ## 11. Security and privacy
 
-The threat model includes colluding RPs, compromised devices/controllers, malicious holders/readers and registry or issuer compromise. The full privacy profile requires isolated relationship transport identities and hidden current-device authorization, not only different `pid`s. Fresh transcript challenges bind proofs to the actual transport and policy; device membership and signature verification establish authorization. Cooperating holders can still lend credentials or proxy presentations. CDD is an explicit exception to issuer-unobservability: its custodian observes relationship provisioning and can correlate companies. (Spec §10.10, §20.)
+The threat model includes colluding RPs, compromised devices/controllers, malicious holders/readers and registry or issuer compromise. The full privacy profile requires isolated relationship transport identities and hidden current-device authorization, not only different `pid`s. Fresh transcript challenges bind proofs to the actual transport and policy; device-allowlist membership and proof of the device secret establish authorization. Cooperating holders can still lend credentials or proxy presentations. CDD is an explicit exception to issuer-unobservability: its custodian observes relationship provisioning and can correlate companies. (Spec §10.10, §20.)
 
-Network origin, timing and device fingerprints remain outside the cryptographic privacy guarantee. Document tags stay off-chain but can reveal enrolment to a chip reader with registry access.
+Network origin, timing and device fingerprints remain outside the cryptographic privacy guarantee. Document tags stay off-chain but can reveal enrolment to a chip reader with registry access. Neither secp256k1 nor BLS12-381 is post-quantum. A party able to compute discrete logarithms could recover `s` from a stored `pid` and link all of that holder's pseudonyms, including ones collected earlier; migration to a successor suite protects only future pseudonyms. (Spec §20.8.)
 
 Because presentation authenticates cryptographic key control rather than a live biometric, the deepfake and injection attacks that plague biometric authentication never reach the presentation path; biometrics appear only at Tier-2/3 enrolment. That biometric proofing is 1:1 verification anchored on the document-derived nullifier, not 1:N face matching, so it stays in the EU AI Act's lower-risk lane (a deployment must not drift into 1:N identification or sensitive-trait categorisation). Unlinkability limits cross-service enforcement: the protocol cannot trace an abuser across services, so accountable linkage exists only through per-RP banning, Tier-2/3 eviction, or the regulated CDD-retrieval path, and any broader lawful traceability must be added explicitly, never assumed. (Spec §15.2, §20.5, §20.8.)
 
-On data protection, the architecture keeps personal data off-chain and writes only blinded, **confidentiality-protected (pseudonymous, not proven anonymous)** commitments to the ledger, which is designed to support the argument that the chain's immutability does not conflict with the right to erasure. Whether such commitments are "personal data" is a contested legal question, since for a party that retains the record, witness, or account relationship a commitment may remain personal data even if a random observer cannot interpret it, so it must be confirmed with data-protection counsel; this is design rationale, not legal advice.
+On data protection, the architecture keeps personal data off-chain and writes only accumulator states and blinded, **confidentiality-protected (pseudonymous, not proven anonymous)** hashes to the ledger, which is designed to support the argument that the chain's immutability does not conflict with the right to erasure. Whether such commitments are "personal data" is a contested legal question, since for a party that retains the record, witness, or account relationship a commitment may remain personal data even if a random observer cannot interpret it, so it must be confirmed with data-protection counsel; this is design rationale, not legal advice.
 
 ## 12. How it compares
 
@@ -261,7 +263,7 @@ The delivery phases are separate from the assurance tiers (§7), proof layers (�
 - **Phase 2** adds qualified interoperability; delegated CDD separately requires verified online packages with disclosed custodian observation.
 - **Phase 3** requires national sponsorship and complete-scheme certification. (Spec §23.)
 
-Implementation and national recognition have separate dependencies. Complete proving and recovery need measured implementation and audit; no small-circuit benchmark settles their feasibility. National recognition also depends on acceptance of the public-ledger trust and data-protection model and the actual hardware/software custody profile. A software secret wrapped by a secure element remains a software secret during use. (Spec §8.11, §18.5.)
+Implementation and national recognition have separate dependencies. Complete proving and recovery need measured implementation and audit; no partial benchmark settles their feasibility. National recognition also depends on acceptance of the public-ledger trust and data-protection model and the actual hardware/software custody profile. A software secret wrapped by a secure element remains a software secret during use. (Spec §8.11, §18.5.)
 
 The near-term deliverable is an audited prototype of document-backed predicate proofs with explicit registry and hardware assumptions. Production unlinkability starts only after the complete Phase-1 gate. One active registration per document is useful but does not imply permanent ban resistance or per-person uniqueness. Qualified interoperability and national-scheme recognition have separate provider, certification and governance gates.
 

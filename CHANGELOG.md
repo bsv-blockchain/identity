@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-15: BLS12-381/BBS suite alignment with Mandala
+
+Moved the privacy layer onto the cryptographic suite of the Mandala stablecoin's Phase 2 credential layer, so one wallet can hold identity and Mandala credentials under the same primitives. The new normative Appendix G holds the suite, the credential type table, the relations and the open items; §§8-13 keep their capabilities and point to it. The relations are stated; most constructions remain open release gates.
+
+| Item | Change | Where |
+|---|---|---|
+| Suite | BN254, Groth16/Circom, Poseidon and Merkle trees replaced by BBS with blind issuance on BLS12-381, Sigma proofs with Fiat-Shamir, pairing allowlist accumulators and hash-to-curve over SHA-256. Mandala's pins (ciphersuite identifier, DST shape, tagged hashing, scalar rules) are restated inline. | §8.1, §13, App. G.1 |
+| Credential layout | The single Poseidon commitment `C` becomes a BBS message vector. A type table owned by this profile covers the Tier-1, Tier-2/3, CDD, device and receipt credentials, plus Mandala's L=3 `(id, s, serial)` as the `mandala-member` type. Each type has its own issuer key and a header binding type and L. | §11, C.1, C.4, G.2 |
+| Mandala relation | The profiles share the suite, not credentials or secrets. Mandala's transcript draft rejects any L other than 3, so the bridge is issuance: the Mandala issuer takes an identity presentation as a relying party and binds it into its blind issuance. A Mandala `s` must differ from the identity `s`. Mandala's provisional generator DSTs differ from the G.2 row until Mandala adopts it. | G.2, G.3, G.4 (Mandala bridge) |
+| Issuance-linking | New relation G.R2. Upgrades, CDD attestations, registry replacement, eviction installs and EUDI re-issuance must prove that the new blind commitment carries the values a current credential holds; `s`-migration and DID re-binding each change exactly one of them. Device credentials take their holder binding from the DID-state updater instead. This replaces the single shared commitment that previously guaranteed it. Only the registry credential carries uniqueness; a higher tier adds an issuer credential linked to it rather than replacing it. | §10.3(f), §11.3, §12, F.3, G.2, G.R2 |
+| Pseudonym | `pid` moves from Poseidon to `s·H2C(scope)` in G1. Unlike the CFRG per-verifier draft, no signer entropy is added, so `pid` stays stable across issuers. Secrets must be uniform in `[1, r)`. | C.4, G.R3, G.3 |
+| Devices | Each device holds a secp256k1 key (BRC-100/103) and a BLS12-381 G1 authorization key, both listed in the DID Document. The DID-state updater issues a BBS device credential whose serial sits in a device allowlist. This replaces the hidden in-proof ECDSA signature and the device-root leaf. The device secret is a proof witness, so it sits in application memory. | §8.7, §8.11, §10.3(g), §10.6, B.2, G.R6 |
+| Status | Holder-presented proofs use allowlist membership with an added wall-clock bound on state age, which Mandala's offline predicate does not provide. Verifier-driven checks, including CDD monitoring, keep the C.3 status lists. Trapdoor and signing keys need threshold custody, and the state fold is the source of truth. | §10.6, §13.5, C.3, F.5, G.R5, G.5, G.6 |
+| Enrolment | The passport proof stays a SNARK. It becomes commit-and-prove over the BLS12-381 scalar field, linked to the blind-BBS commitment the registry signs. The registry receives the proof, commitment and tag, never passport data. Tier 1 is registry-signed without proofing. | §11.3, §12, F.2, G.R8 |
+| EUDI | §19.4 no longer claims a ZK layer over ARF-issued SD-JWT/mdoc, which this suite cannot prove. The path is re-issuance into a BBS credential. TS4's pairing-curve hardware objection now applies to this profile. | §19.4, §23 |
+| Limits | Issuer hiding has no adopted construction, so presentations reveal their issuer. BLS12-381 is not post-quantum: a discrete-log break recovers `s` from stored `pid`s ("harvest now, link later"), the same exposure as Mandala C-5. | §13.4, §20.8 |
+| Proof of concept | Deleted `zk-proofs-and-poc.md` and its PDF/EPUB, which demonstrated the withdrawn Groth16 track. Its tag registry moved to C.4 as retired tags; its witness-retrieval rules moved to F.7. The history entries below are kept. | C.4, F.7, tools |
+
+Aligned to the Mandala working copy at commit `f04ee96` with 75 uncommitted paths. SHA-256 of the files read:
+- `technical-companion.md`: `398095642e0407a43c72d0da8ea607c960c6fa4d9e36f212e4e04021ab9c1a28`
+- `proofs/SPEC.md`: `f273dd374076301db0180293dbab521179fde6b966cea7c2bdb5b6779e1ee743`
+- `proofs/SPEC-DRAFT-transcript.md`: `ef3332caaee88566c3d3a121a13c19f6502555478802a38da088c7993529b8f8`
+
+Open items are listed in G.7. The technical paper, summary, README, reuse decision record and evidence plan carry the matching changes; Figure 3's on-chain labels now name accumulator states instead of nullifier sets. This pass adds no implementation, test vectors, benchmarks or audit.
+
 ## 2026-11-02: EUDI regulatory refresh
 
 Brought the EU-side facts and the eIDAS profile in line with the July 2026 implementing acts and ARF v3.0.0, after checking the claims of an October 2026 market memo on EUDI relying-party orchestration against primary sources (EUR-Lex texts of Regulation 2024/1183, CIR 2026/1730 and CIR 2026/1731; ARF v3.0.0 release and Annex 2).

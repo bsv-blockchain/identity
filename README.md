@@ -91,7 +91,8 @@ facts without disclosing the underlying identity, the credential, or any extra a
 
 `did:bsv`, W3C Verifiable Credentials, OpenID4VP/SIOP and ISO/IEC 18013-5 presentation,
 BRC-42/43 key derivation, BRC-103 authentication, BRC-52/53 keyrings, SD-JWT VC, and a
-pluggable zero-knowledge toolbox, bound into one layer rather than reinvented.
+zero-knowledge toolbox on the BLS12-381/BBS suite shared with the Mandala stablecoin's
+credential layer, bound into one layer rather than reinvented.
 
 ## Building the PDF and EPUB editions
 

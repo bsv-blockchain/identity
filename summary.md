@@ -28,7 +28,7 @@ The wallet's secret generates the service-specific identifiers. Replacing that s
 
 The entry tier needs no third-party proofing issuer. Registry operation and blockchain anchoring still cost money, but a sponsor can make onboarding free to the holder. Fresh remote chip checks require supported Active Authentication; ordinary wallet-supplied Chip Authentication transcripts are insufficient. The technical paper explains the distinction.
 
-The design combines `did:bsv` identifiers, W3C Verifiable Credentials, OpenID and ISO exchange protocols, and BSV's key and certificate standards with a zero-knowledge proof layer.
+The design combines `did:bsv` identifiers, W3C Verifiable Credentials, OpenID and ISO exchange protocols, and BSV's key and certificate standards with a zero-knowledge proof layer. That layer uses the same cryptography as the Mandala stablecoin's credential layer, so one wallet can hold both kinds of credential.
 
 ## Why now
 
