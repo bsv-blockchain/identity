@@ -6,7 +6,7 @@ Review item: R08. Related: [evidence plan](../identity-evidence-plan.md), [criti
 
 ## Context
 
-The [specification](../../whitepaper.md) fixes BSV control and authentication interfaces and the complete §10 proof relation. Privado/iden3 offers overlapping credential, profile, circuit and status infrastructure. The educational [PoC](../../zk-proofs-and-poc.md) already uses Circom tooling, `iden3/go-rapidsnark` verification and `iden3/go-iden3-crypto` Poseidon; reuse is not a new principle for this repository.
+The [specification](../../whitepaper.md) fixes BSV control and authentication interfaces and the complete §10 proof relation. Privado/iden3 offers overlapping credential, profile, circuit and status infrastructure. An earlier educational proof of concept in this repository used Circom tooling, `iden3/go-rapidsnark` verification and `iden3/go-iden3-crypto` Poseidon; reuse is not a new principle for this repository.
 
 Those imports do not establish compatibility with `poseidon-commit-v2`, private current-device authorization, authenticated RP scope binding, BSV state resolution or receipt-bound migration. The comparison source pin is evidence for selected circuit observations, not a production dependency selection.
 
@@ -40,7 +40,7 @@ All production choices are **deferred pending evidence**. The table identifies c
 
 ## Required selection record
 
-For each candidate, record repository/package, immutable revision, transitive dependencies, license files at those revisions and intended distribution model. Licensing remains **not assessed** for production selection; library-table labels in the PoC are not a substitute for inspecting those artifacts.
+For each candidate, record repository/package, immutable revision, transitive dependencies, license files at those revisions and intended distribution model. Licensing remains **not assessed** for production selection; earlier library-table labels are not a substitute for inspecting those artifacts.
 
 Also record the supported proof relation, all public signals and wrapper checks, parameter and key hashes, setup provenance, named audit revision/scope, and reproducible positive and negative integration results. Missing artifacts remain **unknown**. An upstream audit applies only within its stated scope; publication or successful installation is not independent review.
 

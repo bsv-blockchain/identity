@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 TOOLS=$PWD/tools
 VERIFIED=$TOOLS/glyphs.verified
-DOCS=(whitepaper.md technical-whitepaper.md summary.md zk-proofs-and-poc.md)
+DOCS=(whitepaper.md technical-whitepaper.md summary.md)
 
 inventory() {
   python3 - "${DOCS[@]}" <<'PY'

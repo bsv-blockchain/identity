@@ -31,7 +31,7 @@ export MERMAID_CACHE=$CACHE/mermaid
 export MERMAID_CONFIG=$TOOLS/mermaid.json
 
 # README.md is repo furniture, not a paper.
-DOCS=(whitepaper.md technical-whitepaper.md summary.md zk-proofs-and-poc.md)
+DOCS=(whitepaper.md technical-whitepaper.md summary.md)
 
 die() { echo "error: $*" >&2; exit 2; }
 usage() { sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^#\{1,\} \{0,1\}//'; exit "${1:-0}"; }
@@ -86,7 +86,7 @@ stale() {
 # Status/Editors block) is lifted into the PDF title block and the EPUB
 # metadata; frontmatter.lua strips it from the body so it is not typeset twice.
 #
-# Only whitepaper.md and zk-proofs-and-poc.md lack a subtitle, so the H3 is
+# Only whitepaper.md lacks a subtitle, so the H3 is
 # read positionally rather than by first match -- a body heading must never be
 # mistaken for one. The Status lines run to changelog length; the title block
 # takes only the version, the clause before the first em dash or middot.

@@ -25,7 +25,6 @@ Read in increasing depth. [CHANGELOG.md](CHANGELOG.md) records historical correc
 | [`summary.md`](summary.md) | Executives, non-technical | The idea, why now, the regulatory path, and the limits, in one sitting. |
 | [`technical-whitepaper.md`](technical-whitepaper.md) | Engineers, architects | The architecture and cryptographic rationale: the `(s, n, pid)` model, KYC tiers, the zero-knowledge toolbox, and the threat model. |
 | [`whitepaper.md`](whitepaper.md) | Implementers, standards reviewers | The normative proposal (RFC 2119 MUST/SHOULD): identity model, key derivation, tiers, presentation, revocation, the eIDAS interoperability profile, security analysis, and appendices with concrete constructions. |
-| [`zk-proofs-and-poc.md`](zk-proofs-and-poc.md) | ZK engineers | An educational predicate/pseudonym/membership circuit, TS-prover / Go-verifier split and hash vectors. Enrolment, current-device authorization, recovery and CDD are outside the demo. |
 
 Supporting engineering documents: the [reuse decision record](docs/adr/0001-private-credential-reuse.md)
 tracks pending component choices; the [evidence plan](docs/identity-evidence-plan.md)
@@ -112,7 +111,7 @@ tools/build-docs.sh --install-hook  # rebuild and stage on every commit
 
 Requires `pandoc` and `typst` (`brew install pandoc typst`), plus `mmdc`
 (`npm i -g @mermaid-js/mermaid-cli`) for the documents carrying a ` ```mermaid `
-block, currently only `zk-proofs-and-poc.md`; the others build without it. The
+block; none of the current documents carries one. The
 PDF path runs markdown through pandoc to typst and compiles with
 `tools/template.typ`; the EPUB path is pandoc's epub3 writer with
 `tools/epub.css`. Links to engineering notes under `docs/` stay local in the

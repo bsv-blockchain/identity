@@ -28,8 +28,6 @@ Consider the proposed flow for a holder using a passport to prove they are over 
 4. If a presenting device is compromised, the holder's separate control context removes its authorization. The device loses presentation access after the freshness window, although its retained secret can still reveal pseudonym relationships (§5).
 5. If the presentation secret is exposed, the holder replaces it and may prove an authorized old-to-new registration transition to recover an existing service account. Lost old secrets require the service's separate recovery process (§5).
 
-This is the production design, not the scope of the companion proof-of-concept. That demo covers only predicate, pseudonym, and mock-registry membership proofs.
-
 ## 2. The problem and the regulatory window
 
 Centralized storage, forgeable paper or PDF evidence, and reused identifiers create different risks: document exposure, slow or unreliable verification, and correlation between services. KYC typically combines all three by requiring a full document at each counterparty.
@@ -182,7 +180,7 @@ The toolbox defines four capability layers:
 
 The central technical task is the **binding problem**: proving that a hidden attribute is the one an accountable source attested, without showing a reusable signature that would itself be a correlation handle. Three strategies address it: an issuer-side commitment, signature-verification-in-circuit, or a zero-knowledge-native credential signature (BBS+/PS). (Spec §13.)
 
-**Feasibility.** Existing disclosure, anonymous-credential and passport-ZK components support prototyping, but do not establish the security or performance of this composition. Passport enrolment and AA need supported-algorithm circuits; each production presentation additionally proves current DID/device state and a hidden device signature. The companion demo omits those operations, so its small-circuit estimates do not describe production latency. Phase 1 requires named-device benchmarks covering complete proofs, memory, witness refresh, enrolment, recovery and failure cases, plus independent protocol/ZK audits. Commodity secure-element APIs are not general-purpose secp256k1/Poseidon proving environments. (Spec §8.11, §13.8, §21, §23.)
+**Feasibility.** Existing disclosure, anonymous-credential and passport-ZK components support prototyping, but do not establish the security or performance of this composition. Passport enrolment and AA need supported-algorithm circuits; each production presentation additionally proves current DID/device state and a hidden device signature. Phase 1 requires named-device benchmarks covering complete proofs, memory, witness refresh, enrolment, recovery and failure cases, plus independent protocol/ZK audits. Commodity secure-element APIs are not general-purpose secp256k1/Poseidon proving environments. (Spec §8.11, §13.8, §21, §23.)
 
 ## 10. eIDAS interoperability
 

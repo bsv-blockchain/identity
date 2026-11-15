@@ -4,7 +4,7 @@ Date: 11 September 2026. Status: test specifications and evidence backlog; imple
 
 Review items: R09-R11. Dependencies: [reuse decision record](adr/0001-private-credential-reuse.md) (R08), [specification](../whitepaper.md) §§8, 10, 13, 20-21 and Appendices C/F.
 
-This plan operationalizes existing requirements. It does not change the proof statement, define a production wire format, or replace the rest of §21. Evidence labels have the meanings in §22.1. The PoC's educational vectors are not full-profile conformance results.
+This plan operationalizes existing requirements. It does not change the proof statement, define a production wire format, or replace the rest of §21. Evidence labels have the meanings in §22.1.
 
 ## 1. Observable contract
 
