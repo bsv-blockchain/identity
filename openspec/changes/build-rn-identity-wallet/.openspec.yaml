@@ -1,0 +1,13 @@
+# Machine-readable declaration that this change intentionally carries no
+# spec deltas (baseline mode — see proposal.md "Spec baseline mode").
+# Field contract: OpenSpec change metadata (`skip_specs` makes
+# `openspec validate` accept zero deltas; CLI 2.2.0 hasAnyFileUnder skips dotfiles - no NON-DOT files may live under specs/).
+# Reviewed against openspec.dev/docs/configuration/change-metadata on 2026-11-26.
+schema: spec-driven
+created: 2026-11-25
+skip_specs: true
+goal: Implement the RN identity wallet against the accepted baseline contract v2.6.
+affected_areas:
+  - wallet-app
+  - nfc-reader-module
+  - conformance
