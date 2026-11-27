@@ -1,24 +1,25 @@
-# Review Integration Record
+# Review integration log
 
-Sources: [`../openspec-review.md`](../openspec-review.md) (external review of
-the OpenSpec working tree at identity revision `502d0ae`, reader at `14e4966`),
-[`../openspec-review-round-2.md`](../openspec-review-round-2.md),
-[`../openspec-review-round-3.md`](../openspec-review-round-3.md), and
-[`../openspec-review-round-4.md`](../openspec-review-round-4.md), plus a
-textless fifth round executed directly against the tree by the Codex coding
-agent (round 5, no review file). Disposition:
-**all findings accepted** and folded into the baseline specs. Where the review
-asked for a choice, the choice and its location are recorded below. External
-input folded in afterwards: the published [`did:bsv` method v1.0
-RC](https://did-bsv.bsvb.net/spec/did-bsv/), which the did-bsv capability now
-restates as the wire contract.
+Fifteen review rounds shaped this package. Rounds 1-4 arrived as external
+review documents (`openspec-review.md` and rounds 2-4) plus one follow-up
+round folded into the round-1 integration; rounds 5-15 were Codex agent
+passes (context `~/.codex/session_environment/identity-openspec-review`).
+Every finding is dispositioned below.
+
+**Provenance note:** the original round-1-4 review documents and the
+predecessor Claude/Privado review doc were committed once (`1d53753`) and
+removed as consumed artifacts (`main` history retains them) - this log is
+the durable in-repo record of what they said and what was done about it.
+
+**Status baseline:** v2.6, post-round-15, all gates green (see README).
 
 ## Round 1b (second pass of the round-1 file)
 
 A second review of the same revision confirmed the round-1 dispositions and
 added sharpened detail; every finding was re-verified against the current
-tree. Most were already resolved above at the cited locations (that review
-snapshot predates the round-1 edits). New deltas landed in baseline **v1.2**:
+tree. Most were already resolved in the round-1 integration into v1.1 at the
+cited locations (that review snapshot predates the round-1 edits). New
+deltas landed in baseline **v1.2**:
 
 | Finding | Delta | Where |
 |---|---|---|
