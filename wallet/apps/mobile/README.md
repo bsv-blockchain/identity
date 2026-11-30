@@ -50,7 +50,7 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | Var | Meaning |
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
-| `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). |
+| `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). Required: the wallet will not start without it and never falls back to a public storage host. |
 | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier base URL. Plain `http://<lan-ip>:<port>` works in dev builds: `NSAllowsLocalNetworking` is set in Info.plist. |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Certifier compressed public key (hex) |
 
@@ -71,3 +71,7 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 ## Scripts
 
 `pnpm typecheck`, `pnpm lint` (`expo lint`), `pnpm test` (vitest; theme tests here, domain logic and its tests live in `identity-core`).
+
+## Wallet
+
+`src/platform/wallet.ts` builds the embedded wallet (`@bsv/wallet-toolbox-mobile`) from a 32-byte root key kept in the keychain (`assert.rootKey`, passcode-bound, this device only, Face ID on every read). The 24-word recovery phrase is that key as BIP-39 entropy. The only polyfill is `crypto.getRandomValues` (from `expo-crypto`, `src/platform/polyfills.ts`), which `@bsv/sdk` needs for key generation and auth nonces. Device checks are in `docs/release-0.1-checklist.md`.
