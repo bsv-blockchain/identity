@@ -4,7 +4,13 @@ Identity wallet shell. iOS only, development build only (`expo-dev-client`); Exp
 
 ## Versions
 
-`expo ~57.0.10` (lockfile resolves 57.0.34), `react-native 0.86.2`, `react 19.2.3`. Metro picks up the pnpm workspace (`identity-core`) automatically in SDK 57; no `metro.config.js`.
+Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are what Expo SDK 57.0.34 expects (`npx expo install --check` reports clean). The plan's literal `react-native 0.86.2` is superseded: a patch mismatch with Expo is worse than drifting from the reader example's RN patch. Metro picks up the pnpm workspace (`identity-core`) automatically in SDK 57; no `metro.config.js`.
+
+## Theme and font
+
+`src/theme/tokens.ts` holds the DESIGN.md colours as hex (React Native does not reliably parse `oklch()`), converted with `src/theme/oklch.ts` (OKLab to linear sRGB to gamma, clamped); the original oklch value is in a comment beside each token and a test re-derives them. Because of gamut clamping the hex differs slightly from the approximate hex noted in DESIGN.md (e.g. primary `#0644ff` vs `#003FFF`).
+
+`assets/fonts/Chillax-Variable.ttf` was produced from the prototype's woff2 with `python -m fontTools.ttLib.woff2 decompress` (fonttools + brotli), since iOS cannot load woff2. It is loaded at runtime with `useFonts` in `src/app/_layout.tsx` under the name `Chillax`.
 
 ## Dev build
 
