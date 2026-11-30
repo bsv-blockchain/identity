@@ -11,7 +11,8 @@
     "start": "tsx src/server.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "echo \"lint: not configured\""
+    "lint": "echo \"lint: not configured\"",
+    "e2e:testnet": "tsx scripts/e2e-testnet.ts"
   },
   "dependencies": {
     "@bsv/auth-express-middleware": "^2.4.0",
