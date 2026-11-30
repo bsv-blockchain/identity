@@ -95,6 +95,19 @@ describe('wallet root key', () => {
     expect(h.setItemAsync).not.toHaveBeenCalled();
   });
 
+  it.each(['passcode_not_set', 'not_enrolled'])('unlock fails with %s: tells the user to set a screen lock', async (error) => {
+    h.authenticateAsync.mockResolvedValue({ success: false, error });
+    const w = await fresh();
+    await expect(w.loadOrCreateWallet()).rejects.toThrow(/screen lock/);
+    expect(h.getItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('cancelled unlock keeps the cancel message', async () => {
+    h.authenticateAsync.mockResolvedValue({ success: false, error: 'user_cancel' });
+    const w = await fresh();
+    await expect(w.loadOrCreateWallet()).rejects.toThrow('Unlock was cancelled or did not succeed.');
+  });
+
   it('concurrent calls: one build, one key', async () => {
     const w = await fresh();
     const [a, b, c] = await Promise.all([w.loadOrCreateWallet(), w.loadOrCreateWallet(), w.loadWallet()]);

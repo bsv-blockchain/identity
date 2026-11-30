@@ -26,7 +26,12 @@ function storageUrl(): string {
 /** App-level user check: Face ID / Touch ID, falling back to the device passcode. */
 async function authenticate(promptMessage: string): Promise<void> {
   const r = await LocalAuthentication.authenticateAsync({ promptMessage, disableDeviceFallback: false });
-  if (!r.success) throw new Error('Unlock was cancelled or did not succeed.');
+  if (r.success) return;
+  // No device credential at all: nothing to fall back to, so the prompt fails before the user sees it.
+  if (r.error === 'passcode_not_set' || r.error === 'not_enrolled') {
+    throw new Error('Set a screen lock (PIN, pattern or password) on this device, then try again.');
+  }
+  throw new Error('Unlock was cancelled or did not succeed.');
 }
 
 type Mode = 'load' | 'create';
