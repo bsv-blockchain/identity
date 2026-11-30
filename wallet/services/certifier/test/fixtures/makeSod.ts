@@ -48,6 +48,11 @@ export interface MakeSodOptions {
    * public key with no SKI extension (`keyHash`).
    */
   sid?: 'issuerSerial' | 'skiExtension' | 'keyHash'
+  /**
+   * DS cert's outer signatureAlgorithm re-encoded with NULL params after signing, so it no longer
+   * equals the TBS-inner one while the signature itself still verifies (ECDSA ignores params).
+   */
+  dsOuterSigAlgMismatch?: boolean
   /** Country (C=) in the DS subject; default `UT` (matches the ICAO specimen issuing state `UTO`). */
   dsCountry?: string
   /** [notBefore, notAfter]; default [-10y, +10y]. */
@@ -97,6 +102,12 @@ export async function makeSod(opts: MakeSodOptions): Promise<{ sodB64: string; c
     validity: opts.dsValidity ?? [at(-YEAR), at(9 * YEAR)],
     ski: skiExt
   })
+  if (opts.dsOuterSigAlgMismatch) {
+    dsCert.signatureAlgorithm = new pkijs.AlgorithmIdentifier({
+      algorithmId: dsCert.signatureAlgorithm.algorithmId,
+      algorithmParams: new asn1js.Null()
+    })
+  }
   const keyId =
     skiExt ??
     (opts.sid === 'keyHash'

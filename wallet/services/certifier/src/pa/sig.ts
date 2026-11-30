@@ -7,7 +7,15 @@ import * as pkijs from 'pkijs'
  * brainpool curves and EC keys with explicit domain parameters (ICAO 9303-12 / BSI TR-03111).
  */
 
-/** Digest OIDs → display name (as reported in the verdict) and node:crypto name. */
+/**
+ * Digest OIDs → display name (as reported in the verdict) and node:crypto name.
+ *
+ * SignerInfo.digestAlgorithm is not covered by the signature. A swap of it is blocked only because
+ * every entry here has a distinct output length: the signed messageDigest attribute has a fixed
+ * length, so a different hash can never produce an equal value. Adding a hash whose output length
+ * equals an existing entry's (e.g. SHA-512/256 next to SHA-256, or SHA3-256) requires binding the
+ * hash another way (e.g. requiring digestAlgorithm to match the signature algorithm's hash).
+ */
 export const DIGESTS: Record<string, { name: string; node: string }> = {
   '1.3.14.3.2.26': { name: 'SHA-1', node: 'sha1' },
   '2.16.840.1.101.3.4.2.4': { name: 'SHA-224', node: 'sha224' },

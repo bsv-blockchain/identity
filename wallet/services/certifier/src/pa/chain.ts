@@ -21,6 +21,8 @@ export function loadCscas(pems: string[]): pkijs.Certificate[] {
   })
 }
 
+const OID_COUNTRY = '2.5.4.6'
+
 export type IssuerResult = 'established' | 'not-established' | 'unsupported'
 
 /**
@@ -28,12 +30,18 @@ export type IssuerResult = 'established' | 'not-established' | 'unsupported'
  * the DS issuer, and the DS must have been issued (notBefore) within that CSCA's validity period.
  * Validity is judged as of DS notBefore, not today: an expired DS or CSCA does not invalidate
  * a passport that is otherwise still valid.
+ * ICAO 9303-12: the DS subject C= must equal the issuing CSCA's C=, so in a multi-state trust list
+ * one state's CSCA cannot vouch for another state's DS.
+ * RFC 5280: the outer signatureAlgorithm must equal the TBS-inner signature AlgorithmIdentifier.
  */
 export function establishIssuer(ds: pkijs.Certificate, cscas: pkijs.Certificate[]): IssuerResult {
+  if (!bytesEqual(algDer(ds.signatureAlgorithm), algDer(ds.signature))) return 'not-established'
   const issuedAt = ds.notBefore.value.getTime()
+  const dsCountry = subjectCountry(ds)
   let unsupported = false
   for (const csca of cscas) {
     if (!csca.subject.isEqual(ds.issuer)) continue
+    if (dsCountry === undefined || subjectCountry(csca) !== dsCountry) continue
     if (issuedAt < csca.notBefore.value.getTime() || issuedAt > csca.notAfter.value.getTime()) continue
     const r = verifySignature(
       ds.signatureAlgorithm,
@@ -46,6 +54,20 @@ export function establishIssuer(ds: pkijs.Certificate, cscas: pkijs.Certificate[
     if (r === 'unsupported') unsupported = true
   }
   return unsupported ? 'unsupported' : 'not-established'
+}
+
+/** Upper-cased C= of the certificate subject, if present. */
+export function subjectCountry(cert: pkijs.Certificate): string | undefined {
+  const c = cert.subject.typesAndValues.find((tv) => tv.type === OID_COUNTRY)
+  return c?.value.valueBlock.value?.toString().toUpperCase()
+}
+
+function algDer(alg: pkijs.AlgorithmIdentifier): Uint8Array {
+  return new Uint8Array(alg.toSchema().toBER(false))
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
 /** The certificate's SubjectPublicKeyInfo exactly as encoded in its TBS (no re-encoding). */

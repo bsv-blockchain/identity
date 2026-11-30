@@ -138,6 +138,23 @@ describe('verifyPassiveAuth', () => {
     })
   })
 
+  it("rejects a DS whose C= differs from its issuing CSCA's C= (UT CSCA vouching for a DE DS)", async () => {
+    const mrzDe = MRZ.slice(0, 2) + 'D<<' + MRZ.slice(5)
+    const { sodB64, cscaPem } = await makeSod({ mrz: mrzDe, dsCountry: 'DE' })
+    expect(await verifyPassiveAuth({ sodB64, mrz: mrzDe }, [cscaPem])).toEqual({
+      ok: false,
+      reason: 'issuer-not-established'
+    })
+  })
+
+  it('rejects a DS cert whose outer signatureAlgorithm differs from the TBS signature field', async () => {
+    const { sodB64, cscaPem } = await makeSod({ mrz: MRZ, dsOuterSigAlgMismatch: true })
+    expect(await verifyPassiveAuth({ sodB64, mrz: MRZ }, [cscaPem])).toEqual({
+      ok: false,
+      reason: 'issuer-not-established'
+    })
+  })
+
   it('tolerates 0x00/0xFF padding after the SOD TLV, but not other trailing bytes', async () => {
     const { sodB64, cscaPem } = await makeSod({ mrz: MRZ })
     const raw = fromB64(sodB64)

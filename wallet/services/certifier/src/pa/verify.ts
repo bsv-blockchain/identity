@@ -1,6 +1,6 @@
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
-import { establishIssuer, loadCscas, spkiDer } from './chain'
+import { establishIssuer, loadCscas, spkiDer, subjectCountry } from './chain'
 import { expectedDsCountry } from './country'
 import { buildDg1 } from './dg1'
 import { DIGESTS, digest, verifySignature } from './sig'
@@ -21,7 +21,6 @@ const fail = (reason: FailReason): PaVerdict => ({ ok: false, reason })
 const OID_CONTENT_TYPE = '1.2.840.113549.1.9.3'
 const OID_MESSAGE_DIGEST = '1.2.840.113549.1.9.4'
 const OID_SUBJECT_KEY_IDENTIFIER = '2.5.29.14'
-const OID_COUNTRY = '2.5.4.6'
 
 /**
  * ICAO 9303 Passive Authentication re-verification:
@@ -149,11 +148,6 @@ function findSignerCert(signedData: pkijs.SignedData, signerInfo: pkijs.SignerIn
         : digest('sha1', c.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)
     return bytesEqual(ski, keyId)
   })
-}
-
-function subjectCountry(cert: pkijs.Certificate): string | undefined {
-  const c = cert.subject.typesAndValues.find((tv) => tv.type === OID_COUNTRY)
-  return c?.value.valueBlock.value?.toString().toUpperCase()
 }
 
 function fromB64(b64: string): Uint8Array {
