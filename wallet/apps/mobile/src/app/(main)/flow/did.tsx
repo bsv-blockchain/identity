@@ -6,8 +6,7 @@ import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/
 import { chain } from '@/config';
 import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
 import { exitFlow } from '@/flow/exitFlow';
-import { isInsufficientFunds } from '@/flow/sponsorPayment';
-import { createDidAfterSettle } from '@/flow/steps';
+import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
@@ -27,9 +26,6 @@ async function createOnce(): Promise<Created> {
     });
   return creating;
 }
-
-const NO_FUNDS =
-  'This wallet has no funds for the DID fee yet — sponsorship was already used for this passport or wallet';
 
 function TxLink({ label, txid }: { label: string; txid: string }) {
   const t = useTheme();
@@ -65,8 +61,8 @@ export default function Did() {
         if (!cancelled) setFlow({ did: r });
       } catch (e) {
         if (cancelled) return;
-        if (isInsufficientFunds(e) && getFlow().sponsored === false) setError({ title: NO_FUNDS, retry: false });
-        else setError({ title: "We couldn't create your DID. Your progress is saved, so trying again picks up where it stopped.", retry: true });
+        const f = await didFailure(e, getFlow().sponsored);
+        if (!cancelled) setError(f);
       }
     })();
     return () => {

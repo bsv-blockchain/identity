@@ -1,23 +1,19 @@
 import { AuthFetch } from '@bsv/sdk';
 import { Stack } from 'expo-router';
-import {
-  acquirePassportCertificate,
-  certifierClaims,
-  verifyFailureMessage,
-  verifyPassport,
-  withDid,
-} from 'identity-core';
+import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
 import { certifierIdentityKey, certifierUrl } from '@/config';
 import { exitFlow } from '@/flow/exitFlow';
+import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { loadWallet } from '@/platform/wallet';
 
 /**
  * Acquires the passport certificate (BRC-53 issuance). The certifier consumes its
- * stored claims on every attempt, so a retry runs /verify again first.
+ * stored claims on every attempt, so a retry runs /verify again first (flow/steps.ts),
+ * holding and settling any sponsor payment that verify returns.
  */
 export default function Certificate() {
   const t = useTheme();
@@ -35,22 +31,18 @@ export default function Certificate() {
       try {
         const { wallet } = await loadWallet();
         const url = certifierUrl();
-        if (retry) {
-          const v = await verifyPassport(new AuthFetch(wallet), url, read);
-          if (!v.ok) {
-            if (!cancelled) setError(verifyFailureMessage(v.reason).title);
-            return;
-          }
-        }
-        const cert = await acquirePassportCertificate(
-          wallet,
-          url,
-          certifierIdentityKey(),
-          withDid(certifierClaims(read), did.did)
-        );
-        if (!cancelled) setSerial(cert.serialNumber);
+        const r = await certificateStep(wallet, {
+          retry,
+          verify: () => verifyPassport(new AuthFetch(wallet), url, read),
+          acquire: async () =>
+            (await acquirePassportCertificate(wallet, url, certifierIdentityKey(), withDid(certifierClaims(read), did.did)))
+              .serialNumber,
+        });
+        if (cancelled) return;
+        if (r.ok) setSerial(r.serial);
+        else setError(r.title);
       } catch {
-        if (!cancelled) setError("We couldn't get your certificate. Check your connection and try again.");
+        if (!cancelled) setError(CERT_CONNECTION);
       }
     })();
     return () => {

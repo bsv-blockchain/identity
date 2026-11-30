@@ -60,6 +60,12 @@ export function isInsufficientFunds(e: unknown): boolean {
   return e.name === 'WERR_INSUFFICIENT_FUNDS' || /WERR_INSUFFICIENT_FUNDS|insufficient funds/i.test(e.message);
 }
 
+/** Whether a usable (parseable) sponsor payment is still waiting in the keychain. */
+export async function hasPendingSponsorPayment(): Promise<boolean> {
+  const raw = await getState(PENDING_SPONSOR);
+  return raw !== null && parse(raw) !== null;
+}
+
 /** True once after a pending payment was given up on; home shows a notice. */
 export function takeDroppedNotice(): boolean {
   const d = dropped;

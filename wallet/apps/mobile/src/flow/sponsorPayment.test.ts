@@ -24,7 +24,9 @@ const {
   settleSponsorPayment,
   takeDroppedNotice,
 } = await import('./sponsorPayment');
-const { createDidAfterSettle, verifyStep } = await import('./steps');
+const { certificateStep, createDidAfterSettle, didFailure, verifyStep } = await import('./steps');
+const { CERT_CONNECTION, CERT_REFUSED, NO_FUNDS } = await import('./steps');
+const { CertifierUnreachable } = await import('identity-core');
 const KEY = 'assert.pendingSponsorPayment';
 
 const PAYMENT: SponsorPayment = {
@@ -241,5 +243,105 @@ describe('verifyStep (verifying screen)', () => {
       onVerified: vi.fn(),
     });
     expect(r).toEqual({ ok: false, reason: 'document-expired' });
+  });
+});
+
+describe('certificateStep (certificate screen)', () => {
+  const ok = (payment: SponsorPayment | null) => vi.fn(async () => ({ ok: true as const, payment }));
+
+  it('a first attempt acquires without verifying again', async () => {
+    const verify = ok(null);
+    const acquire = vi.fn(async () => 'serial');
+    const r = await certificateStep(wallet().w, { retry: false, verify, acquire });
+    expect(r).toEqual({ ok: true, serial: 'serial' });
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('a retry whose verify returns a payment settles it before acquiring', async () => {
+    const { w, internalizeAction } = wallet();
+    const acquire = vi.fn(async () => 'serial');
+    const r = await certificateStep(w, { retry: true, verify: ok(PAYMENT), acquire });
+    expect(r).toEqual({ ok: true, serial: 'serial' });
+    expect(internalizeAction).toHaveBeenCalledTimes(1);
+    expect(internalizeAction.mock.calls[0]![0]).toMatchObject({ tx: PAYMENT.tx });
+    expect(h.store.has(KEY)).toBe(false);
+  });
+
+  it('a retry whose payment will not settle keeps it held and still acquires', async () => {
+    const acquire = vi.fn(async () => 'serial');
+    const r = await certificateStep(failing().w, { retry: true, verify: ok(PAYMENT), acquire });
+    expect(r).toEqual({ ok: true, serial: 'serial' });
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject({ derivationSuffix: PAYMENT.derivationSuffix });
+  });
+
+  it('a rejected retry verify shows its own message and does not acquire', async () => {
+    const acquire = vi.fn(async () => 'serial');
+    const r = await certificateStep(wallet().w, {
+      retry: true,
+      verify: vi.fn(async () => ({ ok: false as const, reason: 'claims-mismatch' })),
+      acquire,
+    });
+    expect(r).toEqual({ ok: false, title: "The details we read didn't match your passport" });
+    expect(acquire).not.toHaveBeenCalled();
+  });
+
+  it('an unreachable certifier on retry says so', async () => {
+    const r = await certificateStep(wallet().w, {
+      retry: true,
+      verify: vi.fn(async () => {
+        throw new CertifierUnreachable();
+      }),
+      acquire: vi.fn(async () => 'serial'),
+    });
+    expect(r).toEqual({ ok: false, title: "We couldn't reach the verification service" });
+  });
+
+  it('a certifier refusal at signing (422, no certificate) is not reported as a connection problem', async () => {
+    const r = await certificateStep(wallet().w, {
+      retry: true,
+      verify: ok(null),
+      acquire: vi.fn(async () => {
+        throw new Error('No certificate received from certifier!');
+      }),
+    });
+    expect(r).toEqual({ ok: false, title: CERT_REFUSED });
+  });
+
+  it('any other acquire failure asks to check the connection', async () => {
+    const r = await certificateStep(wallet().w, {
+      retry: false,
+      verify: ok(null),
+      acquire: vi.fn(async () => {
+        throw new Error('Network request failed');
+      }),
+    });
+    expect(r).toEqual({ ok: false, title: CERT_CONNECTION });
+  });
+});
+
+describe('didFailure (did screen)', () => {
+  const noFunds = Object.assign(new Error('x'), { name: 'WERR_INSUFFICIENT_FUNDS' });
+
+  it('no funds and no pending sponsorship: neutral copy, no retry', async () => {
+    expect(await didFailure(noFunds, false)).toEqual({ title: NO_FUNDS, retry: false });
+  });
+
+  it('no funds while a sponsorship is still pending in the keychain: retry allowed', async () => {
+    await holdSponsorPayment(PAYMENT);
+    expect(await didFailure(noFunds, false)).toEqual({ title: NO_FUNDS, retry: true });
+  });
+
+  it('a corrupt pending record does not count as pending', async () => {
+    h.store.set(KEY, '{oops');
+    expect((await didFailure(noFunds, false)).retry).toBe(false);
+  });
+
+  it('other failures can always be retried', async () => {
+    expect((await didFailure(new Error('broadcast failed'), false)).retry).toBe(true);
+    expect((await didFailure(noFunds, true)).retry).toBe(true);
+  });
+
+  it('the no-funds copy does not claim the sponsorship was used', () => {
+    expect(NO_FUNDS).not.toMatch(/already used/i);
   });
 });
