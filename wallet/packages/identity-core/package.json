@@ -10,7 +10,7 @@
     "lint": "echo \"lint: not configured\""
   },
   "dependencies": {
-    "@bsv/sdk": "^2.8.0"
+    "@bsv/sdk": "^4.2.0"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
