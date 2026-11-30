@@ -1,0 +1,120 @@
+import type { VerifiedClaims } from 'identity-core'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { ClaimsStore } from '../src/claims'
+import { handleVerify, type VerifyDeps } from '../src/routes/verify'
+import type { Payment } from '../src/sponsor'
+import { makeSod } from './fixtures/makeSod'
+
+// ICAO 9303 Part 4 specimen (Utopia) — not a real person.
+const MRZ = 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<' + 'L898902C36UTO7408122F1204159ZE184226B<<<<<10'
+const CLAIMS: VerifiedClaims = {
+  givenNames: 'Anna Maria',
+  surname: 'Eriksson',
+  birthDate: '1974-08-12',
+  nationality: 'UTO',
+  issuingState: 'UTO',
+  documentExpiry: '2012-04-15',
+  tier: '1',
+  chipFreshness: 'none',
+  paResult: 'passive-authentication-passed'
+}
+const KEY = '02' + 'cd'.repeat(32)
+const PAYMENT: Payment = {
+  tx: [1, 2, 3],
+  derivationPrefix: 'cHJlZml4',
+  derivationSuffix: 'c3VmZml4',
+  senderIdentityKey: '03' + 'ef'.repeat(32),
+  outputIndex: 0
+}
+
+let sodB64: string
+let cscaPem: string
+beforeAll(async () => {
+  ;({ sodB64, cscaPem } = await makeSod({ mrz: MRZ }))
+})
+
+function deps(): VerifyDeps & { pay: ReturnType<typeof vi.fn> } {
+  const pay = vi.fn(async (_k: string): Promise<Payment | null> => PAYMENT)
+  return { sponsor: { pay }, claims: new ClaimsStore(), cscaPems: [cscaPem], pay }
+}
+
+describe('POST /verify', () => {
+  it('stores claims and returns the payment on PA ok and matching claims', async () => {
+    const d = deps()
+    const r = await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    expect(r).toEqual({ status: 200, body: { ok: true, payment: PAYMENT } })
+    expect(d.pay).toHaveBeenCalledWith(KEY)
+    expect(d.claims.take(KEY)).toEqual(CLAIMS)
+  })
+
+  it('returns payment null when the sponsor declines', async () => {
+    const d = deps()
+    d.pay.mockResolvedValueOnce(null)
+    const r = await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    expect(r).toEqual({ status: 200, body: { ok: true, payment: null } })
+    expect(d.claims.size).toBe(1)
+  })
+
+  it('no payment on failed PA', async () => {
+    const d = deps()
+    const other = MRZ.replace('ERIKSSON', 'ERIKSSEN')
+    const r = await handleVerify(d, KEY, { sodB64, mrz: other, claims: { ...CLAIMS, surname: 'Eriksen' } })
+    expect(r).toEqual({ status: 422, body: { ok: false, reason: 'dg1-mismatch' } })
+    expect(d.pay).not.toHaveBeenCalled()
+    expect(d.claims.size).toBe(0)
+  })
+
+  it('maps PA reasons 1:1', async () => {
+    const d = deps()
+    const r = await handleVerify({ ...d, cscaPems: [] }, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    expect(r).toEqual({ status: 422, body: { ok: false, reason: 'issuer-not-established' } })
+    const g = await handleVerify(d, KEY, { sodB64: 'AAAA', mrz: MRZ, claims: CLAIMS })
+    expect(g).toEqual({ status: 422, body: { ok: false, reason: 'sod-unparseable' } })
+    expect(d.pay).not.toHaveBeenCalled()
+  })
+
+  it('verify rejects claims not matching MRZ', async () => {
+    const d = deps()
+    const r = await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: { ...CLAIMS, birthDate: '1975-08-12' } })
+    expect(r).toEqual({ status: 422, body: { ok: false, reason: 'claims-mismatch' } })
+    expect(d.pay).not.toHaveBeenCalled()
+    expect(d.claims.size).toBe(0)
+  })
+
+  it('rejects claims with extra or missing keys', async () => {
+    const d = deps()
+    const extra = await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: { ...CLAIMS, holderDid: 'x' } })
+    expect(extra.status).toBe(400)
+    const { tier: _t, ...missing } = CLAIMS
+    expect((await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: missing })).status).toBe(400)
+    expect(d.pay).not.toHaveBeenCalled()
+  })
+
+  it('rejects malformed bodies with 400 and no PII in the response', async () => {
+    const d = deps()
+    for (const body of [null, 'x', {}, { sodB64, mrz: 1, claims: CLAIMS }, { sodB64, mrz: MRZ, claims: null }]) {
+      expect(await handleVerify(d, KEY, body)).toEqual({ status: 400, body: { ok: false, reason: 'bad-request' } })
+    }
+  })
+
+  it('requires an authenticated identity key', async () => {
+    const d = deps()
+    expect(await handleVerify(d, undefined, { sodB64, mrz: MRZ, claims: CLAIMS })).toEqual({
+      status: 401,
+      body: { ok: false, reason: 'unauthenticated' }
+    })
+    expect(await handleVerify(d, 'unknown', { sodB64, mrz: MRZ, claims: CLAIMS })).toMatchObject({ status: 401 })
+  })
+
+  it('never puts MRZ or name data into logs', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const d = deps()
+    await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    await handleVerify(d, KEY, { sodB64, mrz: MRZ, claims: { ...CLAIMS, surname: 'Other' } })
+    const out = spy.mock.calls.flat().join('\n')
+    spy.mockRestore()
+    for (const pii of ['ERIKSSON', 'Eriksson', 'Anna', '1974', '740812', 'L898902C3', 'Other']) {
+      expect(out).not.toContain(pii)
+    }
+  })
+})

@@ -1,0 +1,41 @@
+# certifier
+
+Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-verifying ICAO 9303 Passive Authentication.
+
+## Endpoints (all BRC-103 mutually authenticated; unauthenticated requests get 401)
+
+- `POST /verify` `{ sodB64, mrz, claims: VerifiedClaims }`
+  - re-runs Passive Authentication against the CSCA list, then checks the claims against the MRZ
+    (issuing state, names, nationality, birth date, expiry; names compared in MRZ form, truncated
+    39-char name fields accepted by prefix)
+  - ok: stores the claims in memory for 10 minutes under the caller's identity key and returns
+    `{ ok: true, payment }`. `payment` is a BRC-29 payment of 1000 sats to the caller
+    (`{ tx: AtomicBEEF, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex: 0 }`,
+    ready for `internalizeAction` with protocol `wallet payment`), or `null` when the caller was
+    already paid by this process, the daily cap (50 000 sats per UTC day) is reached, or the wallet
+    could not pay.
+  - failure: HTTP 422 `{ ok: false, reason }`, reason one of `sod-unparseable`, `signature-invalid`,
+    `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `claims-mismatch`.
+    Malformed body: 400 `bad-request`.
+- `POST /signCertificate` — BRC-53 issuance (what `acquireCertificate({ acquisitionProtocol: 'issuance' })` calls).
+  Requires a prior successful `/verify` by the same identity key (else 422 `not-verified`); the
+  decrypted fields must equal those claims plus a valid `holderDid` (else 422 `claims-mismatch`).
+  Stored claims are consumed by the attempt.
+
+## Privacy
+
+No request body, MRZ, SOD or claim value is logged, persisted or echoed in errors. Logs carry only an
+event name and the identity key / serial / DID. The only file written is `data/issued.jsonl`
+(`{ serialNumber, holderDid }` per line).
+
+## Run
+
+```sh
+cp .env.example .env   # set SERVER_PRIVATE_KEY, put the CSCA master list at CSCA_PEM_PATH
+pnpm --filter certifier dev
+```
+
+Startup needs the wallet storage server at `WALLET_STORAGE_URL` to be reachable (the wallet is
+made available against it before the HTTP server listens) and a parseable CSCA PEM; otherwise the
+process exits with an error. The wallet must hold funds (default change) for sponsor payments and
+the 1-sat revocation output of each certificate.
