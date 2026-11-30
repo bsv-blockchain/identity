@@ -12,7 +12,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"lint: not configured\"",
-    "e2e:testnet": "tsx scripts/e2e-testnet.ts"
+    "e2e:testnet": "tsx scripts/e2e-testnet.ts",
+    "fund:address": "node scripts/fund-address.mjs",
+    "fund:sweep": "node scripts/fund-sweep.mjs"
   },
   "dependencies": {
     "@bsv/auth-express-middleware": "^2.4.0",

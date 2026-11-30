@@ -52,14 +52,21 @@ made available against it before the HTTP server listens) and a parseable CSCA P
 process exits with an error. The wallet must hold funds (default change) for sponsor payments and
 the 1-sat revocation output of each certificate.
 
+## Funding the wallet
+
+```sh
+pnpm --filter certifier fund:address            # fresh address of the certifier wallet
+pnpm --filter certifier fund:sweep <address>    # take what was sent there into the wallet
+```
+
+Both read `SERVER_PRIVATE_KEY`, `CHAIN` and `WALLET_STORAGE_URL` from `.env`. Each address is a BRC-29 key of the wallet with a random derivation, stored in `data/funding.json` (gitignored); the sweep needs that entry, so keep the file until the address is swept. The sweep reads the address's coins from WhatsOnChain, internalizes each paying transaction as a `wallet payment` into default change (labelled `certifier funding`) and records the outputs, so re-running it is safe. An address made on one `CHAIN` is refused on the other.
+
 ## Live testnet end-to-end (`e2e:testnet`)
 
 ```sh
 pnpm --filter certifier e2e:testnet           # needs CHAIN=test and a funded SERVER_PRIVATE_KEY
-pnpm --filter certifier e2e:testnet address   # funding address of the certifier wallet
-pnpm --filter certifier e2e:testnet sweep     # internalize coins sent to that address
 ```
 
 Refuses to run unless `CHAIN=test`. Starts the certifier in-process (`src/app.ts`, the same app `server.ts` builds) trusting only a synthetic CSCA generated for the run (`test/fixtures/makeSod.ts`); `server.ts` loads CSCAs only from `CSCA_PEM_PATH`, so that CSCA can never reach a normal startup. A fresh holder wallet (random key, `WALLET_STORAGE_URL`) then runs the app's identity-core client: `verifyPassport` → `acceptSponsorPayment` → `createDid` → `acquirePassportCertificate`, printing txids (WhatsOnChain test links) and the certificate serial, never claim values. Issued certificates are recorded in a temp directory, not `data/issued.jsonl`.
 
-The certifier wallet needs at least 1200 sats. If it has less, the run stops and prints the funding address: send testnet coins there (a faucet, or any testnet wallet paying that plain address), then run `sweep`.
+The certifier wallet needs at least 1200 sats. If it has less, the run stops: fund it with `fund:address` and `fund:sweep` (above).

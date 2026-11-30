@@ -1,9 +1,9 @@
 /**
  * Live testnet end-to-end run of the 0.1 flow, without a phone (ruling R21).
  *
- *   pnpm --filter certifier e2e:testnet            run the flow
- *   pnpm --filter certifier e2e:testnet address    print the certifier wallet's funding address
- *   pnpm --filter certifier e2e:testnet sweep      internalize testnet coins sent to that address
+ *   pnpm --filter certifier e2e:testnet
+ *
+ * Fund the certifier wallet first with fund:address and fund:sweep (scripts/fund-*.mjs).
  *
  * Starts the certifier in-process, trusting only a synthetic CSCA generated here
  * (test/fixtures/makeSod.ts). That CSCA exists only in this process: server.ts loads
@@ -20,7 +20,7 @@ import { mkdtempSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AuthFetch, Beef, PrivateKey, PublicKey, Transaction, Utils, type WalletInterface } from '@bsv/sdk'
+import { AuthFetch, PrivateKey, Transaction } from '@bsv/sdk'
 import {
   acceptSponsorPayment,
   acquirePassportCertificate,
@@ -35,7 +35,7 @@ import {
 import { buildApp, makeWallet } from '../src/app'
 import { ClaimsStore } from '../src/claims'
 import { loadCscas } from '../src/pa/verify'
-import { BRC29_PROTOCOL_ID, SPONSOR_SATS, Sponsor } from '../src/sponsor'
+import { SPONSOR_SATS, Sponsor } from '../src/sponsor'
 import { makeSod } from '../test/fixtures/makeSod'
 
 try {
@@ -57,54 +57,7 @@ if (!SERVER_KEY) {
 
 /** Sponsorship plus the revocation output and fees. */
 const MIN_SERVER_SATS = SPONSOR_SATS + 200
-const WOC = 'https://api.whatsonchain.com/v1/bsv/test'
 const woc = (txid: string) => `https://test.whatsonchain.com/tx/${txid}`
-
-// Faucet funding, as in StressTest's harness: the faucet pays a plain address that is a BRC-29
-// key derived against a public placeholder sender, so internalizeAction with the same
-// remittance makes wallet-toolbox accept the output as change.
-const EXTERNAL_SENDER = new PrivateKey(1).toPublicKey().toString()
-const FUNDING_REMITTANCE = {
-  derivationPrefix: Utils.toBase64(Utils.toArray('certifier-funding', 'utf8')),
-  derivationSuffix: Utils.toBase64(Utils.toArray('faucet', 'utf8')),
-  senderIdentityKey: EXTERNAL_SENDER
-}
-
-async function fundingAddress(wallet: WalletInterface): Promise<string> {
-  const { publicKey } = await wallet.getPublicKey({
-    protocolID: BRC29_PROTOCOL_ID,
-    keyID: `${FUNDING_REMITTANCE.derivationPrefix} ${FUNDING_REMITTANCE.derivationSuffix}`,
-    counterparty: EXTERNAL_SENDER,
-    forSelf: true
-  })
-  return PublicKey.fromString(publicKey).toAddress('testnet')
-}
-
-async function wocGet(path: string): Promise<Response> {
-  const res = await fetch(WOC + path, { signal: AbortSignal.timeout(15_000) })
-  if (!res.ok) throw new Error(`WhatsOnChain ${path} -> ${res.status}`)
-  return res
-}
-
-async function sweep(wallet: WalletInterface): Promise<void> {
-  const address = await fundingAddress(wallet)
-  const body = (await (await wocGet(`/address/${address}/unspent/all`)).json()) as {
-    result?: { tx_hash: string; tx_pos: number; value: number; isSpentInMempoolTx?: boolean }[]
-  }
-  const held = new Set((await wallet.listOutputs({ basket: 'default', limit: 1000 })).outputs.map((o) => o.outpoint))
-  const fresh = (body.result ?? []).filter((u) => u.isSpentInMempoolTx !== true && !held.has(`${u.tx_hash}.${u.tx_pos}`))
-  for (const txid of new Set(fresh.map((u) => u.tx_hash))) {
-    const beef = Beef.fromString((await (await wocGet(`/tx/${txid}/beef`)).text()).trim(), 'hex')
-    const outputs = fresh.filter((u) => u.tx_hash === txid)
-    await wallet.internalizeAction({
-      tx: beef.toBinaryAtomic(txid),
-      outputs: outputs.map((u) => ({ outputIndex: u.tx_pos, protocol: 'wallet payment' as const, paymentRemittance: FUNDING_REMITTANCE })),
-      description: 'Certifier testnet funding'
-    })
-    console.log(`internalized ${txid} (${outputs.reduce((n, u) => n + u.value, 0)} sats)`)
-  }
-  if (fresh.length === 0) console.log(`nothing new at ${address}`)
-}
 
 class MemDidStore implements DidStore {
   private state: DidCreationState | null = null
@@ -171,27 +124,16 @@ async function run(server: Awaited<ReturnType<typeof makeWallet>>): Promise<void
   }
 }
 
-const command = process.argv[2] ?? 'run'
 const server = await makeWallet('test', STORAGE_URL, SERVER_KEY)
 try {
-  if (command === 'address') {
-    console.log(`funding address: ${await fundingAddress(server)}`)
-  } else if (command === 'sweep') {
-    await sweep(server)
-    console.log(`balance: ${await server.balance()} sats`)
-  } else if (command === 'run') {
-    const balance = await server.balance()
-    if (balance < MIN_SERVER_SATS) {
-      console.error(`certifier wallet has ${balance} sats; needs at least ${MIN_SERVER_SATS}.`)
-      console.error(`Send testnet coins to ${await fundingAddress(server)}, then run: pnpm --filter certifier e2e:testnet sweep`)
-      process.exitCode = 2
-    } else {
-      await run(server)
-      console.log('e2e: ok')
-    }
+  const balance = await server.balance()
+  if (balance < MIN_SERVER_SATS) {
+    console.error(`certifier wallet has ${balance} sats; needs at least ${MIN_SERVER_SATS}.`)
+    console.error('Fund it: pnpm --filter certifier fund:address, send testnet coins there, then fund:sweep <address>')
+    process.exitCode = 2
   } else {
-    console.error('usage: e2e:testnet [run|address|sweep]')
-    process.exitCode = 1
+    await run(server)
+    console.log('e2e: ok')
   }
 } catch (e) {
   console.error(`e2e: failed: ${e instanceof Error ? e.message : String(e)}`)
