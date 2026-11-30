@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { OP, PrivateKey, Script, Utils } from '@bsv/sdk'
+import { LockingScript, OP, PrivateKey, Script, Utils } from '@bsv/sdk'
 import { IDENTITY_CODE } from '../../src/did/constants'
 import {
   issuanceLockingScript,
@@ -29,8 +29,35 @@ describe('did locking scripts', () => {
     const json = '{"id":"did:bsv:x"}'
     const chunks = documentLockingScript(S, C, json).chunks
     expect(chunks.length).toBe(9)
-    expect(chunks[0]!.op).toBe(OP.OP_1)
+    expect(chunks.slice(0, 6).map(c => c.op)).toEqual([
+      OP.OP_1, 33, 33, OP.OP_2, OP.OP_CHECKMULTISIG, OP.OP_RETURN
+    ])
+    expect(chunks[1]!.data).toEqual(S.encode(true))
+    expect(chunks[2]!.data).toEqual(C.encode(true))
+    expect(chunks[6]!.data).toEqual(BSVDID)
+    expect(chunks[7]!.data).toEqual(IDENTITY_CODE)
     expect(Utils.toUTF8(chunks[8]!.data!)).toBe(json)
+  })
+
+  it.each([
+    [75, 75],
+    [76, OP.OP_PUSHDATA1],
+    [255, OP.OP_PUSHDATA1],
+    [256, OP.OP_PUSHDATA2],
+    [600, OP.OP_PUSHDATA2]
+  ])('document json of %i bytes uses the right push and round-trips', (size, expectedOp) => {
+    const json = '{"x":"' + 'a'.repeat(size - 8) + '"}'
+    expect(json.length).toBe(size)
+    const script = documentLockingScript(S, C, json)
+    const last = script.chunks[8]!
+    expect(last.op).toBe(expectedOp)
+    expect(Utils.toUTF8(last.data!)).toBe(json)
+    expect(Script.fromASM(script.toASM()).toHex()).toBe(script.toHex())
+    const back = LockingScript.fromHex(script.toHex())
+    expect(back.toHex()).toBe(script.toHex())
+    // SDK binary parsing folds everything after OP_RETURN into one blob; the json bytes must end it
+    expect(script.toHex().endsWith(Utils.toHex(Utils.toArray(json, 'utf8')))).toBe(true)
+    expect(back.chunks[5]!.op).toBe(OP.OP_RETURN)
   })
 
   it('minimal pushes', () => {
