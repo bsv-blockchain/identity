@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { useTheme } from '@/components/ui';
+import { Button, useTheme } from '@/components/ui';
+import { clearFlow } from '@/flow/useFlowStore';
 import { loadWallet } from '@/platform/wallet';
 
 // Home route. The (main) layout has already checked the backup gate.
@@ -8,6 +10,9 @@ export default function Home() {
   const t = useTheme();
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
+  useFocusEffect(useCallback(() => clearFlow(), []));
 
   useEffect(() => {
     loadWallet()
@@ -25,6 +30,11 @@ export default function Home() {
         <Text selectable style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>
           Identity key: {identityKey}
         </Text>
+      )}
+      {identityKey !== null && (
+        <View style={{ alignSelf: 'stretch' }}>
+          <Button label="Verify my passport" onPress={() => router.push('/flow/scan')} />
+        </View>
       )}
     </View>
   );

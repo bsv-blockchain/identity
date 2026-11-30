@@ -41,3 +41,12 @@ export function Button({ label, onPress, disabled }: { label: string; onPress: (
     </Pressable>
   );
 }
+
+export function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={{ paddingVertical: 12, alignItems: 'center', opacity: disabled ? 0.5 : 1 }}>
+      <Text style={{ fontFamily: 'Chillax', fontSize: 16, color: t.primary }}>{label}</Text>
+    </Pressable>
+  );
+}

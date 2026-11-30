@@ -4,7 +4,7 @@ Identity wallet shell. iOS only, development build only (`expo-dev-client`); Exp
 
 ## Versions
 
-Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are what Expo SDK 57.0.34 expects (`npx expo install --check` reports clean). The plan's literal `react-native 0.86.2` is superseded: a patch mismatch with Expo is worse than drifting from the reader example's RN patch. Metro picks up the pnpm workspace (`identity-core`) automatically in SDK 57; no `metro.config.js`.
+Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are what Expo SDK 57.0.34 expects (`npx expo install --check` reports clean). The plan's literal `react-native 0.86.2` is superseded: a patch mismatch with Expo is worse than drifting from the reader example's RN patch. Metro picks up the pnpm workspace (`identity-core`) automatically in SDK 57. `metro.config.js` only adds `.pem` to the asset types (for the master list below).
 
 ## Theme and font
 
@@ -35,7 +35,9 @@ The spec pins `14e4966`, which does not exist in that repo. `f5f3aea` (current `
 
 ### Master list
 
-The CSCA master list is not committed. Put it in `assets/master-list/` (`*.pem` / `*.ml` are gitignored).
+The CSCA master list is not committed (ICAO PKD terms; `*.pem` / `*.ml` are gitignored). To get the on-phone issuer check, build it as `masterList.pem` with the reader's `scripts/build-master-list.md` (in `node_modules/expo-nfc-passport-reader`: verify the ICAO `.ml` with `openssl cms -verify … -CAfile ios/assets/icaoMasterListAnchor.pem`, then `python3 scripts/extract-certs.py`), and copy it to `assets/master-list/masterList.pem` before bundling. The same PEM can serve as the certifier's `CSCA_PEM_PATH`.
+
+`src/flow/masterList.ts` bundles it as an asset and passes its file path as `masterListPath` to `readPassport`. The `require` is optional (inside `try`, which Metro allows), so a build without the file still bundles: the read then runs without `masterListPath` and the "Passport read" screen says the phone couldn't establish the issuer. The certifier does its own check either way.
 
 ## Config
 
@@ -71,6 +73,12 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 ## Scripts
 
 `pnpm typecheck`, `pnpm lint` (`expo lint`), `pnpm test` (vitest; theme tests here, domain logic and its tests live in `identity-core`).
+
+## Passport flow
+
+`src/app/(main)/flow/`: `scan` (expo-camera + ML Kit OCR + the reader's `findMrz`, looping until the MRZ check digits verify; each capture is deleted after OCR) or `manual-entry` → `chip` (`readPassport` with the bacKey; reader errors via `readerErrorMessage`, a chip retry keeps the bacKey) → `verifying` (`verifyPassport` over BRC-103, then `acceptSponsorPayment`) → `did` (`createDid`, resumable; WhatsOnChain links per `EXPO_PUBLIC_CHAIN`) → `certificate` (`acquirePassportCertificate`). The screens sit in the `(main)` group, so the backup gate applies.
+
+Passport data lives only in `src/flow/useFlowStore.ts`, an in-memory store that is cleared on Done, on Cancel, and whenever home is shown. Nothing from the read (portrait included) is written to storage, files or logs. The claims sent to the certifier take the names from the MRZ, not the reader's `firstName`/`lastName` (which come from DG11 when the chip has it and may not be in MRZ form): see `certifierClaims` in identity-core.
 
 ## Wallet
 

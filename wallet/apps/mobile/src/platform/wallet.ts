@@ -10,16 +10,9 @@ import {
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { rootKeyToPhrase } from 'identity-core';
+import { chain } from '../config';
 import { backupConfirmed } from './backupGate';
 import { ROOT_KEY, ROOT_KEY_PRESENT, getState, markerOptions, setState } from './secureStore';
-
-type Chain = 'test' | 'main';
-
-function chain(): Chain {
-  const c = process.env.EXPO_PUBLIC_CHAIN ?? 'test';
-  if (c !== 'test' && c !== 'main') throw new Error(`EXPO_PUBLIC_CHAIN must be 'test' or 'main', got '${c}'`);
-  return c;
-}
 
 function storageUrl(): string {
   const url = process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;

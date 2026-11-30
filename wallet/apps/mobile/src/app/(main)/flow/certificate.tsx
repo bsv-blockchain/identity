@@ -1,0 +1,105 @@
+import { AuthFetch } from '@bsv/sdk';
+import { Stack } from 'expo-router';
+import {
+  acquirePassportCertificate,
+  certifierClaims,
+  verifyFailureMessage,
+  verifyPassport,
+  withDid,
+} from 'identity-core';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Text } from 'react-native';
+import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { certifierIdentityKey, certifierUrl } from '@/config';
+import { exitFlow } from '@/flow/exitFlow';
+import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { loadWallet } from '@/platform/wallet';
+
+/**
+ * Acquires the passport certificate (BRC-53 issuance). The certifier consumes its
+ * stored claims on every attempt, so a retry runs /verify again first.
+ */
+export default function Certificate() {
+  const t = useTheme();
+  const { read, did } = useFlowStore();
+  const [serial, setSerial] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const { read, did } = getFlow();
+    if (read === null || did === null) return;
+    let cancelled = false;
+    const retry = attempt > 0;
+    (async () => {
+      try {
+        const { wallet } = await loadWallet();
+        const url = certifierUrl();
+        if (retry) {
+          const v = await verifyPassport(new AuthFetch(wallet), url, read);
+          if (!v.ok) {
+            if (!cancelled) setError(verifyFailureMessage(v.reason).title);
+            return;
+          }
+        }
+        const cert = await acquirePassportCertificate(
+          wallet,
+          url,
+          certifierIdentityKey(),
+          withDid(certifierClaims(read), did.did)
+        );
+        if (!cancelled) setSerial(cert.serialNumber);
+      } catch {
+        if (!cancelled) setError("We couldn't get your certificate. Check your connection and try again.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  if (read === null || did === null) {
+    return (
+      <Screen>
+        <Title>Passport certificate</Title>
+        <Body>This step needs a fresh passport read.</Body>
+        <TextButton label="Back to home" onPress={exitFlow} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ gestureEnabled: false }} />
+      <Title>Passport certificate</Title>
+      {serial === null && error === null && (
+        <>
+          <Body>Requesting your certificate…</Body>
+          <ActivityIndicator color={t.primary} />
+        </>
+      )}
+      {error !== null && (
+        <>
+          <Body color={t.error}>{error}</Body>
+          <Button
+            label="Try again"
+            onPress={() => {
+              setError(null);
+              setAttempt(a => a + 1);
+            }}
+          />
+          <TextButton label="Cancel" onPress={exitFlow} />
+        </>
+      )}
+      {serial !== null && (
+        <>
+          <Body color={t.success}>Your passport certificate is in your wallet.</Body>
+          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>
+            Serial number: {serial}
+          </Text>
+          <Button label="Done" onPress={exitFlow} />
+        </>
+      )}
+    </Screen>
+  );
+}
