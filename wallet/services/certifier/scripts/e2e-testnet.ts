@@ -1,19 +1,24 @@
 /**
- * Live testnet end-to-end run of the 0.1 flow, without a phone (ruling R21).
+ * Live testnet end-to-end run of the 0.1 flow, without a phone (ruling R21). Run by hand; it is
+ * not a package script and not part of `pnpm test`.
  *
- *   pnpm --filter certifier e2e:testnet
- *
- * Fund the certifier wallet first with fund:address and fund:sweep (scripts/fund-*.mjs).
+ * How to run (from services/certifier):
+ *   1. Start the local testnet wallet storage (StressTest: `npm run storage:up`, port 8098).
+ *   2. .env: CHAIN=test and a SERVER_PRIVATE_KEY holding >= 1200 sats
+ *      (fund with `pnpm fund:address`, send testnet coins, `pnpm fund:sweep <address>`).
+ *   3. The certificate step needs the certifier on HTTPS with a public hostname: @bsv/sdk rejects
+ *      localhost/IP certifierUrl values for issuance. Open a tunnel to a fixed port:
+ *        cloudflared tunnel --url http://localhost:8099
+ *   4. Run with that port and the tunnel URL it printed:
+ *        E2E_PORT=8099 E2E_CERTIFIER_URL=https://<name>.trycloudflare.com npx tsx scripts/e2e-testnet.ts
+ *      Without E2E_CERTIFIER_URL it uses http://127.0.0.1:<port> and stops at step 4 (certificate).
  *
  * Starts the certifier in-process, trusting only a synthetic CSCA generated here
  * (test/fixtures/makeSod.ts). That CSCA exists only in this process: server.ts loads
  * CSCAs solely from CSCA_PEM_PATH. A fresh holder wallet with a random key then runs the
  * app's identity-core client functions: verifyPassport -> acceptSponsorPayment ->
  * createDid -> acquirePassportCertificate. Prints txids and the certificate serial,
- * never claim values.
- *
- * Needs CHAIN=test, SERVER_PRIVATE_KEY (services/certifier/.env) with testnet funds, and
- * the wallet storage server at WALLET_STORAGE_URL (default http://localhost:8098).
+ * never claim values. Spends about 1200 testnet sats of the certifier wallet per run.
  */
 import { once } from 'node:events'
 import { mkdtempSync } from 'node:fs'
@@ -45,7 +50,7 @@ try {
 }
 
 if (process.env.CHAIN !== 'test') {
-  console.error('e2e:testnet runs only with CHAIN=test')
+  console.error('e2e-testnet runs only with CHAIN=test')
   process.exit(1)
 }
 const STORAGE_URL = process.env.WALLET_STORAGE_URL || 'http://localhost:8098'
@@ -79,9 +84,9 @@ async function run(server: Awaited<ReturnType<typeof makeWallet>>): Promise<void
   claims.start()
   const issuedPath = join(mkdtempSync(join(tmpdir(), 'certifier-e2e-')), 'issued.jsonl')
   const app = buildApp({ wallet: server, sponsor: new Sponsor(server), claims, cscas: loadCscas([cscaPem]), issuedPath })
-  const http = app.listen(0, '127.0.0.1')
+  const http = app.listen(Number(process.env.E2E_PORT ?? 0), '127.0.0.1')
   await once(http, 'listening')
-  const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+  const url = process.env.E2E_CERTIFIER_URL || `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   const { publicKey: certifierKey } = await server.getPublicKey({ identityKey: true })
 
   const holder = await makeWallet('test', STORAGE_URL, PrivateKey.fromRandom().toHex())
