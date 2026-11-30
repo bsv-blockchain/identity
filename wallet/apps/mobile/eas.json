@@ -11,6 +11,9 @@
       }
     },
     "production": {
+      "ios": {
+        "resourceClass": "m-medium"
+      },
       "env": {
         "EXPO_PUBLIC_CHAIN": "test"
       }

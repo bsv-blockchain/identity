@@ -44,3 +44,45 @@ Same setup as Task 10, after completing the flow once so a certificate exists. T
 3. Below that are exactly five rows: three with a tick ("Chip signature verified by Assert certifier", "Issued by a country we recognise", "Data not altered since issue") and two with a dash ("Chip freshness not proven (no Active Authentication)", "Does not prove you are the passport's holder"). The dashed rows are muted, not hidden.
 4. Back to home. Under "Coming later" are three dashed cards: Share with a business, Recovery contacts, National eID providers. Each opens a greyed sketch with a "Coming later" badge; nothing on the sketch responds to taps.
 5. Nothing on these screens claims anonymity, unlinkability or zero-knowledge properties.
+
+## TestFlight handoff (internal testers only)
+
+The uploader builds and uploads under their own Apple Developer account. Internal testers only: no Beta App Review, so no review notes, demo account, privacy-policy URL or other review artefacts are needed. Do not add external testers or a public link.
+
+### Apple and build setup
+
+1. The App ID has the "NFC Tag Reading" capability. Regenerate the provisioning profile afterwards.
+2. `ASSERT_BUNDLE_ID` is set by the uploader to their real bundle ID (default `org.bsvassociation.assert.dev` is not theirs). It must match the App ID from step 1.
+3. The builder has read access to the private `bsv-blockchain/expo-nfc-passport-reader` repo. The lockfile uses the `git+ssh` form, so an SSH key with access to that repo must be available to the build. For EAS cloud builds, access has to be configured explicitly, for example an SSH key stored as an EAS secret and written out in a pre-install hook, or a vendored tarball of the reader as a fallback. For `--local` builds, the uploader's own SSH key is used.
+4. `apps/mobile/assets/master-list/masterList.pem` exists at build time. It is gitignored and not in the repo, so the uploader must receive it separately. The certifier's `CSCA_PEM_PATH` must point to the same CSCA set, otherwise the phone and the certifier disagree on who the issuer is. Licensing of the ICAO list is unresolved. For internal testing, a list converted from the German BSI master list is the suggested route; whether to use it is the project owner's decision, not the uploader's. Without the file the build still works, but the phone cannot confirm the issuing country.
+5. Build-time environment (inlined into the JS bundle, so they must be set for the build itself, in the EAS environment or the shell for `--local`):
+
+   | Var | Value |
+   | --- | --- |
+   | `EXPO_PUBLIC_CHAIN` | `test` (set in the `production` profile of `eas.json`) |
+   | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier reachable from testers' phones, over the LAN (`http://<lan-ip>:<port>`) or a tunnel. `localhost` does not work from a phone. |
+   | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to the local wallet-infra storage on port 8098 |
+   | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | The certifier's identity key (compressed public key, hex) |
+   | `ASSERT_BUNDLE_ID` | See step 2 |
+
+6. Build (macOS with Xcode required; the `production` profile uses `ios.resourceClass: "m-medium"` for EAS cloud builds):
+
+   ```sh
+   cd apps/mobile
+   eas build -p ios --profile production --local   # produces an .ipa; drop --local for an EAS cloud build
+   eas submit -p ios                                # or upload the .ipa with Transporter
+   ```
+
+   This was not run during development (the dev machine is Windows, which cannot build iOS). The first build is the first test of this path.
+
+7. In App Store Connect, add the build to an internal testing group only.
+
+### Before each test session
+
+Testers' phones need the certifier and the storage tunnel to be up. The builds point at them.
+
+1. Storage: `npm run storage:up` in the StressTest `harness` directory (wallet-infra on `http://localhost:8098`), and the HTTPS tunnel to it that `EXPO_PUBLIC_WALLET_STORAGE_URL` points at.
+2. Certifier funded. The server wallet pays sponsor payments (1000 sats each) and the 1-sat revocation output of each certificate, so it needs testnet sats. It needs at least 1200 sats to run the end-to-end check below. Get the funding address with `pnpm --filter certifier e2e:testnet address`, send testnet coins there (a faucet, or any testnet wallet), then run `pnpm --filter certifier e2e:testnet sweep` to internalize them.
+3. Certifier running: `pnpm --filter certifier dev`, with `.env` set (`SERVER_PRIVATE_KEY`, `CSCA_PEM_PATH`, `WALLET_STORAGE_URL`, `CHAIN=test`). It exits at startup if storage is unreachable or the PEM is unparseable. Its identity key must equal the `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` baked into the build; if the key changes, rebuild.
+4. Run `pnpm --filter certifier e2e:testnet` once before handing out builds. It must finish with a certificate serial. It uses a synthetic CSCA, so it checks the server wallet, storage and the on-chain path, not the real master list. The real list is only exercised by a passport read on a device (Task 10 checks above).
+5. Daily sponsor cap is 50 000 sats per UTC day; the certifier pays each identity key and each SOD once per process run, so a restart resets that memory.

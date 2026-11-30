@@ -66,7 +66,9 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
-3. `eas build -p ios --profile production` (only `development` is configured with a dev client).
+3. `eas build -p ios --profile production` (only `development` is configured with a dev client; `production` sets `ios.resourceClass: "m-medium"`).
+
+The full uploader checklist (reader repo access, master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
 
 `NSAllowsLocalNetworking` stays on in every profile in 0.1, because the internal TestFlight build talks to the LAN certifier over http. Remove it once the certifier is hosted over HTTPS.
 
