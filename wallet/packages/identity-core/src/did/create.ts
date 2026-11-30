@@ -1,0 +1,148 @@
+import { PublicKey, Transaction } from '@bsv/sdk'
+import type { LockingScript, WalletInterface } from '@bsv/sdk'
+import { DID_CONTROLLER_KEY_ID, DID_OUTPUT_SATS, DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID } from './constants'
+import { didFromTxid, documentLockingScript, issuanceLockingScript } from './scripts'
+import { buildDidDocument } from './document'
+import { multisigUnlock, spendSighash } from './sign'
+
+export type DidCreationState =
+  | { stage: 'issuance-signed'; issuanceTxid: string; issuanceBeef: number[] }
+  | { stage: 'issuance-sent'; issuanceTxid: string; issuanceBeef: number[] }
+  | { stage: 'document-pending'; issuanceTxid: string; issuanceBeef: number[]; reference: string }
+  | { stage: 'document-signed'; issuanceTxid: string; documentTxid: string }
+  | { stage: 'done'; did: string; issuanceTxid: string; documentTxid: string }
+
+export interface DidStore {
+  load(): Promise<DidCreationState | null>
+  save(s: DidCreationState): Promise<void>
+}
+
+/** OP_0 + 2 x (1-byte push + up to 72-byte DER + sighash byte). */
+const UNLOCK_LEN = 149
+
+async function didKey(wallet: WalletInterface, keyID: string): Promise<PublicKey> {
+  const { publicKey } = await wallet.getPublicKey({ protocolID: DID_PROTOCOL_ID, keyID, counterparty: 'self' })
+  return PublicKey.fromString(publicKey)
+}
+
+async function sign(wallet: WalletInterface, keyID: string, digest: number[]): Promise<number[]> {
+  const { signature } = await wallet.createSignature({
+    hashToDirectlySign: digest, protocolID: DID_PROTOCOL_ID, keyID, counterparty: 'self'
+  })
+  return signature
+}
+
+async function send(wallet: WalletInterface, txid: string): Promise<void> {
+  const { sendWithResults } = await wallet.createAction({
+    description: 'Broadcast did:bsv transaction',
+    options: { sendWith: [txid] }
+  })
+  const failed = (sendWithResults ?? []).filter(r => r.status === 'failed')
+  if (failed.length > 0) throw new Error(`broadcast failed: ${failed.map(r => r.txid).join(', ')}`)
+}
+
+function assertOutput0(tx: Transaction, expected: LockingScript, what: string): void {
+  if (tx.outputs[0]?.lockingScript.toHex() !== expected.toHex()) {
+    throw new Error(`${what} output 0 is not the expected did:bsv locking script`)
+  }
+}
+
+/**
+ * Creates a did:bsv: issuance tx, then the document tx spending issuance
+ * output 0. Each step is persisted via `store` before the next irreversible
+ * wallet call, so a crash at any point resumes from the stored stage and never
+ * creates a second issuance.
+ */
+export async function createDid(
+  wallet: WalletInterface,
+  store: DidStore
+): Promise<{ did: string; issuanceTxid: string; documentTxid: string }> {
+  let state = await store.load()
+  if (state?.stage === 'done') {
+    return { did: state.did, issuanceTxid: state.issuanceTxid, documentTxid: state.documentTxid }
+  }
+  const subjectPub = await didKey(wallet, DID_SUBJECT_KEY_ID)
+  const controllerPub = await didKey(wallet, DID_CONTROLLER_KEY_ID)
+  const issuanceLock = issuanceLockingScript(subjectPub, controllerPub)
+
+  if (state === null) {
+    const res = await wallet.createAction({
+      description: 'Create did:bsv identifier',
+      outputs: [{
+        lockingScript: issuanceLock.toHex(),
+        satoshis: DID_OUTPUT_SATS,
+        outputDescription: 'did:bsv issuance',
+        basket: 'did'
+      }],
+      options: { noSend: true, randomizeOutputs: false }
+    })
+    if (res.txid === undefined || res.tx === undefined) throw new Error('issuance createAction returned no tx')
+    assertOutput0(Transaction.fromAtomicBEEF(res.tx), issuanceLock, 'issuance')
+    state = { stage: 'issuance-signed', issuanceTxid: res.txid, issuanceBeef: Array.from(res.tx) }
+    await store.save(state)
+  }
+
+  if (state.stage === 'issuance-signed') {
+    await send(wallet, state.issuanceTxid)
+    state = { stage: 'issuance-sent', issuanceTxid: state.issuanceTxid, issuanceBeef: state.issuanceBeef }
+    await store.save(state)
+  }
+
+  if (state.stage === 'issuance-sent' || state.stage === 'document-pending') {
+    if (state.stage === 'document-pending') {
+      // Release the issuance output held by the interrupted action; it may already be gone.
+      try { await wallet.abortAction({ reference: state.reference }) } catch { /* already aborted or unknown */ }
+    }
+    const { issuanceTxid, issuanceBeef } = state
+    const did = didFromTxid(issuanceTxid)
+    const docLock = documentLockingScript(subjectPub, controllerPub, JSON.stringify(buildDidDocument(did, subjectPub)))
+    const res = await wallet.createAction({
+      description: 'Publish did:bsv document',
+      inputBEEF: issuanceBeef,
+      inputs: [{ outpoint: `${issuanceTxid}.0`, inputDescription: 'did:bsv issuance', unlockingScriptLength: UNLOCK_LEN }],
+      outputs: [{
+        lockingScript: docLock.toHex(),
+        satoshis: DID_OUTPUT_SATS,
+        outputDescription: 'did:bsv document',
+        basket: 'did'
+      }],
+      options: { randomizeOutputs: false }
+    })
+    const signable = res.signableTransaction
+    if (signable === undefined) throw new Error('document createAction returned no signable transaction')
+    state = { stage: 'document-pending', issuanceTxid, issuanceBeef, reference: signable.reference }
+    await store.save(state)
+
+    const tx = Transaction.fromAtomicBEEF(signable.tx)
+    assertOutput0(tx, docLock, 'document')
+    const index = tx.inputs.findIndex(i =>
+      i.sourceOutputIndex === 0 && (i.sourceTXID ?? i.sourceTransaction?.id('hex')) === issuanceTxid)
+    if (index < 0) throw new Error('signable document tx does not spend the issuance output')
+    const digest = spendSighash(tx, index, issuanceLock, DID_OUTPUT_SATS)
+    const unlock = multisigUnlock([
+      await sign(wallet, DID_SUBJECT_KEY_ID, digest),
+      await sign(wallet, DID_CONTROLLER_KEY_ID, digest)
+    ])
+    const signed = await wallet.signAction({
+      reference: signable.reference,
+      spends: { [index]: { unlockingScript: unlock.toHex() } },
+      options: { noSend: true }
+    })
+    if (signed.txid === undefined) throw new Error('document signAction returned no txid')
+    state = { stage: 'document-signed', issuanceTxid, documentTxid: signed.txid }
+    await store.save(state)
+  }
+
+  if (state.stage === 'document-signed') {
+    await send(wallet, state.documentTxid)
+    state = {
+      stage: 'done',
+      did: didFromTxid(state.issuanceTxid),
+      issuanceTxid: state.issuanceTxid,
+      documentTxid: state.documentTxid
+    }
+    await store.save(state)
+  }
+
+  return { did: state.did, issuanceTxid: state.issuanceTxid, documentTxid: state.documentTxid }
+}
