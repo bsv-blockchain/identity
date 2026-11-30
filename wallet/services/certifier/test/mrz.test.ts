@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { VerifiedClaims } from 'identity-core'
-import { claimsMatchMrz, parseTd3 } from '../src/pa/mrz'
+import { claimsMatchMrz, fullDates, parseTd3 } from '../src/pa/mrz'
 
 // ICAO 9303 Part 4 specimen (Utopia) — not a real person.
 const L1 = 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<'
 const L2 = 'L898902C36UTO7408122F1204159ZE184226B<<<<<10'
 const MRZ = L1 + L2
+const NOW = Date.UTC(2026, 10, 30) // current two-digit year: 26
+const withDates = (birth: string, expiry: string) => L1 + L2.slice(0, 13) + birth + L2[19] + L2[20] + expiry + L2.slice(27)
 
 const CLAIMS: VerifiedClaims = {
   givenNames: 'Anna Maria',
@@ -44,12 +46,12 @@ describe('parseTd3', () => {
 
 describe('claimsMatchMrz', () => {
   it('accepts claims derived from the MRZ (case-insensitive, spaces as fillers)', () => {
-    expect(claimsMatchMrz(CLAIMS, MRZ)).toBe(true)
-    expect(claimsMatchMrz({ ...CLAIMS, surname: 'ERIKSSON', givenNames: 'anna maria' }, MRZ)).toBe(true)
+    expect(claimsMatchMrz(CLAIMS, MRZ, NOW)).toBe(true)
+    expect(claimsMatchMrz({ ...CLAIMS, surname: 'ERIKSSON', givenNames: 'anna maria' }, MRZ, NOW)).toBe(true)
   })
 
   it('treats hyphens as fillers', () => {
-    expect(claimsMatchMrz({ ...CLAIMS, givenNames: 'Anna-Maria' }, MRZ)).toBe(true)
+    expect(claimsMatchMrz({ ...CLAIMS, givenNames: 'Anna-Maria' }, MRZ, NOW)).toBe(true)
   })
 
   for (const [field, value] of [
@@ -66,19 +68,19 @@ describe('claimsMatchMrz', () => {
     ['paResult', 'skipped']
   ] as const) {
     it(`rejects a changed ${field} (${value})`, () => {
-      expect(claimsMatchMrz({ ...CLAIMS, [field]: value } as VerifiedClaims, MRZ)).toBe(false)
+      expect(claimsMatchMrz({ ...CLAIMS, [field]: value } as VerifiedClaims, MRZ, NOW)).toBe(false)
     })
   }
 
   it('does not let the surname/given-name boundary move', () => {
-    expect(claimsMatchMrz({ ...CLAIMS, surname: 'Eriksson  Anna', givenNames: 'Maria' }, MRZ)).toBe(false)
-    expect(claimsMatchMrz({ ...CLAIMS, surname: 'Eriksson', givenNames: '' }, MRZ)).toBe(false)
+    expect(claimsMatchMrz({ ...CLAIMS, surname: 'Eriksson  Anna', givenNames: 'Maria' }, MRZ, NOW)).toBe(false)
+    expect(claimsMatchMrz({ ...CLAIMS, surname: 'Eriksson', givenNames: '' }, MRZ, NOW)).toBe(false)
   })
 
   it('accepts a surname-only MRZ with empty given names', () => {
     const m = 'P<UTOERIKSSON' + '<'.repeat(31) + L2
-    expect(claimsMatchMrz({ ...CLAIMS, givenNames: '' }, m)).toBe(true)
-    expect(claimsMatchMrz(CLAIMS, m)).toBe(false)
+    expect(claimsMatchMrz({ ...CLAIMS, givenNames: '' }, m, NOW)).toBe(true)
+    expect(claimsMatchMrz(CLAIMS, m, NOW)).toBe(false)
   })
 
   describe('truncated names (39-char name field)', () => {
@@ -90,16 +92,56 @@ describe('claimsMatchMrz', () => {
 
     it('accepts a full claim whose MRZ form starts with the full name field', () => {
       expect(field).toHaveLength(39)
-      expect(claimsMatchMrz({ ...CLAIMS, surname, givenNames: given }, m)).toBe(true)
+      expect(claimsMatchMrz({ ...CLAIMS, surname, givenNames: given }, m, NOW)).toBe(true)
     })
 
     it('rejects a claim that differs within the truncated prefix', () => {
-      expect(claimsMatchMrz({ ...CLAIMS, surname, givenNames: 'Maximiliano Theodora' }, m)).toBe(false)
+      expect(claimsMatchMrz({ ...CLAIMS, surname, givenNames: 'Maximiliano Theodora' }, m, NOW)).toBe(false)
     })
 
     it('does not apply prefix matching when the name field is not full', () => {
       // field not full: claim with extra trailing given name must not match
-      expect(claimsMatchMrz({ ...CLAIMS, givenNames: 'Anna Maria Louise' }, MRZ)).toBe(false)
+      expect(claimsMatchMrz({ ...CLAIMS, givenNames: 'Anna Maria Louise' }, MRZ, NOW)).toBe(false)
     })
+
+    it('rejects an extra given name against a 37-char surname-only field (SURNAME37<<)', () => {
+      const sur = 'A'.repeat(37)
+      const m37 = 'P<UTO' + sur + '<<' + L2
+      expect(claimsMatchMrz({ ...CLAIMS, surname: sur, givenNames: '' }, m37, NOW)).toBe(true)
+      expect(claimsMatchMrz({ ...CLAIMS, surname: sur, givenNames: 'X' }, m37, NOW)).toBe(false)
+    })
+
+    it('rejects an extra word against a 38-char name form', () => {
+      const sur = 'B'.repeat(30)
+      const m38 = 'P<UTO' + sur + '<<CDEFGH<' + L2
+      expect(claimsMatchMrz({ ...CLAIMS, surname: sur, givenNames: 'Cdefgh' }, m38, NOW)).toBe(true)
+      expect(claimsMatchMrz({ ...CLAIMS, surname: sur, givenNames: 'Cdefgh X' }, m38, NOW)).toBe(false)
+    })
+  })
+})
+
+describe('century (R12)', () => {
+  it('birth year: 19yy above the current two-digit year, else 20yy', () => {
+    const m = withDates('080501', '340415')
+    const c = { ...CLAIMS, documentExpiry: '2034-04-15' }
+    expect(claimsMatchMrz({ ...c, birthDate: '1908-05-01' }, m, NOW)).toBe(false)
+    expect(claimsMatchMrz({ ...c, birthDate: '2008-05-01' }, m, NOW)).toBe(true)
+    const b = withDates('270101', '340415')
+    expect(claimsMatchMrz({ ...c, birthDate: '1927-01-01' }, b, NOW)).toBe(true)
+    expect(claimsMatchMrz({ ...c, birthDate: '2027-01-01' }, b, NOW)).toBe(false)
+    const e = withDates('260101', '340415')
+    expect(claimsMatchMrz({ ...c, birthDate: '2026-01-01' }, e, NOW)).toBe(true)
+  })
+
+  it('expiry year is always 20yy', () => {
+    const m = withDates('740812', '990415')
+    const c = { ...CLAIMS, birthDate: '1974-08-12' }
+    expect(claimsMatchMrz({ ...c, documentExpiry: '2099-04-15' }, m, NOW)).toBe(true)
+    expect(claimsMatchMrz({ ...c, documentExpiry: '1999-04-15' }, m, NOW)).toBe(false)
+    expect(claimsMatchMrz({ ...CLAIMS, documentExpiry: '1912-04-15' }, MRZ, NOW)).toBe(false)
+  })
+
+  it('fullDates expands the MRZ dates', () => {
+    expect(fullDates(parseTd3(MRZ)!, NOW)).toEqual({ birthDate: '1974-08-12', expiryDate: '2012-04-15' })
   })
 })

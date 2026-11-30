@@ -22,11 +22,14 @@ export type Payment = {
 const DAY_MS = 86_400_000
 
 /**
- * Pays SPONSOR_SATS once per identity key per process, at most DAILY_CAP_SATS per UTC day,
- * from the server wallet's default change. Never throws: any failure means no payment.
+ * Pays SPONSOR_SATS once per identity key and once per SOD (SHA-256 of the SOD bytes) per process,
+ * at most DAILY_CAP_SATS per UTC day, from the server wallet's default change.
+ * Reservations are in memory only and are kept even when the payment fails: a failed createAction
+ * may still have broadcast, so a retry must not pay again. Never throws: any failure means no payment.
  */
 export class Sponsor {
-  private readonly paid = new Set<string>()
+  private readonly paidKeys = new Set<string>()
+  private readonly paidSods = new Set<string>()
   private day = -1
   private spentToday = 0
 
@@ -35,27 +38,26 @@ export class Sponsor {
     private readonly now: () => number = Date.now
   ) {}
 
-  async pay(identityKey: string): Promise<Payment | null> {
+  async pay(identityKey: string, sodDigest: string): Promise<Payment | null> {
     const today = Math.floor(this.now() / DAY_MS)
     if (today !== this.day) {
       this.day = today
       this.spentToday = 0
     }
-    if (this.paid.has(identityKey)) return null
+    if (this.paidKeys.has(identityKey) || this.paidSods.has(sodDigest)) return null
     if (this.spentToday + SPONSOR_SATS > DAILY_CAP_SATS) {
       log.info('sponsor.cap-reached', { identityKey })
       return null
     }
-    // Reserve synchronously so concurrent calls cannot double-pay; release if the payment fails.
-    this.paid.add(identityKey)
+    // Reserve synchronously so concurrent calls cannot double-pay. Never released.
+    this.paidKeys.add(identityKey)
+    this.paidSods.add(sodDigest)
     this.spentToday += SPONSOR_SATS
     try {
       const payment = await this.send(identityKey)
       log.info('sponsor.paid', { identityKey })
       return payment
     } catch {
-      this.paid.delete(identityKey)
-      if (this.day === today) this.spentToday -= SPONSOR_SATS
       log.info('sponsor.failed', { identityKey })
       return null
     }

@@ -40,8 +40,7 @@ async function main(): Promise<void> {
 
   // Fail fast on operator config before touching the network.
   const cscaPem = readFileSync(resolve(env('CSCA_PEM_PATH', './data/masterList.pem')), 'utf8')
-  const cscaPems = [cscaPem]
-  loadCscas(cscaPems) // throws on a file with no or unparseable CERTIFICATE blocks
+  const cscas = loadCscas([cscaPem]) // throws on a file with no or unparseable CERTIFICATE blocks
 
   const wallet = await makeWallet(chain, env('WALLET_STORAGE_URL', 'http://localhost:8098'), env('SERVER_PRIVATE_KEY'))
   const { publicKey } = await wallet.getPublicKey({ identityKey: true })
@@ -56,7 +55,7 @@ async function main(): Promise<void> {
   // BRC-103 mutual auth on every route. No logger: the middleware stays silent.
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
-  app.post('/verify', verifyRoute({ sponsor, claims, cscaPems }))
+  app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))
   app.post('/signCertificate', signCertificateRoute({ wallet, claims, issuedPath: resolve('data/issued.jsonl') }))
   // Replaces Express's default handler, which prints the error (and body-parser snippets) to stderr.
   app.use((err: { status?: unknown }, _req: Request, res: Response, _next: NextFunction) => {

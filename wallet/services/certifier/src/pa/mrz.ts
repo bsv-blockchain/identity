@@ -1,6 +1,6 @@
 import type { VerifiedClaims } from 'identity-core'
 
-/** Fields of an ICAO 9303 TD3 (passport) MRZ. Dates as the MRZ's 6-digit yyMMdd. */
+/** Fields of an ICAO 9303 TD3 (passport) MRZ. Dates as the MRZ's 6-digit yyMMdd (see `fullDates`). */
 export type Td3 = {
   issuingState: string
   /** Raw 39-char name field: SURNAME<<GIVEN<NAMES, `<`-padded, possibly truncated. */
@@ -32,10 +32,20 @@ function toMrz(s: string): string {
   return s.toUpperCase().replace(/[ -]/g, '<').replace(/<+$/, '')
 }
 
-/** YYYY-MM-DD → yyMMdd, or null if not that shape. */
-function toYyMmDd(date: string): string | null {
-  const m = /^\d{2}(\d{2})-(\d{2})-(\d{2})$/.exec(date)
-  return m ? m[1]! + m[2]! + m[3]! : null
+const iso = (century: string, yyMMdd: string): string =>
+  `${century}${yyMMdd.slice(0, 2)}-${yyMMdd.slice(2, 4)}-${yyMMdd.slice(4, 6)}`
+
+/**
+ * Full YYYY-MM-DD dates from the MRZ (ruling R12): birth year is 19yy if yy is above the current
+ * two-digit UTC year, else 20yy; expiry year is always 20yy.
+ */
+export function fullDates(td3: Td3, now: number): { birthDate: string; expiryDate: string } {
+  const currentYy = new Date(now).getUTCFullYear() % 100
+  const birthYy = Number(td3.birthDate.slice(0, 2))
+  return {
+    birthDate: iso(birthYy > currentYy ? '19' : '20', td3.birthDate),
+    expiryDate: iso('20', td3.expiryDate)
+  }
 }
 
 function namesMatch(surname: string, givenNames: string, nameField: string): boolean {
@@ -45,22 +55,23 @@ function namesMatch(surname: string, givenNames: string, nameField: string): boo
   if (sur === '' || sur.includes('<<') || given.includes('<<')) return false
   const claimed = given === '' ? sur : `${sur}<<${given}`
   if (claimed.padEnd(NAME_LEN, '<') === nameField) return true
-  // Truncation: the MRZ cut the name at 39 chars, so only a longer claim can match a full field.
-  return claimed.length > NAME_LEN && claimed.slice(0, NAME_LEN) === nameField
+  // Truncation: only a full field (39 chars, not ending in a filler) can be a cut-off longer name.
+  return claimed.length > NAME_LEN && !nameField.endsWith('<') && claimed.startsWith(nameField)
 }
 
 /** True iff every MRZ-derived claim equals the MRZ (ruling R2) and the fixed tier-1 values are present. */
-export function claimsMatchMrz(claims: VerifiedClaims, mrz: string): boolean {
+export function claimsMatchMrz(claims: VerifiedClaims, mrz: string, now: number): boolean {
   const td3 = parseTd3(mrz)
   if (!td3) return false
+  const dates = fullDates(td3, now)
   return (
     claims.tier === '1' &&
     claims.chipFreshness === 'none' &&
     claims.paResult === 'passive-authentication-passed' &&
     toMrz(claims.issuingState) === td3.issuingState &&
     toMrz(claims.nationality) === td3.nationality &&
-    toYyMmDd(claims.birthDate) === td3.birthDate &&
-    toYyMmDd(claims.documentExpiry) === td3.expiryDate &&
+    claims.birthDate === dates.birthDate &&
+    claims.documentExpiry === dates.expiryDate &&
     namesMatch(claims.surname, claims.givenNames, td3.nameField)
   )
 }

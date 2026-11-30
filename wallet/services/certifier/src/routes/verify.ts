@@ -1,21 +1,25 @@
+import { createHash } from 'node:crypto'
 import type { Request, Response } from 'express'
 import type { VerifiedClaims } from 'identity-core'
 import type { ClaimsStore } from '../claims'
 import { log } from '../log'
-import { claimsMatchMrz } from '../pa/mrz'
-import { verifyPassiveAuth, type PaVerdict } from '../pa/verify'
+import type * as pkijs from 'pkijs'
+import { claimsMatchMrz, fullDates, parseTd3 } from '../pa/mrz'
+import { verifyPassiveAuthWithCscas, type PaVerdict } from '../pa/verify'
 import type { Payment } from '../sponsor'
 
 export type VerifyDeps = {
-  sponsor: { pay(identityKey: string): Promise<Payment | null> }
+  sponsor: { pay(identityKey: string, sodDigest: string): Promise<Payment | null> }
   claims: ClaimsStore
-  cscaPems: string[]
+  /** Parsed once at startup with `loadCscas`. */
+  cscas: pkijs.Certificate[]
+  now: () => number
 }
 
 type PaFailure = Extract<PaVerdict, { ok: false }>['reason']
 export type VerifyBody =
   | { ok: true; payment: Payment | null }
-  | { ok: false; reason: PaFailure | 'claims-mismatch' | 'bad-request' | 'unauthenticated' }
+  | { ok: false; reason: PaFailure | 'document-expired' | 'claims-mismatch' | 'bad-request' | 'unauthenticated' }
 
 export type HandlerResult<B> = { status: number; body: B }
 
@@ -49,19 +53,28 @@ export async function handleVerify(
   const input = parseBody(body)
   if (!input) return { status: 400, body: { ok: false, reason: 'bad-request' } }
 
-  const verdict = await verifyPassiveAuth({ sodB64: input.sodB64, mrz: input.mrz }, deps.cscaPems)
+  const verdict = await verifyPassiveAuthWithCscas({ sodB64: input.sodB64, mrz: input.mrz }, deps.cscas)
   if (!verdict.ok) {
     log.info(`verify.fail.${verdict.reason}`, { identityKey })
     return { status: 422, body: { ok: false, reason: verdict.reason } }
   }
-  if (!claimsMatchMrz(input.claims, input.mrz)) {
+  const now = deps.now()
+  const td3 = parseTd3(input.mrz)
+  // Expiry is checked only after PA, so a forgery still gets its PA reason (R14).
+  if (td3 && fullDates(td3, now).expiryDate < new Date(now).toISOString().slice(0, 10)) {
+    log.info('verify.fail.document-expired', { identityKey })
+    return { status: 422, body: { ok: false, reason: 'document-expired' } }
+  }
+  if (!claimsMatchMrz(input.claims, input.mrz, now)) {
     log.info('verify.fail.claims-mismatch', { identityKey })
     return { status: 422, body: { ok: false, reason: 'claims-mismatch' } }
   }
 
   deps.claims.put(identityKey, input.claims)
   log.info('verify.ok', { identityKey })
-  const payment = await deps.sponsor.pay(identityKey)
+  // PA succeeded, so sodB64 is valid base64.
+  const sodDigest = createHash('sha256').update(Buffer.from(input.sodB64.replace(/\s+/g, ''), 'base64')).digest('hex')
+  const payment = await deps.sponsor.pay(identityKey, sodDigest)
   return { status: 200, body: { ok: true, payment } }
 }
 

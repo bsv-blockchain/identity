@@ -37,8 +37,14 @@ export async function verifyPassiveAuth(
   input: { sodB64: string; mrz: string },
   cscaPems: string[]
 ): Promise<PaVerdict> {
-  const cscas = loadCscas(cscaPems)
+  return verifyPassiveAuthWithCscas(input, loadCscas(cscaPems))
+}
 
+/** As `verifyPassiveAuth`, with CSCAs already parsed by `loadCscas` (once, at startup). */
+export async function verifyPassiveAuthWithCscas(
+  input: { sodB64: string; mrz: string },
+  cscas: pkijs.Certificate[]
+): Promise<PaVerdict> {
   let sod: ParsedSod
   try {
     sod = parseSod(fromB64(input.sodB64))

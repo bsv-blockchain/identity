@@ -6,16 +6,20 @@ Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-ver
 
 - `POST /verify` `{ sodB64, mrz, claims: VerifiedClaims }`
   - re-runs Passive Authentication against the CSCA list, then checks the claims against the MRZ
-    (issuing state, names, nationality, birth date, expiry; names compared in MRZ form, truncated
-    39-char name fields accepted by prefix)
+    (issuing state, names, nationality, birth date, expiry; names compared in MRZ form, a truncated
+    name accepted by prefix only when the 39-char name field is full; full dates must match exactly,
+    with birth year 19yy if yy is above the current two-digit UTC year, else 20yy, and expiry 20yy).
+    A document whose expiry is before today (UTC) is rejected after PA with `document-expired`.
   - ok: stores the claims in memory for 10 minutes under the caller's identity key and returns
     `{ ok: true, payment }`. `payment` is a BRC-29 payment of 1000 sats to the caller
     (`{ tx: AtomicBEEF, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex: 0 }`,
-    ready for `internalizeAction` with protocol `wallet payment`), or `null` when the caller was
-    already paid by this process, the daily cap (50 000 sats per UTC day) is reached, or the wallet
-    could not pay.
+    ready for `internalizeAction` with protocol `wallet payment`), or `null` when this process has
+    already paid (or attempted to pay) the caller's identity key or the same SOD (SHA-256 of the SOD
+    bytes, held in memory only), the daily cap (50 000 sats per UTC day) is reached, or the wallet
+    could not pay. A failed payment is not retried for that key or SOD.
   - failure: HTTP 422 `{ ok: false, reason }`, reason one of `sod-unparseable`, `signature-invalid`,
-    `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `claims-mismatch`.
+    `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `document-expired`,
+    `claims-mismatch`.
     Malformed body: 400 `bad-request`.
 - `POST /signCertificate` — BRC-53 issuance (what `acquireCertificate({ acquisitionProtocol: 'issuance' })` calls).
   Requires a prior successful `/verify` by the same identity key (else 422 `not-verified`); the
