@@ -43,6 +43,7 @@ class FakeWallet {
   issuanceCreates = 0
   documentCreates = 0
   sendWithCalls: string[][] = []
+  sendOptions: CreateActionArgs['options'][] = []
   aborted: string[] = []
   spendValid: boolean[] = []
   documentArgs: CreateActionArgs[] = []
@@ -77,6 +78,7 @@ class FakeWallet {
     if (sendWith !== undefined) {
       if (this.sendWithCalls.length === 0) this.onFirstSend?.()
       this.sendWithCalls.push(sendWith)
+      this.sendOptions.push(args.options)
       return {
         sendWithResults: sendWith.map(txid => ({ txid, status: this.failSend ? 'failed' : 'unproven' }))
       }
@@ -224,6 +226,13 @@ describe('createDid', () => {
     const store = new MemStore()
     await expect(createDid(w.asWallet, store)).rejects.toThrow(/failed/)
     expect(store.state?.stage).toBe('issuance-signed')
+  })
+
+  it('broadcasts without delay so a failed broadcast surfaces before the stage advances', async () => {
+    const w = new FakeWallet(ROOT)
+    await createDid(w.asWallet, new MemStore())
+    expect(w.sendOptions).toHaveLength(2)
+    for (const o of w.sendOptions) expect(o?.acceptDelayedBroadcast).toBe(false)
   })
 
   it('done state returns without touching the wallet', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { VerifiedClaims } from 'identity-core'
+import { certifierClaims, claimsFromRead, type VerifiedClaims } from 'identity-core'
 import { claimsMatchMrz, fullDates, parseTd3 } from '../src/pa/mrz'
 
 // ICAO 9303 Part 4 specimen (Utopia) — not a real person.
@@ -143,5 +143,33 @@ describe('century (R12)', () => {
 
   it('fullDates expands the MRZ dates', () => {
     expect(fullDates(parseTd3(MRZ)!, NOW)).toEqual({ birthDate: '1974-08-12', expiryDate: '2012-04-15' })
+  })
+})
+
+describe('identity-core certifierClaims (the app client) against claimsMatchMrz', () => {
+  // Reader names may come from DG11: mixed case, diacritics, punctuation.
+  const read = (mrz: string) => ({
+    firstName: 'Anna María',
+    lastName: "Eriksson-O'Neil",
+    birthDate: '1974-08-12',
+    expiryDate: '2012-04-15',
+    nationality: 'UTO',
+    mrz,
+    verification: {}
+  })
+
+  it('reader names as-is would be rejected; MRZ-derived claims are accepted', () => {
+    const r = read(MRZ)
+    expect(claimsMatchMrz(claimsFromRead(r), MRZ, NOW)).toBe(false)
+    expect(claimsMatchMrz(certifierClaims(r), MRZ, NOW)).toBe(true)
+  })
+
+  it('accepts truncated, surname-only and two-line (jmrtd) MRZs', () => {
+    const truncated = 'P<UTO' + 'VANDENBERGHE<OPPENHEIMER<<MAXIMILIANA<THEODORA'.slice(0, 39) + L2
+    const surnameOnly = 'P<UTOERIKSSON' + '<'.repeat(31) + L2
+    for (const m of [truncated, surnameOnly]) {
+      expect(claimsMatchMrz(certifierClaims(read(m)), m, NOW)).toBe(true)
+    }
+    expect(claimsMatchMrz(certifierClaims(read(`${L1}\n${L2}\n`)), MRZ, NOW)).toBe(true)
   })
 })

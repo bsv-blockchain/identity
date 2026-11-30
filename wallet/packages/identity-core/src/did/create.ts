@@ -35,7 +35,8 @@ async function sign(wallet: WalletInterface, keyID: string, digest: number[]): P
 async function send(wallet: WalletInterface, txid: string): Promise<void> {
   const { sendWithResults } = await wallet.createAction({
     description: 'Broadcast did:bsv transaction',
-    options: { sendWith: [txid] }
+    // No delayed broadcast: a failure must throw here, before the caller saves the next stage.
+    options: { sendWith: [txid], acceptDelayedBroadcast: false }
   })
   const failed = (sendWithResults ?? []).filter(r => r.status === 'failed')
   if (failed.length > 0) throw new Error(`broadcast failed: ${failed.map(r => r.txid).join(', ')}`)
