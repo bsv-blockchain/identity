@@ -91,6 +91,8 @@ export async function certificateStep(
   try {
     return { ok: true, serial: await opts.acquire() };
   } catch (e) {
+    // Dev only: the screen shows one generic line for every non-refusal failure.
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[dev] certificate acquire failed:', (e as Error)?.name, (e as Error)?.message);
     return { ok: false, title: certificateFailure(e) };
   }
 }
