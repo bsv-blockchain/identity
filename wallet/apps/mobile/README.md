@@ -12,6 +12,14 @@ Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are wha
 
 `assets/fonts/Chillax-Variable.ttf` was produced from the prototype's woff2 with `python -m fontTools.ttLib.woff2 decompress` (fonttools + brotli), since iOS cannot load woff2. It is loaded at runtime with `useFonts` in `src/app/_layout.tsx` under the name `Chillax`.
 
+## Styling (NativeWind)
+
+New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained, not an official Tailwind or Expo package) so the prototype's class strings carry over. `tailwind.config.js` names the prototype's shadcn colours (`bg-secondary`, `text-muted-foreground`, `bg-bolt`, `bg-positive`, ...); `global.css` holds their values as rgb triples, converted from `prototype/app/globals.css` (oklch) with `src/theme/oklch.ts`, light and dark. Web-only classes have no effect on native: `animate-in`/`fill-mode-*`, `backdrop-blur`, masks, keyframes (use Reanimated). Android quirks met so far: an absolutely positioned `Image` needs explicit width and height (it is not sized from `%` + `aspectRatio`), and a scrollable `ScrollView` needs `overScrollMode="never"` or it draws a grey overscroll tint. Lucide icons take a `className` once registered with `cssInterop` (`src/components/welcome/icons.ts`). Older screens still use `src/components/ui.tsx` and `src/theme/tokens.ts`.
+
+## First run
+
+`(onboarding)/welcome` is the prototype's introduction (`src/components/welcome/`): four screens, then "Get started" or "Skip for now", both to `(onboarding)/create-wallet`, the wallet and recovery-phrase step. The copy is rewritten to what 0.1 does (`content.ts`); `welcome.test.ts` fails if the prototype's claims that 0.1 cannot make come back (nothing leaves the device, offline, face match, handles, ...). Static for now: the prototype's animations are next (Reanimated), and the read slide's `DocumentReveal` after that.
+
 ## Dev build
 
 Needs macOS with Xcode, CocoaPods, and a physical iPhone (NFC does not work in the simulator).
