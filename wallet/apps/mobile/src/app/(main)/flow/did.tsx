@@ -6,7 +6,8 @@ import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/
 import { chain } from '@/config';
 import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
 import { exitFlow } from '@/flow/exitFlow';
-import { isInsufficientFunds, settleSponsorPayment } from '@/flow/sponsorPayment';
+import { isInsufficientFunds } from '@/flow/sponsorPayment';
+import { createDidAfterSettle } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
@@ -14,13 +15,13 @@ import { loadWallet } from '@/platform/wallet';
 type Created = Awaited<ReturnType<typeof createDid>>;
 let creating: Promise<Created> | null = null;
 
-/** One createDid at a time, however often the screen mounts. A pending sponsorship is internalized first: it pays the fee. */
+/**
+ * One createDid at a time, however often the screen mounts. A pending sponsorship
+ * is internalized first (best effort: it pays the fee, but must not block).
+ */
 async function createOnce(): Promise<Created> {
   creating ??= loadWallet()
-    .then(async ({ wallet }) => {
-      await settleSponsorPayment(wallet);
-      return await createDid(wallet, didStore);
-    })
+    .then(({ wallet }) => createDidAfterSettle(wallet, w => createDid(w, didStore)))
     .finally(() => {
       creating = null;
     });

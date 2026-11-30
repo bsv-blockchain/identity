@@ -5,12 +5,41 @@ import { PENDING_SPONSOR, deleteState, getState, setState } from '../platform/se
 /**
  * The certifier pays once per key and per passport, to a random BRC-29 derivation:
  * a payment lost between /verify and internalizeAction is gone for good. So it is
- * written to the keychain first (payment fields only) and cleared only once the
- * wallet holds it. Every entry point calls `settleSponsorPayment` before going on.
+ * written to the keychain first (payment fields plus an attempt count, no passport
+ * data) and cleared once the wallet holds it. A record that cannot be parsed is
+ * deleted; one that fails MAX_ATTEMPTS internalizes is dropped with a home notice,
+ * so a bad record can never block the flow for good.
  */
-export async function holdSponsorPayment(p: SponsorPayment): Promise<void> {
+const MAX_ATTEMPTS = 3;
+
+type PendingRecord = SponsorPayment & { attempts: number };
+
+function record(p: SponsorPayment, attempts: number): string {
   const { tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex } = p;
-  await setState(PENDING_SPONSOR, JSON.stringify({ tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex }));
+  return JSON.stringify({ tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts });
+}
+
+function parse(raw: string): PendingRecord | null {
+  try {
+    const r = JSON.parse(raw) as Record<string, unknown>;
+    const ok =
+      Array.isArray(r.tx) &&
+      r.tx.length > 0 &&
+      r.tx.every(b => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 255) &&
+      typeof r.derivationPrefix === 'string' &&
+      typeof r.derivationSuffix === 'string' &&
+      typeof r.senderIdentityKey === 'string' &&
+      Number.isInteger(r.outputIndex) &&
+      (r.outputIndex as number) >= 0;
+    if (!ok) return null;
+    return { ...(r as unknown as SponsorPayment), attempts: Number.isInteger(r.attempts) ? (r.attempts as number) : 0 };
+  } catch {
+    return null;
+  }
+}
+
+export async function holdSponsorPayment(p: SponsorPayment): Promise<void> {
+  await setState(PENDING_SPONSOR, record(p, 0));
 }
 
 /** wallet-toolbox 2.18 merges a repeat internalize without error; this covers storages that refuse it instead. */
@@ -24,23 +53,55 @@ export function isInsufficientFunds(e: unknown): boolean {
   return e.name === 'WERR_INSUFFICIENT_FUNDS' || /WERR_INSUFFICIENT_FUNDS|insufficient funds/i.test(e.message);
 }
 
+let dropped = false;
+
+/** True once after a pending payment was given up on; home shows a notice. */
+export function takeDroppedNotice(): boolean {
+  const d = dropped;
+  dropped = false;
+  return d;
+}
+
 async function settle(wallet: WalletInterface): Promise<void> {
   const raw = await getState(PENDING_SPONSOR);
   if (raw === null) return;
+  const rec = parse(raw);
+  if (rec === null) {
+    await deleteState(PENDING_SPONSOR);
+    return;
+  }
   try {
-    await acceptSponsorPayment(wallet, JSON.parse(raw) as SponsorPayment);
+    await acceptSponsorPayment(wallet, rec);
   } catch (e) {
-    if (!isAlreadyInternalized(e)) throw e;
+    if (!isAlreadyInternalized(e)) {
+      const attempts = rec.attempts + 1;
+      if (attempts >= MAX_ATTEMPTS) {
+        await deleteState(PENDING_SPONSOR);
+        dropped = true;
+      } else {
+        await setState(PENDING_SPONSOR, record(rec, attempts));
+      }
+      throw e;
+    }
   }
   await deleteState(PENDING_SPONSOR);
 }
 
 let settling: Promise<void> | null = null;
 
-/** Internalize and clear a pending sponsor payment, if any. One run at a time. */
+/** Internalize and clear a pending sponsor payment, if any. One run at a time. Throws if it stays pending. */
 export function settleSponsorPayment(wallet: WalletInterface): Promise<void> {
   settling ??= settle(wallet).finally(() => {
     settling = null;
   });
   return settling;
+}
+
+/** Best effort: for a record left from earlier, which must never block the flow. */
+export async function settlePendingQuietly(wallet: WalletInterface): Promise<void> {
+  try {
+    await settleSponsorPayment(wallet);
+  } catch {
+    // kept for a later attempt, or dropped after MAX_ATTEMPTS
+  }
 }

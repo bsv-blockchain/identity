@@ -6,7 +6,7 @@ import { ActivityIndicator } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
 import { certifierUrl } from '@/config';
 import { exitFlow } from '@/flow/exitFlow';
-import { holdSponsorPayment, settleSponsorPayment } from '@/flow/sponsorPayment';
+import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -14,23 +14,20 @@ type Failure = { title: string; retry: VerifyRetry };
 
 /**
  * Sends the read to the certifier (`/verify`) once, keeps any sponsor payment in
- * the keychain before internalizing it (see flow/sponsorPayment.ts), then
- * internalizes. After a successful verify, "Try again" only retries the internalize.
+ * the keychain before internalizing it, then internalizes (flow/steps.ts). After a
+ * successful verify, "Try again" only retries the internalize.
  */
 async function verifyAndAccept(): Promise<Failure | null> {
   const { read } = getFlow();
   if (read === null) return { title: 'Read your passport chip first', retry: 'chip' };
   try {
     const { wallet } = await loadWallet();
-    await settleSponsorPayment(wallet); // anything left by an earlier kill
-    if (getFlow().sponsored === null) {
-      const r = await verifyPassport(new AuthFetch(wallet), certifierUrl(), read);
-      if (!r.ok) return verifyFailureMessage(r.reason);
-      if (r.payment !== null) await holdSponsorPayment(r.payment);
-      setFlow({ sponsored: r.payment !== null });
-    }
-    await settleSponsorPayment(wallet);
-    return null;
+    const r = await verifyStep(wallet, {
+      sponsored: getFlow().sponsored,
+      verify: () => verifyPassport(new AuthFetch(wallet), certifierUrl(), read),
+      onVerified: sponsored => setFlow({ sponsored }),
+    });
+    return r.ok ? null : verifyFailureMessage(r.reason);
   } catch (e) {
     if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
     if (getFlow().sponsored !== null) return { title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
