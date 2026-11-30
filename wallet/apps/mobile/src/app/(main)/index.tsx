@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Button, useTheme } from '@/components/ui';
 import { clearFlow } from '@/flow/useFlowStore';
+import { settleSponsorPayment } from '@/flow/sponsorPayment';
 import { loadWallet } from '@/platform/wallet';
 
 // Home route. The (main) layout has already checked the backup gate.
@@ -16,7 +17,11 @@ export default function Home() {
 
   useEffect(() => {
     loadWallet()
-      .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
+      .then(({ wallet }) => {
+        // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
+        settleSponsorPayment(wallet).catch(() => {});
+        return wallet.getPublicKey({ identityKey: true });
+      })
       .then(({ publicKey }) => setIdentityKey(publicKey))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open your wallet.'));
   }, []);

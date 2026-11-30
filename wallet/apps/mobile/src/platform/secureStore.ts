@@ -6,6 +6,8 @@ export const ROOT_KEY = 'assert.rootKey';
 export const ROOT_KEY_PRESENT = 'assert.rootKeyPresent';
 export const DID_STATE = 'assert.didState';
 export const BACKUP_CONFIRMED = 'assert.backupConfirmed';
+/** A verified sponsor payment not yet internalized (payment fields only, no passport data). */
+export const PENDING_SPONSOR = 'assert.pendingSponsorPayment';
 
 /**
  * Root key and wallet state: this device only, and only while a passcode is
@@ -33,4 +35,8 @@ export function getState(key: string): Promise<string | null> {
 
 export function setState(key: string, value: string): Promise<void> {
   return SecureStore.setItemAsync(key, value, stateOptions);
+}
+
+export function deleteState(key: string): Promise<void> {
+  return SecureStore.deleteItemAsync(key, stateOptions);
 }

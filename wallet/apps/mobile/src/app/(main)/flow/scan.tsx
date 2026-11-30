@@ -49,7 +49,7 @@ export default function Scan() {
             if (cancelled) return;
             if (mrz !== null && mrz.valid && mrz.format === 'TD3') {
               cancelled = true;
-              setFlow({ bacKey: mrz.bacKey, read: null, did: null });
+              setFlow({ bacKey: mrz.bacKey, read: null, sponsored: null, did: null });
               router.replace('/flow/chip');
               return;
             }

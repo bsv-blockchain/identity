@@ -6,22 +6,29 @@ import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/
 import { chain } from '@/config';
 import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
 import { exitFlow } from '@/flow/exitFlow';
-import { setFlow, useFlowStore } from '@/flow/useFlowStore';
+import { isInsufficientFunds, settleSponsorPayment } from '@/flow/sponsorPayment';
+import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
 type Created = Awaited<ReturnType<typeof createDid>>;
 let creating: Promise<Created> | null = null;
 
-/** One createDid at a time, however often the screen mounts. */
+/** One createDid at a time, however often the screen mounts. A pending sponsorship is internalized first: it pays the fee. */
 async function createOnce(): Promise<Created> {
   creating ??= loadWallet()
-    .then(({ wallet }) => createDid(wallet, didStore))
+    .then(async ({ wallet }) => {
+      await settleSponsorPayment(wallet);
+      return await createDid(wallet, didStore);
+    })
     .finally(() => {
       creating = null;
     });
   return creating;
 }
+
+const NO_FUNDS =
+  'This wallet has no funds for the DID fee yet — sponsorship was already used for this passport or wallet';
 
 function TxLink({ label, txid }: { label: string; txid: string }) {
   const t = useTheme();
@@ -42,24 +49,39 @@ function TxLink({ label, txid }: { label: string; txid: string }) {
  */
 export default function Did() {
   const t = useTheme();
-  const { did } = useFlowStore();
-  const [error, setError] = useState<string | null>(null);
+  const { read, sponsored, did } = useFlowStore();
+  const [error, setError] = useState<{ title: string; retry: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    // Only after a verified passport read: a stray navigation must never mint a DID.
+    const f = getFlow();
+    if (f.read === null || f.sponsored === null) return;
     let cancelled = false;
     (async () => {
       try {
         const r = await createOnce();
         if (!cancelled) setFlow({ did: r });
-      } catch {
-        if (!cancelled) setError("We couldn't create your DID. Your progress is saved, so trying again picks up where it stopped.");
+      } catch (e) {
+        if (cancelled) return;
+        if (isInsufficientFunds(e) && getFlow().sponsored === false) setError({ title: NO_FUNDS, retry: false });
+        else setError({ title: "We couldn't create your DID. Your progress is saved, so trying again picks up where it stopped.", retry: true });
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [attempt]);
+
+  if (read === null || sponsored === null) {
+    return (
+      <Screen>
+        <Title>Your DID</Title>
+        <Body>This step needs a verified passport read.</Body>
+        <TextButton label="Back to home" onPress={exitFlow} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -74,14 +96,16 @@ export default function Did() {
       )}
       {error !== null && (
         <>
-          <Body color={t.error}>{error}</Body>
-          <Button
-            label="Try again"
-            onPress={() => {
-              setError(null);
-              setAttempt(a => a + 1);
-            }}
-          />
+          <Body color={t.error}>{error.title}</Body>
+          {error.retry && (
+            <Button
+              label="Try again"
+              onPress={() => {
+                setError(null);
+                setAttempt(a => a + 1);
+              }}
+            />
+          )}
         </>
       )}
       {did !== null && (

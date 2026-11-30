@@ -60,7 +60,7 @@ export default function ManualEntry() {
       setError('Check the passport number and that both dates are written as YYYY-MM-DD.');
       return;
     }
-    setFlow({ bacKey, read: null, did: null });
+    setFlow({ bacKey, read: null, sponsored: null, did: null });
     router.replace('/flow/chip');
   }
 

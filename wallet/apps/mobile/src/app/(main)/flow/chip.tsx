@@ -35,7 +35,7 @@ export default function Chip() {
         includeImages: true,
         ...(path !== undefined ? { masterListPath: path } : {}),
       });
-      setFlow({ read: result });
+      setFlow({ read: result, sponsored: null });
     } catch (e) {
       setError(readerError(e));
     } finally {

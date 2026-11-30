@@ -172,4 +172,11 @@ describe('identity-core certifierClaims (the app client) against claimsMatchMrz'
     }
     expect(claimsMatchMrz(certifierClaims(read(`${L1}\n${L2}\n`)), MRZ, NOW)).toBe(true)
   })
+
+  it('accepts 1-letter state codes with fillers trimmed on the claim side', () => {
+    const m = 'P<D<<' + L1.slice(5) + L2.slice(0, 10) + 'D<<' + L2.slice(13)
+    const c = certifierClaims({ ...read(m), nationality: 'D<<' })
+    expect(c).toMatchObject({ nationality: 'D', issuingState: 'D' })
+    expect(claimsMatchMrz(c, m, NOW)).toBe(true)
+  })
 })

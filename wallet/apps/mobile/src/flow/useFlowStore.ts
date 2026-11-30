@@ -10,10 +10,12 @@ export type FlowState = {
   /** Kept across chip retries so a failed read needs no rescan. */
   bacKey: BacKey | null;
   read: PassportResult | null;
+  /** null until /verify succeeds for this read; then whether it came with a sponsor payment. */
+  sponsored: boolean | null;
   did: { did: string; issuanceTxid: string; documentTxid: string } | null;
 };
 
-const EMPTY: FlowState = { bacKey: null, read: null, did: null };
+const EMPTY: FlowState = { bacKey: null, read: null, sponsored: null, did: null };
 
 let state: FlowState = EMPTY;
 const listeners = new Set<() => void>();

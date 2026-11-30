@@ -44,18 +44,21 @@ const TD3_LENGTH = 88
  * Claims in the form the certifier compares against the MRZ. The reader's names
  * are upgraded from DG11 when the chip has it, and DG11 may hold lowercase,
  * diacritics or punctuation the MRZ comparison rejects, so names are taken from
- * the MRZ name field instead (`<` fillers become spaces). Line breaks in the
- * MRZ (jmrtd returns the TD3 rows on separate lines) are removed.
+ * the MRZ name field instead (`<` fillers become spaces). Nationality loses its
+ * `<` fillers (`D<<` -> `D`), as issuingState does. Line breaks in the MRZ
+ * (jmrtd returns the TD3 rows on separate lines) are removed.
  */
 export function certifierClaims(read: PassportRead): VerifiedClaims {
   const mrz = read.mrz.replace(/\s+/g, '')
-  if (mrz.length !== TD3_LENGTH) return claimsFromRead({ ...read, mrz })
+  const nationality = read.nationality.replace(/</g, '')
+  if (mrz.length !== TD3_LENGTH) return claimsFromRead({ ...read, mrz, nationality })
   const nameField = mrz.slice(5, 44)
   const sep = nameField.indexOf('<<')
   const clean = (s: string): string => s.replace(/</g, ' ').trim()
   return claimsFromRead({
     ...read,
     mrz,
+    nationality,
     lastName: clean(sep < 0 ? nameField : nameField.slice(0, sep)),
     firstName: sep < 0 ? '' : clean(nameField.slice(sep + 2))
   })

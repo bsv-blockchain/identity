@@ -58,6 +58,14 @@ describe('certifierClaims', () => {
     expect(c).toEqual(certifierClaims(READ))
   })
 
+  it('trims < fillers from nationality and issuing state', () => {
+    const l1 = 'P<D<<ERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<'
+    const l2 = MRZ_L2.slice(0, 10) + 'D<<' + MRZ_L2.slice(13)
+    const c = certifierClaims({ ...READ, nationality: 'D<<', mrz: l1 + l2 })
+    expect(c.nationality).toBe('D')
+    expect(c.issuingState).toBe('D')
+  })
+
   it('keeps an empty given-names part empty', () => {
     const l1 = 'P<UTOERIKSSON<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'
     const c = certifierClaims({ ...READ, mrz: l1 + MRZ_L2 })
