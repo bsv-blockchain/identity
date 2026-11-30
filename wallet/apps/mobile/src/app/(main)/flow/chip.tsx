@@ -4,10 +4,14 @@ import { readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useState } from 'react';
 import { Image } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { chipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { readerToCore } from '@/platform/readerErrorCode.check';
+
+const DISCLOSURE =
+  "Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the Assert verification service.";
 
 const CODES = new Set<string>(Object.values(NfcPassportReaderErrorCode));
 
@@ -44,6 +48,7 @@ export default function Chip() {
   }
 
   if (read !== null) {
+    const verdict = chipVerdict(read.verification);
     return (
       <Screen>
         <Title>Passport read</Title>
@@ -57,14 +62,23 @@ export default function Chip() {
         <Body>
           {read.firstName} {read.lastName}
         </Body>
-        {read.verification.passportCorrectlySigned ? (
+        {verdict.kind === 'issuer-confirmed' && (
           <Body color={t.success}>This phone confirmed the country that issued your passport.</Body>
-        ) : (
+        )}
+        {verdict.kind === 'issuer-unknown' && (
           <Body color={t.onSurfaceMuted}>
             This phone couldn&apos;t establish who issued your passport. The verification service will check it next.
           </Body>
         )}
-        <Button label="Continue" onPress={() => router.push('/flow/verifying')} />
+        {verdict.kind === 'signature-mismatch' && <Body color={t.error}>The chip&apos;s data doesn&apos;t match its signature.</Body>}
+        {verdict.canContinue ? (
+          <>
+            <Body color={t.onSurfaceMuted}>{DISCLOSURE}</Body>
+            <Button label="Continue" onPress={() => router.push('/flow/verifying')} />
+          </>
+        ) : (
+          <Button label="Read the chip again" onPress={() => setFlow({ read: null, sponsored: null })} />
+        )}
         <TextButton label="Cancel" onPress={exitFlow} />
       </Screen>
     );
