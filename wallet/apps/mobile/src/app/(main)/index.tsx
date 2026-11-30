@@ -1,7 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { Button, useTheme } from '@/components/ui';
+import { Pressable, Text, View } from 'react-native';
+import { PASSPORT_CERT_TYPE } from 'identity-core';
+import { PreviewBadge } from '@/components/PreviewBadge';
+import { Button, Screen, useTheme } from '@/components/ui';
+import { shortSerial } from '@/certificate/display';
+import { certifierIdentityKey } from '@/config';
+import { PREVIEWS } from '@/previews/content';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
 import { loadWallet } from '@/platform/wallet';
@@ -12,12 +17,26 @@ export default function Home() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
+  const [serials, setSerials] = useState<string[] | null>(null);
 
   // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
   useFocusEffect(
     useCallback(() => {
       clearFlow();
       if (takeDroppedNotice()) setNotice(true);
+      // List again on every return, so a certificate issued by the flow shows up without a relaunch.
+      let cancelled = false;
+      loadWallet()
+        .then(({ wallet }) => wallet.listCertificates({ certifiers: [certifierIdentityKey()], types: [PASSPORT_CERT_TYPE] }))
+        .then(({ certificates }) => {
+          if (!cancelled) setSerials(certificates.map(c => c.serialNumber));
+        })
+        .catch(() => {
+          // The wallet error, if any, is already shown by the effect below.
+        });
+      return () => {
+        cancelled = true;
+      };
     }, [])
   );
 
@@ -35,7 +54,7 @@ export default function Home() {
   }, []);
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: t.neutral }}>
+    <Screen>
       <Text style={{ fontFamily: 'Chillax', fontSize: 28, color: t.onSurface }}>Assert</Text>
       {error !== null && <Text style={{ fontFamily: 'Chillax', color: t.error }}>{error}</Text>}
       {notice && (
@@ -47,11 +66,42 @@ export default function Home() {
           Identity key: {identityKey}
         </Text>
       )}
-      {identityKey !== null && (
-        <View style={{ alignSelf: 'stretch' }}>
-          <Button label="Verify my passport" onPress={() => router.push('/flow/scan')} />
+
+      {serials !== null && serials.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Your certificates</Text>
+          {serials.map(serial => (
+            <Pressable
+              key={serial}
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/certificate/[serial]', params: { serial: encodeURIComponent(serial) } })}
+              style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, padding: 16, gap: 4 }}
+            >
+              <Text style={{ fontFamily: 'Chillax', fontSize: 17, color: t.onSurface }}>Passport certificate</Text>
+              <Text style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>{shortSerial(serial)}</Text>
+            </Pressable>
+          ))}
         </View>
       )}
-    </View>
+
+      {identityKey !== null && (
+        <Button label="Verify my passport" onPress={() => router.push('/flow/scan')} />
+      )}
+
+      <View style={{ gap: 8, marginTop: 8 }}>
+        <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Coming later</Text>
+        {PREVIEWS.map(p => (
+          <Pressable
+            key={p.key}
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/previews/[key]', params: { key: p.key } })}
+            style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: t.border, borderRadius: 12, padding: 16, gap: 8, opacity: 0.7 }}
+          >
+            <PreviewBadge />
+            <Text style={{ fontFamily: 'Chillax', fontSize: 16, color: t.onSurface }}>{p.title}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </Screen>
   );
 }

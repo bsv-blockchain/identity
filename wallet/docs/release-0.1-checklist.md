@@ -34,3 +34,13 @@ Needs a real passport with an NFC chip, the certifier running on the LAN (`pnpm 
 8. "Your DID" shows the DID and two links, "Created" and "Published". Each opens the transaction on test.whatsonchain.com (whatsonchain.com on a mainnet build) and the transaction exists.
 9. Tap "Get my passport certificate". It ends with "Your passport certificate is in your wallet" and a serial number. The certifier log shows `sign.issued` with the same serial and DID. Tap Done: home is shown.
 10. After Done (and after any Cancel), swiping back does not return to any passport screen with data on it, and nothing from the passport is in the app's files: in Xcode, Devices and Simulators > the app > Download Container, the container holds no image or text with passport data (the camera captures are deleted after each scan frame).
+
+### Task 11: result, home and previews
+
+Same setup as Task 10, after completing the flow once so a certificate exists. There is no automated device check for this; run these by hand.
+
+1. Home lists "Passport certificate" with a short serial. Force-quit, relaunch, unlock: the entry is still listed.
+2. Tap it. The screen shows your `did:bsv:…` (with "Test network — not a production did:bsv" on a testnet build), the "Created" and "Published" links, and the details you entered, labelled "Only you can read these details".
+3. Below that are exactly five rows: three with a tick ("Chip signature verified by Assert certifier", "Issued by a country we recognise", "Data not altered since issue") and two with a dash ("Chip freshness not proven (no Active Authentication)", "Does not prove you are the passport's holder"). The dashed rows are muted, not hidden.
+4. Back to home. Under "Coming later" are three dashed cards: Share with a business, Recovery contacts, National eID providers. Each opens a greyed sketch with a "Coming later" badge; nothing on the sketch responds to taps.
+5. Nothing on these screens claims anonymity, unlinkability or zero-knowledge properties.
