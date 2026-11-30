@@ -1,0 +1,21 @@
+import { certifierClaims } from 'identity-core';
+import { describe, expect, it } from 'vitest';
+import { chipVerdict } from '../flow/chipVerdict';
+import { TEST_PASSPORTS, testPassportFlow } from './testPassport';
+import fixtures from './testPassports.json';
+
+describe('testPassportFlow', () => {
+  it('offers every committed test passport', () => {
+    expect(TEST_PASSPORTS.map((p) => p.label)).toEqual(fixtures.map((f) => f.label));
+  });
+
+  it.each(fixtures.map((f, i) => [f.label, i] as const))('%s: a read the chip screen lets through to the certifier', (_l, i) => {
+    const f = fixtures[i]!;
+    const { bacKey, read } = testPassportFlow(TEST_PASSPORTS[i]!);
+    expect(bacKey).toEqual({ documentNo: f.documentNo, birthDate: f.birthDate, expiryDate: f.expiryDate });
+    // No master list on the phone for Utopia: the certifier establishes the issuer.
+    expect(chipVerdict(read.verification)).toEqual({ kind: 'issuer-unknown', canContinue: true });
+    expect(read.verification.securityObject?.sod).toBe(f.sod);
+    expect(certifierClaims(read)).toMatchObject({ surname: f.lastName, birthDate: f.birthDate, nationality: 'UTO' });
+  });
+});

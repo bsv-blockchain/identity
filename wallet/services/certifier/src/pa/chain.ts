@@ -81,3 +81,13 @@ export function spkiDer(cert: pkijs.Certificate): Uint8Array {
   if (!spki) throw new Error('missing subjectPublicKeyInfo')
   return new Uint8Array(spki.valueBeforeDecodeView)
 }
+
+/** Country of the synthetic CSCA behind the test passports (ICAO specimen state Utopia). */
+export const TEST_CSCA_COUNTRY = 'UT'
+
+/** A test CSCA anywhere in the trust list is a config mistake on main: refuse to start. */
+export function assertCscasForChain(chain: 'test' | 'main', cscas: pkijs.Certificate[]): void {
+  if (chain === 'main' && cscas.some((c) => subjectCountry(c) === TEST_CSCA_COUNTRY)) {
+    throw new Error(`CSCA_PEM_PATH holds a test CSCA (C=${TEST_CSCA_COUNTRY}); not allowed with CHAIN=main`)
+  }
+}

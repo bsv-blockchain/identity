@@ -11,6 +11,12 @@ import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
 import { loadWallet } from '@/platform/wallet';
 
+// Dev only. Required behind __DEV__ so release bundles drop the component and the test passports.
+const DevTestPassports: (() => React.JSX.Element) | null = __DEV__
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('@/dev/DevTestPassports').DevTestPassports
+  : null;
+
 // Home route. The (main) layout has already checked the backup gate.
 export default function Home() {
   const t = useTheme();
@@ -87,6 +93,7 @@ export default function Home() {
       {identityKey !== null && (
         <Button label="Verify my passport" onPress={() => router.push('/flow/scan')} />
       )}
+      {DevTestPassports !== null && identityKey !== null && <DevTestPassports />}
 
       <View style={{ gap: 8, marginTop: 8 }}>
         <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Coming later</Text>

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { buildApp, makeWallet } from './app'
 import { ClaimsStore } from './claims'
 import { log } from './log'
+import { assertCscasForChain } from './pa/chain'
 import { loadCscas } from './pa/verify'
 import { Sponsor } from './sponsor'
 
@@ -26,6 +27,7 @@ async function main(): Promise<void> {
   // Fail fast on operator config before touching the network.
   const cscaPem = readFileSync(resolve(env('CSCA_PEM_PATH', './data/masterList.pem')), 'utf8')
   const cscas = loadCscas([cscaPem]) // throws on a file with no or unparseable CERTIFICATE blocks
+  assertCscasForChain(chain, cscas)
 
   const wallet = await makeWallet(chain, env('WALLET_STORAGE_URL', 'http://localhost:8098'), env('SERVER_PRIVATE_KEY'))
   const { publicKey } = await wallet.getPublicKey({ identityKey: true })

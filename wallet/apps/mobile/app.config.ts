@@ -14,6 +14,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
   },
+  android: {
+    ...config.android,
+    // 'assert' is a Java keyword, so it can't be a package segment as in the iOS bundle id.
+    package: process.env.ASSERT_ANDROID_PACKAGE ?? 'org.bsvassociation.assertid.dev',
+  },
   plugins: [
     ...(config.plugins ?? []),
     [

@@ -25,6 +25,28 @@ npx expo run:ios --device          # builds, installs, starts Metro (dev client)
 
 `ios/` and `android/` are generated and gitignored.
 
+## Android emulator (local build, Windows)
+
+For testing the DID and certificate flow and the UI without a Mac or a phone. NFC and the camera scan are untested on Android; on an emulator use the dev test passports (below).
+
+Needs the Android SDK (build-tools 35+, NDK 27.1), an AVD, and JDK 17. Gradle rejects the newer system Java, so use Android Studio's bundled one. The workspace uses pnpm's hoisted layout (`nodeLinker: hoisted`); the isolated layout puts native build paths past the Windows 260-character limit (ninja: `manifest 'build.ninja' still dirty after 100 tries`).
+
+```sh
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+cd apps/mobile
+npx expo prebuild -p android --clean
+cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 && cd ..
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8098 tcp:8098 && adb reverse tcp:8080 tcp:8080
+npx expo start --dev-client
+```
+
+`adb reverse` makes Metro, the wallet storage and the certifier `localhost` on the emulator, which wallet-toolbox's `StorageClient` accepts over plain http; debug builds allow cleartext. `.env` then holds `localhost` URLs for `EXPO_PUBLIC_WALLET_STORAGE_URL` (8098) and `EXPO_PUBLIC_CERTIFIER_URL` (8080). The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
+
+### Dev test passports
+
+In dev bundles (`__DEV__`) home lists "Use test passport: …" buttons that skip the scan and chip read, going straight to "Passport read" with a synthetic Utopia passport from `src/dev/testPassports.json`. Release bundles drop them. The certifier accepts these only when it trusts their test CSCA: start it with `CSCA_PEM_PATH=./test-passports/csca.pem` (CHAIN=test only; see the certifier README). Each passport is sponsored once per certifier run: after three runs, restart the certifier.
+
 ## Private repo access
 
 `expo-nfc-passport-reader` is a private GitHub repo (`bsv-blockchain/expo-nfc-passport-reader`). Installing needs git access to it (`gh auth login` with an account in the org, or an SSH key). pnpm rewrites it to `git+ssh`, so the SSH key must work. Because it is a git dependency with a `prepare` script, `pnpm-workspace.yaml` lists it under `allowBuilds`.
@@ -46,6 +68,7 @@ Build-time (read by `app.config.ts`):
 | Var | Default |
 | --- | --- |
 | `ASSERT_BUNDLE_ID` | `org.bsvassociation.assert.dev` |
+| `ASSERT_ANDROID_PACKAGE` | `org.bsvassociation.assertid.dev` |
 
 Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 

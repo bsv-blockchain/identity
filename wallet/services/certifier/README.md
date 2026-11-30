@@ -52,6 +52,15 @@ made available against it before the HTTP server listens) and a parseable CSCA P
 process exits with an error. The wallet must hold funds (default change) for sponsor payments and
 the 1-sat revocation output of each certificate.
 
+## Test passports (local testing only)
+
+```sh
+CSCA_PEM_PATH=./test-passports/csca.pem pnpm --filter certifier dev   # trust the test CSCA for this run
+pnpm --filter certifier make:test-passports                           # regenerate (new CSCA + passports)
+```
+
+`test-passports/csca.pem` holds synthetic CSCAs for the fictional state Utopia (`C=UT`), and `apps/mobile/src/dev/testPassports.json` holds passports signed under them (ICAO specimen data, from `test/fixtures/makeSod.ts`). The signing keys are discarded when the script exits, so nobody can sign more passports under this CSCA. `server.ts` refuses to start with `CHAIN=main` if `CSCA_PEM_PATH` holds any `C=UT` CSCA. `test/testPassports.test.ts` checks that the committed passports pass Passive Authentication and the MRZ claim check. The sponsor pays each SOD once per process, so each passport gives one funded run until a restart.
+
 ## Funding the wallet
 
 ```sh
