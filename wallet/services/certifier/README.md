@@ -26,6 +26,14 @@ Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-ver
   decrypted fields must equal those claims plus a valid `holderDid` (else 422 `claims-mismatch`).
   Stored claims are consumed by the attempt.
 
+### `holderDid` is holder-asserted
+
+The `holderDid` field in the certificate is whatever DID the holder put in the request. The
+certifier checks its format only (`isValidDid`); it does not check that the holder controls that
+DID, or that the DID was created by the same wallet. In 0.1, verifiers must not treat `holderDid`
+as vouched for by the certifier: the certificate binds the passport claims to the holder's
+identity key (the certificate subject), not to the DID.
+
 ## Privacy
 
 No request body, MRZ, SOD or claim value is logged, persisted or echoed in errors. Logs carry only an
