@@ -8,7 +8,31 @@ export class ClaimsStore {
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  private timer: ReturnType<typeof setInterval> | null = null
+
+  get size(): number {
+    return this.entries.size
+  }
+
+  /** Delete every expired entry. */
+  purge(): void {
+    const t = this.now()
+    for (const [k, e] of this.entries) if (t >= e.expires) this.entries.delete(k)
+  }
+
+  start(intervalMs = 60_000): void {
+    if (this.timer) return
+    this.timer = setInterval(() => this.purge(), intervalMs)
+    this.timer.unref()
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
+
   put(identityKey: string, claims: PassportClaims): void {
+    this.purge()
     this.entries.set(identityKey, { claims, expires: this.now() + CLAIMS_TTL_MS })
   }
 

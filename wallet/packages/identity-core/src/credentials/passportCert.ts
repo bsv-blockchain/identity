@@ -56,5 +56,9 @@ const FIELDS: (keyof PassportClaims)[] = [
 ]
 
 export function claimsEqual(a: PassportClaims, b: PassportClaims): boolean {
-  return FIELDS.every(k => a[k] === b[k])
+  const exact = (o: object): boolean => {
+    const keys = Object.keys(o)
+    return keys.length === FIELDS.length && FIELDS.every(k => keys.includes(k))
+  }
+  return exact(a) && exact(b) && FIELDS.every(k => a[k] === b[k])
 }

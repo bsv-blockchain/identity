@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { ClaimsStore, CLAIMS_TTL_MS } from '../src/claims'
 import type { PassportClaims } from 'identity-core'
 
@@ -31,5 +31,30 @@ describe('ClaimsStore', () => {
 
   it('unknown key returns null', () => {
     expect(new ClaimsStore().take('nope')).toBeNull()
+  })
+
+  it('put sweeps expired entries', () => {
+    let now = 0
+    const s = new ClaimsStore(() => now)
+    s.put('A', CLAIMS)
+    now = 600_001
+    s.put('B', CLAIMS)
+    expect(s.size).toBe(1)
+    expect(s.take('A')).toBeNull()
+  })
+
+  describe('interval purge', () => {
+    afterEach(() => vi.useRealTimers())
+    it('purges abandoned entries without put/take', () => {
+      vi.useFakeTimers()
+      let now = 0
+      const s = new ClaimsStore(() => now)
+      s.start()
+      s.put('A', CLAIMS)
+      now = 600_001
+      vi.advanceTimersByTime(60_000)
+      expect(s.size).toBe(0)
+      s.stop()
+    })
   })
 })

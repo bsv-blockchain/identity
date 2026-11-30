@@ -50,4 +50,12 @@ describe('passportCert', () => {
       expect(claimsEqual(a, { ...a, [k]: a[k] + 'x' } as typeof a)).toBe(false)
     }
   })
+
+  it('claimsEqual rejects extra or missing keys', () => {
+    const a = withDid(claimsFromRead(READ), DID)
+    expect(claimsEqual(a, { ...a, extra: 'x' } as any)).toBe(false)
+    expect(claimsEqual({ ...a, extra: 'x' } as any, a)).toBe(false)
+    const { surname: _s, ...missing } = a
+    expect(claimsEqual(a, missing as any)).toBe(false)
+  })
 })
