@@ -34,6 +34,7 @@ Needs a real passport with an NFC chip, the certifier running on the LAN (`pnpm 
 8. "Your DID" shows the DID and two links, "Created" and "Published". Each opens the transaction on test.whatsonchain.com (whatsonchain.com on a mainnet build) and the transaction exists.
 9. Tap "Get my passport certificate". It ends with "Your passport certificate is in your wallet" and a serial number. The certifier log shows `sign.issued` with the same serial and DID. Tap Done: home is shown.
 10. After Done (and after any Cancel), swiping back does not return to any passport screen with data on it, and nothing from the passport is in the app's files: in Xcode, Devices and Simulators > the app > Download Container, the container holds no image or text with passport data (the camera captures are deleted after each scan frame).
+11. Complete a read so "Passport read" shows the portrait, then swipe up to the app switcher (backgrounding the app). The switcher shows Assert as a plain cover, not the portrait or name. Return to the app: "Passport read" is shown again, unchanged.
 
 ### Task 11: result, home and previews
 
