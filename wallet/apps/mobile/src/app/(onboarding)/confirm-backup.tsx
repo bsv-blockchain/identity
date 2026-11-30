@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { TextInput } from 'react-native';
 import { Body, Button, Screen, Title, useTheme } from '@/components/ui';
 import { setBackupConfirmed } from '@/platform/backupGate';
-import { forgetBackupPhrase, revealBackupPhrase } from '@/platform/wallet';
+import { forgetBackupPhrase, heldBackupPhrase } from '@/platform/wallet';
 
 export default function ConfirmBackup() {
   const t = useTheme();
@@ -18,7 +18,9 @@ export default function ConfirmBackup() {
     setBusy(true);
     setError(null);
     try {
-      const words = (await revealBackupPhrase()).split(' ');
+      const phrase = heldBackupPhrase();
+      if (phrase === null) throw new Error('Your recovery phrase is not available. Close and reopen the app to continue.');
+      const words = phrase.split(' ');
       const ok = indices.every((wi, k) => words[wi] === (answers[k] ?? '').trim().toLowerCase());
       if (!ok) {
         setError("Those words don't match your phrase. Check what you wrote down and try again.");
@@ -26,6 +28,8 @@ export default function ConfirmBackup() {
       }
       await setBackupConfirmed();
       forgetBackupPhrase();
+      // Clear the onboarding stack so nothing holding the phrase sits under home.
+      if (router.canDismiss()) router.dismissAll();
       router.replace('/');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not check your phrase.');

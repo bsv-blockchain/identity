@@ -1,25 +1,16 @@
-import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useTheme } from '@/components/ui';
-import { useBackupGate } from '@/platform/backupGate';
-import { loadOrCreateWallet } from '@/platform/wallet';
+import { loadWallet } from '@/platform/wallet';
 
-// Home route. Unconfirmed users go to onboarding; Tasks 10-11 add the DID and passport screens.
+// Home route. The (main) layout has already checked the backup gate.
 export default function Home() {
-  const confirmed = useBackupGate();
-  if (confirmed === null) return null;
-  if (!confirmed) return <Redirect href="/(onboarding)/welcome" />;
-  return <Wallet />;
-}
-
-function Wallet() {
   const t = useTheme();
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadOrCreateWallet()
+    loadWallet()
       .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
       .then(({ publicKey }) => setIdentityKey(publicKey))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open your wallet.'));

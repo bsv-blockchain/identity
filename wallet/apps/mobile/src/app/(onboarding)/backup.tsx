@@ -1,20 +1,25 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Body, Button, Screen, Title, useTheme } from '@/components/ui';
-import { revealBackupPhrase } from '@/platform/wallet';
+import { heldBackupPhrase } from '@/platform/wallet';
 
 export default function Backup() {
   const t = useTheme();
   const [words, setWords] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    revealBackupPhrase().then(
-      (p) => setWords(p.split(' ')),
-      (e: unknown) => setError(e instanceof Error ? e.message : 'Could not show your recovery phrase.'),
-    );
-  }, []);
+  // Hold the words only while this screen is focused; drop them on blur and unmount.
+  // Only the in-memory onboarding copy is shown, so refocusing (e.g. while the
+  // stack is cleared after confirmation) never triggers an unlock prompt.
+  useFocusEffect(
+    useCallback(() => {
+      const p = heldBackupPhrase();
+      if (p === null) setError('Your recovery phrase is not available. Close and reopen the app to continue.');
+      else setWords(p.split(' '));
+      return () => setWords(null);
+    }, []),
+  );
 
   return (
     <Screen>
