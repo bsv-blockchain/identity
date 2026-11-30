@@ -16,6 +16,7 @@
     "pkijs": "^4.0.1"
   },
   "devDependencies": {
+    "@types/node": "^20.19.43",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"
   }
