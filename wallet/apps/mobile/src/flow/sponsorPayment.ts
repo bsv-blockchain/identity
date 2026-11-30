@@ -7,10 +7,14 @@ import { PENDING_SPONSOR, deleteState, getState, setState } from '../platform/se
  * a payment lost between /verify and internalizeAction is gone for good. So it is
  * written to the keychain first (payment fields plus an attempt count, no passport
  * data) and cleared once the wallet holds it. A record that cannot be parsed is
- * deleted; one that fails MAX_ATTEMPTS internalizes is dropped with a home notice,
- * so a bad record can never block the flow for good.
+ * deleted; one that fails in MAX_ATTEMPTS separate app sessions is dropped with a
+ * home notice, so a bad record can never block the flow for good (R22).
  */
 const MAX_ATTEMPTS = 3;
+
+let dropped = false;
+/** R22: a failed internalize counts at most once per app session (reset only by a cold start). */
+let countedThisSession = false;
 
 type PendingRecord = SponsorPayment & { attempts: number };
 
@@ -38,7 +42,10 @@ function parse(raw: string): PendingRecord | null {
   }
 }
 
+/** Single slot: a still-pending older payment is given up (with the home notice) rather than silently replaced. */
 export async function holdSponsorPayment(p: SponsorPayment): Promise<void> {
+  const existing = await getState(PENDING_SPONSOR);
+  if (existing !== null && parse(existing) !== null) dropped = true;
   await setState(PENDING_SPONSOR, record(p, 0));
 }
 
@@ -52,8 +59,6 @@ export function isInsufficientFunds(e: unknown): boolean {
   if (!(e instanceof Error)) return false;
   return e.name === 'WERR_INSUFFICIENT_FUNDS' || /WERR_INSUFFICIENT_FUNDS|insufficient funds/i.test(e.message);
 }
-
-let dropped = false;
 
 /** True once after a pending payment was given up on; home shows a notice. */
 export function takeDroppedNotice(): boolean {
@@ -74,12 +79,15 @@ async function settle(wallet: WalletInterface): Promise<void> {
     await acceptSponsorPayment(wallet, rec);
   } catch (e) {
     if (!isAlreadyInternalized(e)) {
-      const attempts = rec.attempts + 1;
-      if (attempts >= MAX_ATTEMPTS) {
-        await deleteState(PENDING_SPONSOR);
-        dropped = true;
-      } else {
-        await setState(PENDING_SPONSOR, record(rec, attempts));
+      if (!countedThisSession) {
+        countedThisSession = true;
+        const attempts = rec.attempts + 1;
+        if (attempts >= MAX_ATTEMPTS) {
+          await deleteState(PENDING_SPONSOR);
+          dropped = true;
+        } else {
+          await setState(PENDING_SPONSOR, record(rec, attempts));
+        }
       }
       throw e;
     }
@@ -104,4 +112,9 @@ export async function settlePendingQuietly(wallet: WalletInterface): Promise<voi
   } catch {
     // kept for a later attempt, or dropped after MAX_ATTEMPTS
   }
+}
+
+/** Test-only: what a cold start does to the session state. */
+export function __newSessionForTests(): void {
+  countedThisSession = false;
 }

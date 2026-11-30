@@ -16,8 +16,14 @@ vi.mock('expo-secure-store', () => ({
   }),
 }));
 
-const { holdSponsorPayment, isInsufficientFunds, settlePendingQuietly, settleSponsorPayment, takeDroppedNotice } =
-  await import('./sponsorPayment');
+const {
+  __newSessionForTests: newSession,
+  holdSponsorPayment,
+  isInsufficientFunds,
+  settlePendingQuietly,
+  settleSponsorPayment,
+  takeDroppedNotice,
+} = await import('./sponsorPayment');
 const { createDidAfterSettle, verifyStep } = await import('./steps');
 const KEY = 'assert.pendingSponsorPayment';
 
@@ -37,6 +43,7 @@ function wallet(impl: () => Promise<unknown> = async () => ({ accepted: true }))
 beforeEach(() => {
   h.store.clear();
   takeDroppedNotice();
+  newSession();
 });
 
 const failing = () =>
@@ -120,17 +127,47 @@ describe('poisoned pending records', () => {
     expect(h.store.has(KEY)).toBe(false);
   });
 
-  it('counts failed attempts and drops the record after 3, raising the home notice once', async () => {
+  it('counts one failed attempt per app session and drops the record after 3 sessions, raising the notice once', async () => {
     await holdSponsorPayment(PAYMENT);
     const { w } = failing();
     for (let i = 1; i <= 2; i++) {
+      if (i > 1) newSession();
       await expect(settleSponsorPayment(w)).rejects.toThrow();
       expect(JSON.parse(h.store.get(KEY)!).attempts).toBe(i);
       expect(takeDroppedNotice()).toBe(false);
     }
+    newSession();
     await expect(settleSponsorPayment(w)).rejects.toThrow();
     expect(h.store.has(KEY)).toBe(false);
     expect(takeDroppedNotice()).toBe(true);
+    expect(takeDroppedNotice()).toBe(false);
+  });
+
+  it('five failed settles in one session count one attempt and keep the record', async () => {
+    await holdSponsorPayment(PAYMENT);
+    const { w } = failing();
+    for (let i = 0; i < 5; i++) await settlePendingQuietly(w);
+    expect(JSON.parse(h.store.get(KEY)!).attempts).toBe(1);
+    expect(takeDroppedNotice()).toBe(false);
+  });
+
+  it('holding a new payment over a pending one raises the notice', async () => {
+    await holdSponsorPayment(PAYMENT);
+    await settlePendingQuietly(failing().w);
+    expect(takeDroppedNotice()).toBe(false);
+    await holdSponsorPayment({ ...PAYMENT, derivationSuffix: 'bmV3' });
+    expect(takeDroppedNotice()).toBe(true);
+    expect(JSON.parse(h.store.get(KEY)!).derivationSuffix).toBe('bmV3');
+  });
+
+  it('holding over a corrupt record or nothing raises no notice', async () => {
+    h.store.set(KEY, '{oops');
+    await holdSponsorPayment(PAYMENT);
+    await holdSponsorPayment(PAYMENT); // second hold: replaces a pending record (notice)
+    expect(takeDroppedNotice()).toBe(true);
+    h.store.clear();
+    h.store.set(KEY, '{oops');
+    await holdSponsorPayment(PAYMENT);
     expect(takeDroppedNotice()).toBe(false);
   });
 
