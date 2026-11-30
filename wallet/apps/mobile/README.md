@@ -41,7 +41,7 @@ adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8098 tcp:8098 && adb reverse tc
 npx expo start --dev-client
 ```
 
-`adb reverse` makes Metro, the wallet storage and the certifier `localhost` on the emulator, which wallet-toolbox's `StorageClient` accepts over plain http; debug builds allow cleartext. `.env` then holds `localhost` URLs for `EXPO_PUBLIC_WALLET_STORAGE_URL` (8098) and `EXPO_PUBLIC_CERTIFIER_URL` (8080). The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
+`adb reverse` makes Metro and the wallet storage `localhost` on the emulator, which wallet-toolbox's `StorageClient` accepts over plain http; debug builds allow cleartext. `.env` then holds `http://localhost:8098` for `EXPO_PUBLIC_WALLET_STORAGE_URL`. `EXPO_PUBLIC_CERTIFIER_URL` must be an HTTPS tunnel to the certifier (see Config); `EXPO_PUBLIC_*` is inlined at bundle time, so restart Metro with `--clear` after changing it. The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
 
 ### Dev test passports
 
@@ -76,7 +76,7 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
 | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). Required: the wallet will not start without it and never falls back to a public storage host. |
-| `EXPO_PUBLIC_CERTIFIER_URL` | Certifier base URL. Plain `http://<lan-ip>:<port>` works in dev builds: `NSAllowsLocalNetworking` is set in Info.plist. |
+| `EXPO_PUBLIC_CERTIFIER_URL` | Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Certifier compressed public key (hex) |
 
 ## NFC config
@@ -93,7 +93,7 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 The full uploader checklist (reader repo access, master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
 
-`NSAllowsLocalNetworking` stays on in every profile in 0.1, because the internal TestFlight build talks to the LAN certifier over http. Remove it once the certifier is hosted over HTTPS.
+`NSAllowsLocalNetworking` stays on in every profile in 0.1. The certifier can't use it (the SDK requires HTTPS on a public hostname for issuance), so it only matters for LAN http to other dev services; remove it once nothing needs that.
 
 ## Scripts
 

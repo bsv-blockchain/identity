@@ -22,7 +22,7 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 
 ### Task 10: passport to certificate
 
-Needs a real passport with an NFC chip, the certifier running on the LAN (`pnpm --filter certifier dev`, funded wallet, real CSCA master list at `CSCA_PEM_PATH`), and the build's `EXPO_PUBLIC_CERTIFIER_URL` / `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` set to it. For the issuer check on the phone, put `masterList.pem` in `apps/mobile/assets/master-list/` before bundling (see `apps/mobile/README.md`). Never screenshot or share screens showing the passport data.
+Needs a real passport with an NFC chip, the certifier running and reachable over HTTPS on a public hostname (`pnpm --filter certifier dev` behind a tunnel or host, funded wallet, real CSCA master list at `CSCA_PEM_PATH`), and the build's `EXPO_PUBLIC_CERTIFIER_URL` / `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` set to it. For the issuer check on the phone, put `masterList.pem` in `apps/mobile/assets/master-list/` before bundling (see `apps/mobile/README.md`). Never screenshot or share screens showing the passport data.
 
 1. Home shows "Verify my passport". Tap it. The camera opens; allow access. Hold the photo page flat about 20 cm away: within a few seconds the app moves to "Read the chip" without any button press.
 2. Cancel, start again, and tap "Enter details manually". Enter the passport number and dates as YYYY-MM-DD. A bad date (e.g. 2030-02-30) shows "Check the passport number…" and stays. Correct values continue to "Read the chip".
@@ -62,7 +62,7 @@ The uploader builds and uploads under their own Apple Developer account. Interna
    | Var | Value |
    | --- | --- |
    | `EXPO_PUBLIC_CHAIN` | `test` (set in the `production` profile of `eas.json`) |
-   | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier reachable from testers' phones, over the LAN (`http://<lan-ip>:<port>`) or a tunnel. `localhost` does not work from a phone. |
+   | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier reachable from testers' phones over HTTPS on a public hostname (hosted, or a tunnel). `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. A LAN `http://` URL fails at the certificate step. Real passport data through a third-party tunnel needs your sign-off first. |
    | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to the local wallet-infra storage on port 8098 |
    | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | The certifier's identity key (compressed public key, hex) |
    | `ASSERT_BUNDLE_ID` | See step 2 |

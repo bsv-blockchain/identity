@@ -10,7 +10,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     bundleIdentifier: process.env.ASSERT_BUNDLE_ID ?? 'org.bsvassociation.assert.dev',
     infoPlist: {
-      // Dev builds reach the certifier over plain http on the LAN.
+      // LAN http for dev services. Not the certifier: the SDK requires HTTPS on a public hostname for issuance.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
   },
