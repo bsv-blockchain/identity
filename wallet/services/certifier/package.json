@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "asn1js": "^4.1.0",
+    "identity-core": "workspace:*",
     "pkijs": "^4.0.1"
   },
   "devDependencies": {
