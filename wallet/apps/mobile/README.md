@@ -60,10 +60,14 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 ## TestFlight handoff
 
-1. Set `ASSERT_BUNDLE_ID` to the real bundle ID for the build.
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, none have defaults in the build: `EXPO_PUBLIC_WALLET_STORAGE_URL`, `EXPO_PUBLIC_CERTIFIER_URL`, `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY`, and `ASSERT_BUNDLE_ID`. `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
+
+1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
 3. `eas build -p ios --profile production` (only `development` is configured with a dev client).
 
+`NSAllowsLocalNetworking` stays on in every profile in 0.1, because the internal TestFlight build talks to the LAN certifier over http. Remove it once the certifier is hosted over HTTPS.
+
 ## Scripts
 
-`pnpm typecheck`, `pnpm lint` (`expo lint`), `pnpm test` (placeholder; logic and tests live in `identity-core`).
+`pnpm typecheck`, `pnpm lint` (`expo lint`), `pnpm test` (vitest; theme tests here, domain logic and its tests live in `identity-core`).
