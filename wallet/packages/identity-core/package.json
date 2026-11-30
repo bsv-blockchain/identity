@@ -1,0 +1,19 @@
+{
+  "name": "identity-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"lint: not configured\""
+  },
+  "dependencies": {
+    "@bsv/sdk": "^2.8.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
