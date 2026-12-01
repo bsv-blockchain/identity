@@ -1,0 +1,55 @@
+name: Check holder wallet
+
+# Lint, typecheck and tests for the pnpm monorepo in wallet/ (Expo app, identity-core,
+# certifier), on pull requests that touch it. Modelled on bsv-blockchain/bsv-ticker's checks.
+on:
+  pull_request:
+    paths:
+      - 'wallet/**'
+      - '.github/workflows/wallet-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'wallet/**'
+      - '.github/workflows/wallet-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wallet
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Install pnpm (version from wallet/package.json packageManager)
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
+      # expo-nfc-passport-reader is a private bsv-blockchain repo, locked as a git+ssh dependency.
+      # A read-only token for it (secret READER_REPO_TOKEN) lets git fetch it over HTTPS instead.
+      # Fork pull requests get no secrets, so they stop here with this message.
+      - name: Give git read access to the private reader repo
+        env:
+          READER_REPO_TOKEN: ${{ secrets.READER_REPO_TOKEN }}
+        run: |
+          if [ -z "$READER_REPO_TOKEN" ]; then
+            echo "::error::READER_REPO_TOKEN is not set (or this is a fork pull request). It needs read access to bsv-blockchain/expo-nfc-passport-reader."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${READER_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://x-access-token:${READER_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
