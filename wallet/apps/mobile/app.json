@@ -21,6 +21,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "21e9ab3b-302f-4e21-a1ae-ff3283659c21"
+      }
+    },
+    "owner": "bsvb"
   }
 }

@@ -3,7 +3,7 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Assert',
-  slug: 'assert',
+  slug: 'assert-identity',
   scheme: 'assert',
   ios: {
     ...config.ios,
