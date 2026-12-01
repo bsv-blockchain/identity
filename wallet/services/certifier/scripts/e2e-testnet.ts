@@ -3,7 +3,8 @@
  * not a package script and not part of `pnpm test`.
  *
  * How to run (from services/certifier):
- *   1. Start the local testnet wallet storage (StressTest: `npm run storage:up`, port 8098).
+ *   1. Start a local testnet wallet-infra storage server (bsv-blockchain/ts-stack, infra/wallet-infra,
+ *      BSV_NETWORK=test) on http://localhost:8098, or set WALLET_STORAGE_URL.
  *   2. .env: CHAIN=test and a SERVER_PRIVATE_KEY holding >= 1200 sats
  *      (fund with `pnpm fund:address`, send testnet coins, `pnpm fund:sweep <address>`).
  *   3. The certificate step needs the certifier on HTTPS with a public hostname: @bsv/sdk rejects
