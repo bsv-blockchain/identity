@@ -1,9 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard } from '@/components/home/IdentityCard';
+import { Page } from '@/components/Page';
 import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
@@ -67,8 +67,7 @@ export default function Home() {
   const scan = () => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan'));
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
-      <ScrollView overScrollMode="never" contentContainerClassName="gap-6 px-4 pb-10 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
         <View className="h-9 flex-row items-center">
           <AssertLogo />
         </View>
@@ -148,9 +147,8 @@ export default function Home() {
             Identity key: {identityKey}
           </Text>
         )}
-      </ScrollView>
       {TestPassportSheet !== null && <TestPassportSheet open={picking} onClose={() => setPicking(false)} />}
-    </SafeAreaView>
+    </Page>
   );
 }
 

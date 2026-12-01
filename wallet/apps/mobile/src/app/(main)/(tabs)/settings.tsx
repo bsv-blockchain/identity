@@ -1,8 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Page } from '@/components/Page';
 import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
 import { certifierConfigured, certifierUrl } from '@/config';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
@@ -75,8 +75,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
-      <ScrollView overScrollMode="never" contentContainerClassName="gap-6 px-4 pb-10 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
         <Text className="font-heading text-[28px] font-semibold text-foreground">Settings</Text>
 
         {/* who */}
@@ -227,7 +226,6 @@ export default function SettingsScreen() {
         <Group footer={SETTINGS_FOOTER}>
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
-      </ScrollView>
 
       <Modal visible={confirming} transparent animationType="fade" onRequestClose={() => setConfirming(false)}>
         <View className="flex-1 items-center justify-center bg-black/50 px-6">
@@ -248,7 +246,7 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Page>
   );
 }
 

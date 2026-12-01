@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
+import { Page } from '../Page';
 import { AssertLogo } from './AssertLogo';
 import { SLIDES, type SlideKey } from './content';
 import { ChevronLeft } from './icons';
@@ -22,8 +22,10 @@ export function WelcomeFlow({ onFinish }: { onFinish: () => void }) {
   const last = slide === SLIDES.length - 1;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 gap-2 px-5 pb-6 pt-6">
+    <Page
+      className="gap-2 px-5 pb-6 pt-6"
+      contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 28, paddingVertical: 16 }}
+      header={
         <View className="h-9 flex-row items-center">
           {slide === 0 ? (
             <AssertLogo />
@@ -38,17 +40,8 @@ export function WelcomeFlow({ onFinish }: { onFinish: () => void }) {
             </Pressable>
           )}
         </View>
-
-        <ScrollView style={{ flex: 1 }} overScrollMode="never" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 28, paddingVertical: 16 }}>
-          <Art key={`art-${slide}`} />
-          {title !== undefined && (
-            <View className="items-center">
-              <Text className="max-w-sm text-center font-heading text-[28px] leading-tight text-foreground">{title}</Text>
-              <Text className="mt-3 max-w-sm text-center text-[15px] leading-relaxed text-muted-foreground">{body}</Text>
-            </View>
-          )}
-        </ScrollView>
-
+      }
+      footer={
         <View className="w-full gap-5">
           <View className="flex-row justify-center gap-1.5">
             {SLIDES.map((s, i) => (
@@ -75,7 +68,15 @@ export function WelcomeFlow({ onFinish }: { onFinish: () => void }) {
             </Pressable>
           </View>
         </View>
-      </View>
-    </SafeAreaView>
+      }
+    >
+      <Art key={`art-${slide}`} />
+      {title !== undefined && (
+        <View className="items-center">
+          <Text className="max-w-sm text-center font-heading text-[28px] leading-tight text-foreground">{title}</Text>
+          <Text className="mt-3 max-w-sm text-center text-[15px] leading-relaxed text-muted-foreground">{body}</Text>
+        </View>
+      )}
+    </Page>
   );
 }
