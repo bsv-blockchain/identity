@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   store: new Map<string, string>(),
   getItemAsync: vi.fn(),
   setItemAsync: vi.fn(),
+  deleteItemAsync: vi.fn(),
   authenticateAsync: vi.fn(),
   makeAvailable: vi.fn(),
   builds: 0,
@@ -15,6 +16,7 @@ vi.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afu',
   getItemAsync: h.getItemAsync,
   setItemAsync: h.setItemAsync,
+  deleteItemAsync: h.deleteItemAsync,
 }));
 
 vi.mock('expo-local-authentication', () => ({ authenticateAsync: h.authenticateAsync }));
@@ -53,6 +55,7 @@ beforeEach(() => {
   h.builds = 0;
   h.getItemAsync.mockReset().mockImplementation(async (k: string) => h.store.get(k) ?? null);
   h.setItemAsync.mockReset().mockImplementation(async (k: string, v: string) => { h.store.set(k, v); });
+  h.deleteItemAsync.mockReset().mockImplementation(async (k: string) => { h.store.delete(k); });
   h.authenticateAsync.mockReset().mockResolvedValue({ success: true });
   h.makeAvailable.mockReset().mockResolvedValue({});
   process.env.EXPO_PUBLIC_WALLET_STORAGE_URL = 'https://storage.test';
@@ -167,5 +170,45 @@ describe('backup phrase in memory', () => {
     const w = await fresh();
     await w.loadWallet();
     expect(w.heldBackupPhrase()).toBeNull();
+  });
+});
+
+describe('deleteWalletFromDevice', () => {
+  const ALL = [KEY, MARKER, CONFIRMED, 'assert.didState', 'assert.pendingSponsorPayment'];
+
+  async function withWallet() {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    h.store.set(CONFIRMED, '1');
+    h.store.set('assert.didState', '{"stage":"done"}');
+    h.store.set('assert.pendingSponsorPayment', '{}');
+    h.authenticateAsync.mockClear();
+    return w;
+  }
+
+  it('authenticates, then removes the key, its marker and all wallet state', async () => {
+    const w = await withWallet();
+    await w.deleteWalletFromDevice();
+    expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
+    for (const k of ALL) expect(h.store.has(k)).toBe(false);
+  });
+
+  it('a failed unlock deletes nothing', async () => {
+    const w = await withWallet();
+    h.authenticateAsync.mockResolvedValue({ success: false, error: 'user_cancel' });
+    await expect(w.deleteWalletFromDevice()).rejects.toThrow();
+    for (const k of ALL) expect(h.store.has(k)).toBe(true);
+    expect(h.deleteItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('drops the open wallet and the held phrase, so the next load finds no wallet and create makes a new key', async () => {
+    const w = await withWallet();
+    const oldKey = h.store.get(KEY);
+    await w.deleteWalletFromDevice();
+    expect(w.heldBackupPhrase()).toBeNull();
+    await expect(w.loadWallet()).rejects.toThrow('There is no wallet on this phone yet.');
+    await w.loadOrCreateWallet();
+    expect(h.store.get(KEY)).toBeDefined();
+    expect(h.store.get(KEY)).not.toBe(oldKey);
   });
 });

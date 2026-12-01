@@ -1,0 +1,41 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
+import { loadWallet } from '@/platform/wallet';
+import { cardFromFields, type IdentityCardData } from './card';
+
+export type Held = { serial: string; card: IdentityCardData };
+
+/**
+ * The holder's passport certificates, with each one's card data. Listed again whenever the
+ * screen regains focus, so one issued by the flow shows without a relaunch. Decrypted fields
+ * live in component state only. `null` while loading or if the wallet could not be opened.
+ */
+export function useHeldCertificates(): Held[] | null {
+  const [held, setHeld] = useState<Held[] | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        const { wallet } = await loadWallet();
+        const out: Held[] = [];
+        for (const c of await listPassportCertificates(wallet)) {
+          const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
+          out.push({ serial: c.serialNumber, card: cardFromFields(fields) });
+        }
+        if (!cancelled) setHeld(out);
+      })().catch(() => {
+        // The screen shows the wallet error, if any, from its own loadWallet().
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
+  return held;
+}
+
+/** The certificate the identity card shows: the last one listed. */
+export function currentOf(held: Held[] | null): Held | null {
+  return held !== null && held.length > 0 ? held[held.length - 1]! : null;
+}

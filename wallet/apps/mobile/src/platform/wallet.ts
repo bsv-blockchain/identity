@@ -12,7 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import { rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
 import { backupConfirmed } from './backupGate';
-import { ROOT_KEY, ROOT_KEY_PRESENT, getState, markerOptions, setState } from './secureStore';
+import { BACKUP_CONFIRMED, DID_STATE, PENDING_SPONSOR, ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, setState } from './secureStore';
 
 function storageUrl(): string {
   const url = process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;
@@ -122,5 +122,20 @@ export function heldBackupPhrase(): string | null {
 
 /** Drop the in-memory phrase once the user has confirmed their backup. */
 export function forgetBackupPhrase(): void {
+  onboardingPhrase = null;
+}
+
+/**
+ * Settings > Delete everything: after the user check, removes the wallet from this phone. The
+ * root key goes last, so an interrupted delete leaves a key that still loads (its marker
+ * self-heals) rather than a marker with no key, which would read as a lost wallet.
+ * Nothing leaves the storage server or the chain; without the key nobody can use them.
+ */
+export async function deleteWalletFromDevice(): Promise<void> {
+  await authenticate('Delete your wallet from this phone');
+  for (const key of [PENDING_SPONSOR, DID_STATE, BACKUP_CONFIRMED]) await deleteState(key);
+  await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
+  await deleteState(ROOT_KEY);
+  pending = null;
   onboardingPhrase = null;
 }

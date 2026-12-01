@@ -10,8 +10,14 @@ describe('shouldCover (app switcher snapshot)', () => {
     expect(shouldCover('active', ['(main)', 'flow', 'chip'])).toBe(false);
   });
 
+  it('covers the recovery phrase screen while not active', () => {
+    expect(shouldCover('background', ['(main)', 'recovery-phrase'])).toBe(true);
+    expect(shouldCover('active', ['(main)', 'recovery-phrase'])).toBe(false);
+  });
+
   it('does not cover screens outside the flow', () => {
     expect(shouldCover('background', ['(main)'])).toBe(false);
+    expect(shouldCover('background', ['(main)', '(tabs)', 'settings'])).toBe(false);
     expect(shouldCover('background', ['(main)', 'certificate', '[serial]'])).toBe(false);
   });
 });

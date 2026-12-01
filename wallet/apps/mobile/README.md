@@ -20,6 +20,12 @@ New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained
 
 `(onboarding)/welcome` is the prototype's introduction (`src/components/welcome/`): four screens, then "Get started" or "Skip for now", both to `(onboarding)/create-wallet`, the wallet and recovery-phrase step. The copy is rewritten to what 0.1 does (`content.ts`); `welcome.test.ts` fails if the prototype's claims that 0.1 cannot make come back (nothing leaves the device, offline, face match, handles, ...). Static for now: the prototype's animations are next (Reanimated), and the read slide's `DocumentReveal` after that.
 
+## Tabs and Settings
+
+After onboarding the app has two tabs (`src/app/(main)/(tabs)/`): Identity (home) and Settings, the prototype's bar with only the tabs 0.1 can fill. The passport flow, certificate, recovery phrase and replayed intro screens sit in the `(main)` stack above the tabs, so none of them has a tab bar under it. Settings has the recovery phrase (unlocks first; covered in the app switcher), the identity key with copy (`expo-clipboard`), Appearance (System / Light / Dark, saved as `assert.appearance` and applied through React Native's `Appearance`, which NativeWind follows), Replay the introduction, and Delete everything (`deleteWalletFromDevice()`: unlocks, then removes the DID state, backup flag, pending payment, key marker and, last, the root key). There is no restore from a phrase in 0.1, so a deleted wallet is gone; the copy says so (`src/settings/content.test.ts`).
+
+Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid every child of the identity card; round SVG backgrounds with `rx` instead.
+
 ## Dev build
 
 Needs macOS with Xcode, CocoaPods, and a physical iPhone (NFC does not work in the simulator).

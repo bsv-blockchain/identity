@@ -2,14 +2,14 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
-import { SCAN_NOTE, cardFromFields, type IdentityCardData } from '@/identity/card';
+import { SCAN_NOTE } from '@/identity/card';
+import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { loadWallet } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
 
@@ -19,12 +19,11 @@ const TestPassportSheet: ((p: { open: boolean; onClose: () => void }) => React.J
     require('@/dev/TestPassportSheet').TestPassportSheet
   : null;
 
-type Held = { serial: string; card: IdentityCardData };
-
 /**
  * Home, laid out after the prototype's app/(app)/page.tsx: the identity card, the one primary
- * action, then what hangs off it. Its handles, waiting requests, activity and tab bar are left
- * out: 0.1 has none of them. The (main) layout has already checked the backup gate.
+ * action, then what hangs off it. Its handles, waiting requests and activity are left out: 0.1
+ * has none of them. The tab bar is (tabs)/_layout.tsx; the (main) layout has already checked
+ * the backup gate.
  *
  * Certificate fields are decrypted here for the card and held in component state only.
  */
@@ -32,31 +31,15 @@ export default function Home() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
-  const [held, setHeld] = useState<Held[] | null>(null);
   const [picking, setPicking] = useState(false);
+
+  const held = useHeldCertificates();
 
   // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
   useFocusEffect(
     useCallback(() => {
       clearFlow();
       if (takeDroppedNotice()) setNotice(true);
-      // List again on every return, so a certificate issued by the flow shows up without a relaunch.
-      let cancelled = false;
-      (async () => {
-        const { wallet } = await loadWallet();
-        const certs = await listPassportCertificates(wallet);
-        const out: Held[] = [];
-        for (const c of certs) {
-          const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
-          out.push({ serial: c.serialNumber, card: cardFromFields(fields) });
-        }
-        if (!cancelled) setHeld(out);
-      })().catch(() => {
-        // The wallet error, if any, is already shown by the effect below.
-      });
-      return () => {
-        cancelled = true;
-      };
     }, [])
   );
 
@@ -74,12 +57,12 @@ export default function Home() {
   }, []);
 
   const ready = identityKey !== null && held !== null;
-  // The card shows the last certificate listed; with more than one (dev reruns) the others are under Documents.
-  const current = held !== null && held.length > 0 ? held[held.length - 1]! : null;
+  // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
+  const current = currentOf(held);
   const scan = () => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan'));
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView edges={['top']} className="flex-1 bg-background">
       <ScrollView overScrollMode="never" contentContainerClassName="gap-6 px-4 pb-10 pt-4">
         <View className="h-9 flex-row items-center">
           <AssertLogo />
