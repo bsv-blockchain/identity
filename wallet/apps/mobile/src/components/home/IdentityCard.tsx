@@ -1,4 +1,4 @@
-import { Text, View, useColorScheme } from 'react-native';
+import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CHIP_LEVEL, UNPROVED, type IdentityCardData } from '@/identity/card';
 import { ShieldQuestion } from '../icons';
@@ -25,7 +25,8 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
   }
 
   return (
-    <View className="overflow-hidden rounded-3xl p-5">
+    <View className="rounded-3xl bg-bolt p-5">
+      {/* No overflow-hidden here: on Android it hid every child of this card. The gradient rounds itself. */}
       <CardGradient />
       <View className="flex-row items-start gap-4">
         <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
@@ -54,11 +55,12 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
   );
 }
 
-/** bolt into brand-deep, with the prototype's cyan glow at the top right. SVG stops take colours, not classes. */
+/** bolt into brand-deep, with the prototype's cyan glow at the top right. SVG stops take colours, not classes; rx matches rounded-3xl. */
 function CardGradient() {
   const bolt = useColorScheme() === 'dark' ? 'rgb(14,133,255)' : 'rgb(6,68,255)';
   return (
-    <Svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} aria-hidden>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <Svg width="100%" height="100%">
       <Defs>
         <LinearGradient id="card" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={bolt} />
@@ -70,9 +72,10 @@ function CardGradient() {
           <Stop offset="0.55" stopColor="rgb(0,230,255)" stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Rect width="100%" height="100%" fill="url(#card)" />
-      <Rect width="100%" height="100%" fill="url(#glow)" />
+      <Rect width="100%" height="100%" rx={24} fill="url(#card)" />
+      <Rect width="100%" height="100%" rx={24} fill="url(#glow)" />
     </Svg>
+    </View>
   );
 }
 
