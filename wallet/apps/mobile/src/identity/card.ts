@@ -1,0 +1,68 @@
+/**
+ * What the home screen's identity card shows, ported from the prototype's
+ * components/identity/identity-card.tsx and lib/assurance.ts. Pure data, no wallet access.
+ *
+ * The prototype's four-level meter stays, but 0.1 reaches one level only: a passport chip
+ * checked with Passive Authentication. Its wording is narrower than the prototype's level 3,
+ * because without Active Authentication the chip could be a copy (see CHECK_ROWS).
+ */
+
+export const CHIP_LEVEL = {
+  level: 3,
+  name: 'Chip verified',
+  meaning:
+    "Your passport's chip data is signed by the country that issued it and has not been altered. It does not prove the chip is not a copy, or that you are its holder.",
+} as const;
+
+export const UNPROVED = {
+  title: 'Nothing proved yet',
+  body: 'Scan your passport and Assert will tell you exactly what it could check, and what it could not.',
+} as const;
+
+export const SCAN_NOTE =
+  'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
+
+export type IdentityCardData = {
+  name: string;
+  initials: string;
+  document: string;
+  goodUntil: string | null;
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A document date as the reader and the certificate give it (YYYY-MM-DD), for display. */
+export function formatDocDate(iso: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (m === null) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+function titleCase(s: string): string {
+  return s
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** The card for one certificate, from its decrypted fields. The birth date is never used. */
+export function cardFromFields(fields: Record<string, string | undefined>): IdentityCardData {
+  const given = titleCase(fields.givenNames ?? '');
+  const surname = titleCase(fields.surname ?? '');
+  const name = [given, surname].filter(Boolean).join(' ');
+  const initials = [given, surname]
+    .filter(Boolean)
+    .map((p) => p[0])
+    .join('');
+  return {
+    name: name || 'Passport holder',
+    initials: initials || '?',
+    document: fields.issuingState ? `${fields.issuingState} passport` : 'Passport',
+    goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
+  };
+}

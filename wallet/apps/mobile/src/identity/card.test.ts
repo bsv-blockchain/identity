@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { CHIP_LEVEL, SCAN_NOTE, UNPROVED, cardFromFields, formatDocDate } from './card';
+
+describe('formatDocDate', () => {
+  // The reader (fromMrzDate) and so the certificate's documentExpiry give YYYY-MM-DD.
+  it('reads a YYYY-MM-DD date', () => {
+    expect(formatDocDate('2034-04-15')).toBe('15 Apr 2034');
+    expect(formatDocDate('2029-01-01')).toBe('1 Jan 2029');
+  });
+
+  it('returns null for anything that is not a valid YYYY-MM-DD date', () => {
+    expect(formatDocDate('')).toBeNull();
+    expect(formatDocDate('340415')).toBeNull();
+    expect(formatDocDate('2034-13-01')).toBeNull();
+    expect(formatDocDate('2034-02-30')).toBeNull();
+  });
+});
+
+describe('cardFromFields', () => {
+  const fields = {
+    givenNames: 'ANNA MARIA',
+    surname: 'ERIKSSON',
+    issuingState: 'UTO',
+    documentExpiry: '2034-04-15',
+    birthDate: '1974-08-12',
+  };
+
+  it('builds the card from decrypted certificate fields', () => {
+    expect(cardFromFields(fields)).toEqual({
+      name: 'Anna Maria Eriksson',
+      initials: 'AE',
+      document: 'UTO passport',
+      goodUntil: '15 Apr 2034',
+    });
+  });
+
+  it('copes with missing fields', () => {
+    expect(cardFromFields({ surname: 'TESTER' })).toEqual({
+      name: 'Tester',
+      initials: 'T',
+      document: 'Passport',
+      goodUntil: null,
+    });
+    expect(cardFromFields({})).toEqual({ name: 'Passport holder', initials: '?', document: 'Passport', goodUntil: null });
+  });
+
+  it('never carries the birth date onto the card', () => {
+    expect(JSON.stringify(cardFromFields(fields))).not.toContain('1974');
+  });
+});
+
+describe('home copy', () => {
+  const allCopy = [SCAN_NOTE, UNPROVED.title, UNPROVED.body, CHIP_LEVEL.name, CHIP_LEVEL.meaning].join('\n');
+
+  // Prototype lines 0.1 cannot say: the verification service sees the passport details,
+  // and Passive Authentication alone does not rule out a cloned chip or prove who holds it.
+  it.each([/nothing (about it )?is sent/i, /\bgenuine\b/i, /belongs to/i, /\bface\b/i, /@\w+/])('makes no claim matching %s', (re) => {
+    expect(allCopy).not.toMatch(re);
+  });
+
+  it('says the verification service checks the details', () => {
+    expect(SCAN_NOTE).toMatch(/verification service/);
+  });
+
+  it('is level 3 of the four-step meter', () => {
+    expect(CHIP_LEVEL.level).toBe(3);
+  });
+});

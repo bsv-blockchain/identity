@@ -1,12 +1,11 @@
-import { VerifiableCertificate, type ProtoWallet } from '@bsv/sdk';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { PASSPORT_CERT_TYPE } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { CheckRow } from '@/components/CheckRow';
 import { Body, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { CHECK_ROWS, fieldRows, type FieldRow } from '@/certificate/display';
-import { certifierIdentityKey, chain } from '@/config';
+import { chain } from '@/config';
 import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
@@ -34,22 +33,9 @@ export default function CertificateScreen() {
     (async () => {
       try {
         const { wallet } = await loadWallet();
-        const { certificates } = await wallet.listCertificates({
-          certifiers: [certifierIdentityKey()],
-          types: [PASSPORT_CERT_TYPE],
-        });
-        const cert = certificates.find(c => c.serialNumber === serial);
+        const cert = (await listPassportCertificates(wallet)).find(c => c.serialNumber === serial);
         if (cert === undefined) throw new Error('missing');
-        const { publicKey: me } = await wallet.getPublicKey({ identityKey: true });
-        // Reveal every field to ourselves, then decrypt with our own key: the holder's view.
-        const { keyringForVerifier } = await wallet.proveCertificate({
-          certificate: cert,
-          fieldsToReveal: Object.keys(cert.fields),
-          verifier: me,
-        });
-        const decrypted = await VerifiableCertificate.fromCertificate(cert, keyringForVerifier).decryptFields(
-          wallet as unknown as ProtoWallet
-        );
+        const decrypted = await decryptOwnFields(wallet, cert);
         const state = await didStore.load();
         const done = state?.stage === 'done' ? state : null;
         if (!cancelled) {

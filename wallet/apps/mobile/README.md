@@ -53,7 +53,7 @@ npx expo start --dev-client
 
 ### Dev test passports
 
-In dev bundles (`__DEV__`) home lists "Use test passport: …" buttons that skip the scan and chip read, going straight to "Passport read" with a synthetic Utopia passport from `src/dev/testPassports.json`. Release bundles drop them. The certifier accepts these only when it trusts their test CSCA: start it with `CSCA_PEM_PATH=./test-passports/csca.pem` (CHAIN=test only; see the certifier README). Each passport is sponsored once per certifier run: after three runs, restart the certifier.
+In dev bundles (`__DEV__`) "Scan a document" on home opens a picker of synthetic Utopia passports (`src/dev/testPassports.json`) instead of the camera. Picking one skips the scan and chip read and goes straight to "Passport read", then through the certifier, DID and certificate steps as usual. Release bundles drop the picker and open the camera. The certifier accepts these only when it trusts their test CSCA: start it with `CSCA_PEM_PATH=./test-passports/csca.pem` (CHAIN=test only; see the certifier README). Each passport is sponsored once per certifier run: after three runs, restart the certifier.
 
 ## Private repo access
 

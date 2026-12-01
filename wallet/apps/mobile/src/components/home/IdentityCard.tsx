@@ -1,0 +1,91 @@
+import { Text, View, useColorScheme } from 'react-native';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { CHIP_LEVEL, UNPROVED, type IdentityCardData } from '@/identity/card';
+import { ShieldQuestion } from '../icons';
+
+/**
+ * The home screen's hero card, ported from prototype/components/identity/identity-card.tsx.
+ * Before a certificate it says nothing is proved; after, it is the one gradient surface in the
+ * app, at the single level 0.1 reaches. Initials stand in for the portrait, which 0.1 does not keep.
+ */
+export function IdentityCard({ card }: { card: IdentityCardData | null }) {
+  if (card === null) {
+    return (
+      <View className="gap-4 rounded-3xl border border-border bg-card p-5">
+        <View className="size-11 items-center justify-center rounded-2xl bg-secondary">
+          <ShieldQuestion className="text-muted-foreground" size={20} />
+        </View>
+        <View>
+          <Text className="font-heading text-xl font-semibold text-foreground">{UNPROVED.title}</Text>
+          <Text className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{UNPROVED.body}</Text>
+        </View>
+        <LevelMeter level={0} />
+      </View>
+    );
+  }
+
+  return (
+    <View className="overflow-hidden rounded-3xl p-5">
+      <CardGradient />
+      <View className="flex-row items-start gap-4">
+        <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
+          <Text className="font-heading text-2xl font-semibold text-white">{card.initials}</Text>
+        </View>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="rounded-full bg-white/20 px-2 py-0.5">
+              <Text className="text-[11px] font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
+            </View>
+            <Text className="flex-shrink text-[11px] font-medium uppercase tracking-widest text-white/70" numberOfLines={1}>
+              {CHIP_LEVEL.name}
+            </Text>
+          </View>
+          <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-white" numberOfLines={2}>
+            {card.name}
+          </Text>
+        </View>
+      </View>
+      <Text className="mt-4 text-[13px] leading-relaxed text-white/85">{CHIP_LEVEL.meaning}</Text>
+      <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
+        <Text className="text-[11px] text-white/70">{card.document}</Text>
+        {card.goodUntil !== null && <Text className="text-[11px] text-white/70">Good until {card.goodUntil}</Text>}
+      </View>
+    </View>
+  );
+}
+
+/** bolt into brand-deep, with the prototype's cyan glow at the top right. SVG stops take colours, not classes. */
+function CardGradient() {
+  const bolt = useColorScheme() === 'dark' ? 'rgb(14,133,255)' : 'rgb(6,68,255)';
+  return (
+    <Svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} aria-hidden>
+      <Defs>
+        <LinearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={bolt} />
+          <Stop offset="0.5" stopColor={bolt} />
+          <Stop offset="1" stopColor="rgb(19,26,148)" />
+        </LinearGradient>
+        <RadialGradient id="glow" cx="0.88" cy="0.08" rx="1.2" ry="0.9" fx="0.88" fy="0.08">
+          <Stop offset="0" stopColor="rgb(0,230,255)" stopOpacity={0.45 * 0.7} />
+          <Stop offset="0.55" stopColor="rgb(0,230,255)" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#card)" />
+      <Rect width="100%" height="100%" fill="url(#glow)" />
+    </Svg>
+  );
+}
+
+/** Four segments, not a bar: a level is a rung, never a percentage. 0.1 fills three at most. */
+export function LevelMeter({ level }: { level: 0 | 3 }) {
+  return (
+    <View className="gap-1.5" accessibilityLabel={level === 0 ? 'No assurance level yet' : `Assurance level ${level} of 4, ${CHIP_LEVEL.name}`}>
+      <View className="flex-row items-center gap-1">
+        {[1, 2, 3, 4].map((l) => (
+          <View key={l} className={l > level ? 'h-1.5 flex-1 rounded-full bg-border' : 'h-1.5 flex-1 rounded-full bg-bolt'} />
+        ))}
+      </View>
+      <Text className="text-xs text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
+    </View>
+  );
+}
