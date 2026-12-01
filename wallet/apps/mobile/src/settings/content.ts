@@ -23,7 +23,7 @@ export function maskKey(key: string): string {
 }
 
 export const SETTINGS_FOOTER =
-  'Your wallet key is on this phone. Wallet data is kept on the wallet storage server, and a DID you create is recorded on the BSV blockchain.';
+  'Your wallet key is on this phone. Wallet data is kept on the wallet storage server, and a did:bsv you create through the certifier is recorded on the BSV blockchain.';
 
 export const DELETE_COPY = {
   title: 'Delete everything?',

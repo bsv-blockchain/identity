@@ -23,3 +23,8 @@ export function certifierUrl(): string {
 export function certifierIdentityKey(): string {
   return required('EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY', process.env.EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY);
 }
+
+/** Whether this build has a certifier at all. Without one, certificates are self-signed (see src/issuer/mode.ts). */
+export function certifierConfigured(): boolean {
+  return Boolean(process.env.EXPO_PUBLIC_CERTIFIER_URL) && Boolean(process.env.EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY);
+}

@@ -31,7 +31,11 @@ export function buildApp({ wallet, sponsor, claims, cscas, issuedPath }: AppDeps
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json({ limit: '256kb' }))
-  // BRC-103 mutual auth on every route. No logger: the middleware stays silent.
+  // Liveness only, for the app's issuer toggle: no auth, no data, nothing logged.
+  app.get('/health', (_req: Request, res: Response) => {
+    res.json({ ok: true })
+  })
+  // BRC-103 mutual auth on every other route. No logger: the middleware stays silent.
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
   app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))

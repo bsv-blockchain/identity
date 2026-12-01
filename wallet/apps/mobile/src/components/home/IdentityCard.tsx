@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { CHIP_LEVEL, UNPROVED, type IdentityCardData } from '@/identity/card';
+import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, type IdentityCardData } from '@/identity/card';
 import { ShieldQuestion } from '../icons';
 
 /**
@@ -23,6 +23,8 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
       </View>
     );
   }
+
+  if (card.selfSigned) return <SelfSignedCard card={card} />;
 
   return (
     <View className="rounded-3xl bg-bolt p-5">
@@ -50,6 +52,37 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
         <Text className="text-[11px] text-white/70">{card.document}</Text>
         {card.goodUntil !== null && <Text className="text-[11px] text-white/70">Good until {card.goodUntil}</Text>}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A certificate the wallet signed itself (Settings > Testing). Deliberately not the gradient hero:
+ * that surface means a check by someone else, and nobody else checked this one.
+ */
+function SelfSignedCard({ card }: { card: IdentityCardData }) {
+  return (
+    <View className="rounded-3xl border border-dashed border-border bg-card p-5">
+      <View className="flex-row items-start gap-4">
+        <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl bg-secondary">
+          <Text className="font-heading text-2xl font-semibold text-foreground">{card.initials}</Text>
+        </View>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row">
+            <View className="rounded-full bg-secondary px-2 py-0.5">
+              <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
+            </View>
+          </View>
+          <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-foreground" numberOfLines={2}>
+            {card.name}
+          </Text>
+        </View>
+      </View>
+      <Text className="mt-4 text-[13px] leading-relaxed text-muted-foreground">{SELF_SIGNED.meaning}</Text>
+      <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-3">
+        <Text className="text-[11px] text-muted-foreground">{card.document}</Text>
+        {card.goodUntil !== null && <Text className="text-[11px] text-muted-foreground">Good until {card.goodUntil}</Text>}
       </View>
     </View>
   );

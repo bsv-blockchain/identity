@@ -14,6 +14,13 @@ export const CHIP_LEVEL = {
     "Your passport's chip data is signed by the country that issued it and has not been altered. It does not prove the chip is not a copy, or that you are its holder.",
 } as const;
 
+/** A certificate the wallet signed itself (testing and dev phase): no level, no checks by anyone else. */
+export const SELF_SIGNED = {
+  name: 'Self-signed',
+  meaning:
+    "You signed this certificate yourself, on this phone, from your passport's chip data. No verification service has checked it.",
+} as const;
+
 export const UNPROVED = {
   title: 'Nothing proved yet',
   body: 'Scan your passport and Assert will tell you exactly what it could check, and what it could not.',
@@ -22,11 +29,17 @@ export const UNPROVED = {
 export const SCAN_NOTE =
   'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
 
+/** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
+export const SCAN_NOTE_SELF =
+  'Your passport is read on this phone and your certificate is signed here too. Its details are not sent to a verification service.';
+
 export type IdentityCardData = {
   name: string;
   initials: string;
   document: string;
   goodUntil: string | null;
+  /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
+  selfSigned: boolean;
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -64,5 +77,6 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
     initials: initials || '?',
     document: fields.issuingState ? `${fields.issuingState} passport` : 'Passport',
     goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
+    selfSigned: fields.paResult === 'self-signed',
   };
 }

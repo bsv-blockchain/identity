@@ -2,7 +2,9 @@
 
 Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-verifying ICAO 9303 Passive Authentication.
 
-## Endpoints (all BRC-103 mutually authenticated; unauthenticated requests get 401)
+## Endpoints (all BRC-103 mutually authenticated except `/health`; unauthenticated requests get 401)
+
+`GET /health` answers `{ "ok": true }` without auth and without logging, for the app's certificate issuer toggle.
 
 - `POST /verify` `{ sodB64, mrz, claims: VerifiedClaims }`
   - re-runs Passive Authentication against the CSCA list, then checks the claims against the MRZ

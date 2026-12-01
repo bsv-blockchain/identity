@@ -26,6 +26,15 @@ After onboarding the app has two tabs (`src/app/(main)/(tabs)/`): Identity (home
 
 Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid every child of the identity card; round SVG backgrounds with `rx` instead.
 
+## Certificate issuer (testing and dev phase)
+
+Settings > Testing > Certificate issuer picks who signs the passport certificate (`src/issuer/mode.ts`, stored as `assert.issuerMode`, default self-signed):
+
+- **Self-signed**: after the chip read, `flow/self-signed` signs the certificate with the wallet's own key (`issueSelfSignedPassportCertificate` in identity-core, `acquireCertificate` with `direct`) and the DID is a local `did:key` for the DID subject key, not on chain. Nothing goes to a verification service and no sats are spent. The certificate's fields say `tier: '0'`, `paResult: 'self-signed'`, and its certifier is the holder's own identity key; the app shows it as Self-signed, never as Level 3.
+- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when the build has both `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which of the two it is.
+
+So a TestFlight build without a certifier works self-signed, and setting the two variables in a later build makes the certifier available.
+
 ## Dev build
 
 Needs macOS with Xcode, CocoaPods, and a physical iPhone (NFC does not work in the simulator).
@@ -90,8 +99,8 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
 | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). Required: the wallet will not start without it and never falls back to a public storage host. |
-| `EXPO_PUBLIC_CERTIFIER_URL` | Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
-| `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Certifier compressed public key (hex) |
+| `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): without both, the build is locked on self-signed certificates (see Certificate issuer). Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
+| `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
 
 ## NFC config
 
@@ -99,7 +108,7 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 ## TestFlight handoff
 
-`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, none have defaults in the build: `EXPO_PUBLIC_WALLET_STORAGE_URL`, `EXPO_PUBLIC_CERTIFIER_URL`, `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY`, and `ASSERT_BUNDLE_ID`. `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, none have defaults in the build: `EXPO_PUBLIC_WALLET_STORAGE_URL` and `ASSERT_BUNDLE_ID`. `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` are optional: leave both unset for a self-signed-only build. `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
 
 1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.

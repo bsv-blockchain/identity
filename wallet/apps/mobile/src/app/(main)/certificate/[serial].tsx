@@ -4,13 +4,15 @@ import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { CheckRow } from '@/components/CheckRow';
 import { Body, Screen, TextButton, Title, useTheme } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
-import { CHECK_ROWS, fieldRows, type FieldRow } from '@/certificate/display';
+import { CHECK_ROWS, SELF_CHECK_ROWS, fieldRows, type FieldRow } from '@/certificate/display';
 import { chain } from '@/config';
 import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
 type Loaded = {
+  /** Signed by the holder's own wallet (Settings > Testing): the DID is a local did:key from the certificate. */
+  selfSigned: boolean;
   did: string | null;
   issuanceTxid: string | null;
   documentTxid: string | null;
@@ -36,11 +38,13 @@ export default function CertificateScreen() {
         const cert = (await listPassportCertificates(wallet)).find(c => c.serialNumber === serial);
         if (cert === undefined) throw new Error('missing');
         const decrypted = await decryptOwnFields(wallet, cert);
-        const state = await didStore.load();
+        const selfSigned = decrypted.paResult === 'self-signed';
+        const state = selfSigned ? null : await didStore.load();
         const done = state?.stage === 'done' ? state : null;
         if (!cancelled) {
           setData({
-            did: done?.did ?? null,
+            selfSigned,
+            did: selfSigned ? (decrypted.holderDid ?? null) : (done?.did ?? null),
             issuanceTxid: done?.issuanceTxid ?? null,
             documentTxid: done?.documentTxid ?? null,
             rows: fieldRows(decrypted),
@@ -72,7 +76,11 @@ export default function CertificateScreen() {
                 {data.did}
               </Text>
             )}
-            {chain() === 'test' && <Body color={t.onSurfaceMuted}>{TESTNET_LABEL}</Body>}
+            {data.selfSigned ? (
+              <Body color={t.onSurfaceMuted}>Self-signed: a local did:key, not on the blockchain</Body>
+            ) : (
+              chain() === 'test' && <Body color={t.onSurfaceMuted}>{TESTNET_LABEL}</Body>
+            )}
             {data.issuanceTxid !== null && <TxLink label="Created" txid={data.issuanceTxid} />}
             {data.documentTxid !== null && <TxLink label="Published" txid={data.documentTxid} />}
           </View>
@@ -90,7 +98,7 @@ export default function CertificateScreen() {
           )}
 
           <View>
-            {CHECK_ROWS.map(c => (
+            {(data.selfSigned ? SELF_CHECK_ROWS : CHECK_ROWS).map(c => (
               <CheckRow key={c.label} check={c} />
             ))}
           </View>

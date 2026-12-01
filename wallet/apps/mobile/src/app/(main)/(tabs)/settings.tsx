@@ -1,12 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
-import { router } from 'expo-router';
-import { Children, Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
-import { CHIP_LEVEL } from '@/identity/card';
+import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
+import { certifierConfigured, certifierUrl } from '@/config';
+import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
+import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
 import { loadAppearance, saveAppearance } from '@/platform/appearance';
+import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
 import { APPEARANCES, DELETE_COPY, SETTINGS_FOOTER, maskKey, type Appearance } from '@/settings/content';
 
@@ -15,6 +18,9 @@ import { APPEARANCES, DELETE_COPY, SETTINGS_FOOTER, maskKey, type Appearance } f
  * recovery first. Rows for features 0.1 lacks (devices, who can check you, a passcode before
  * sharing) are left out rather than shown dead.
  */
+// Build-time config (EXPO_PUBLIC_* is inlined), so fixed for the app's life.
+const configured = certifierConfigured();
+
 export default function SettingsScreen() {
   const held = useHeldCertificates();
   const current = currentOf(held);
@@ -24,6 +30,30 @@ export default function SettingsScreen() {
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [issuer, setIssuer] = useState<IssuerMode>('self');
+  const [health, setHealth] = useState<Health>(configured ? 'checking' : 'unknown');
+  const toggle = issuerToggle(configured, health);
+  // Locked means self-signed, whatever was stored: the flow does the same (currentIssuer).
+  const shownIssuer: IssuerMode = toggle.enabled ? effectiveIssuer(issuer, configured) : 'self';
+
+  // Tabs stay mounted, so check again every time Settings is shown.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      loadIssuerMode().then((m) => {
+        if (live) setIssuer(m);
+      });
+      if (configured) {
+        setHealth('checking');
+        checkCertifierHealth(certifierUrl()).then((up) => {
+          if (live) setHealth(up ? 'up' : 'down');
+        });
+      }
+      return () => {
+        live = false;
+      };
+    }, [])
+  );
 
   useEffect(() => {
     loadWallet()
@@ -65,8 +95,11 @@ export default function SettingsScreen() {
             )}
           </View>
           {current !== null ? (
-            <View className="rounded-full bg-secondary px-2 py-0.5" accessibilityLabel={`Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}>
-              <Text className="text-[11px] font-semibold text-muted-foreground">L{CHIP_LEVEL.level}</Text>
+            <View
+              className="rounded-full bg-secondary px-2 py-0.5"
+              accessibilityLabel={current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
+            >
+              <Text className="text-[11px] font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
             </View>
           ) : (
             held !== null && (
@@ -147,6 +180,48 @@ export default function SettingsScreen() {
             </View>
           </View>
           <Row icon={PlayCircle} title="Replay the introduction" onPress={() => router.push('/intro')} />
+        </Group>
+
+        {/* Testing and dev phase only: who issues the passport certificate. */}
+        <Group title="Testing" footer={configured ? `Certifier: ${certifierUrl()}` : undefined}>
+          <View className="gap-3 px-4 py-3">
+            <View className="flex-row items-center gap-3">
+              <RowIcon icon={BadgeCheck} />
+              <Text className="flex-1 text-[15px] font-medium text-foreground">Certificate issuer</Text>
+              {toggle.hint !== null && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
+                  <Text className="text-[13px] font-semibold text-bolt">Why?</Text>
+                </Pressable>
+              )}
+            </View>
+            <View className={toggle.enabled ? 'flex-row rounded-full bg-secondary p-1' : 'flex-row rounded-full bg-secondary p-1 opacity-60'}>
+              {(
+                [
+                  { value: 'self', label: 'Self-signed' },
+                  { value: 'certifier', label: 'Certifier' },
+                ] as const
+              ).map((o) => (
+                <Pressable
+                  key={o.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: shownIssuer === o.value, disabled: !toggle.enabled }}
+                  onPress={() => {
+                    if (!toggle.enabled) {
+                      Alert.alert('Certificate issuer', toggle.hint ?? '');
+                      return;
+                    }
+                    setIssuer(o.value);
+                    void saveIssuerMode(o.value);
+                  }}
+                  className={shownIssuer === o.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
+                >
+                  <Text className={shownIssuer === o.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>
+                    {o.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         </Group>
 
         <Group footer={SETTINGS_FOOTER}>

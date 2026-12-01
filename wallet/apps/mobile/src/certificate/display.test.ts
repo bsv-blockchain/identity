@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_ROWS, fieldRows, shortSerial } from './display';
+import { CHECK_ROWS, SELF_CHECK_ROWS, fieldRows, shortSerial } from './display';
 
 describe('CHECK_ROWS', () => {
   it('has the five rows verbatim, three passed and two not checked', () => {
@@ -8,6 +8,17 @@ describe('CHECK_ROWS', () => {
       ['pass', 'Issued by a country we recognise'],
       ['pass', 'Data not altered since issue'],
       ['notChecked', 'Chip freshness not proven (no Active Authentication)'],
+      ['notChecked', "Does not prove you are the passport's holder"],
+    ]);
+  });
+});
+
+describe('SELF_CHECK_ROWS', () => {
+  it('claims nothing a self-signed certificate did not get', () => {
+    expect(SELF_CHECK_ROWS.map(r => [r.status, r.label])).toEqual([
+      ['pass', 'Signed by your own wallet on this phone'],
+      ['notChecked', 'Not checked by a verification service'],
+      ['notChecked', 'DID not on the blockchain (local did:key)'],
       ['notChecked', "Does not prove you are the passport's holder"],
     ]);
   });

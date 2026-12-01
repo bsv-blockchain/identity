@@ -1,10 +1,12 @@
 import { VerifiableCertificate, type ProtoWallet, type CertificateResult, type WalletInterface } from '@bsv/sdk';
 import { PASSPORT_CERT_TYPE } from 'identity-core';
-import { certifierIdentityKey } from '@/config';
+import { certifierConfigured, certifierIdentityKey } from '@/config';
 
-/** The holder's passport certificates from this certifier. */
+/** The holder's passport certificates: self-signed ones, and this build's certifier's if it has one. */
 export async function listPassportCertificates(wallet: WalletInterface): Promise<CertificateResult[]> {
-  const { certificates } = await wallet.listCertificates({ certifiers: [certifierIdentityKey()], types: [PASSPORT_CERT_TYPE] });
+  const { publicKey: me } = await wallet.getPublicKey({ identityKey: true });
+  const certifiers = certifierConfigured() ? [me, certifierIdentityKey()] : [me];
+  const { certificates } = await wallet.listCertificates({ certifiers, types: [PASSPORT_CERT_TYPE] });
   return certificates;
 }
 

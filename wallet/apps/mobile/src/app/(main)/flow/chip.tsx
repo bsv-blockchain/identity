@@ -1,17 +1,22 @@
 import { NfcPassportReaderErrorCode, readPassport } from 'expo-nfc-passport-reader';
 import { Redirect, router } from 'expo-router';
 import { readerErrorMessage, type ReaderRetry } from 'identity-core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
 import { chipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
+import type { IssuerMode } from '@/issuer/mode';
+import { currentIssuer } from '@/platform/issuerStore';
 import { readerToCore } from '@/platform/readerErrorCode.check';
 
-const DISCLOSURE =
-  "Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the Assert verification service.";
+const DISCLOSURE: Record<IssuerMode, string> = {
+  certifier:
+    "Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the Assert verification service.",
+  self: 'Continue signs a certificate with these details on this phone. Nothing is sent to a verification service; the certificate is stored encrypted in your wallet.',
+};
 
 const CODES = new Set<string>(Object.values(NfcPassportReaderErrorCode));
 
@@ -25,6 +30,12 @@ export default function Chip() {
   const { bacKey, read } = useFlowStore();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<{ title: string; retry: ReaderRetry } | null>(null);
+  // Settings > Testing decides who issues the certificate; read once when the screen opens.
+  const [issuer, setIssuer] = useState<IssuerMode | null>(null);
+
+  useEffect(() => {
+    currentIssuer().then(setIssuer, () => setIssuer('self'));
+  }, []);
 
   if (bacKey === null) return <Redirect href="/flow/scan" />;
 
@@ -67,15 +78,19 @@ export default function Chip() {
         )}
         {verdict.kind === 'issuer-unknown' && (
           <Body color={t.onSurfaceMuted}>
-            This phone couldn&apos;t establish who issued your passport. The verification service will check it next.
+            {issuer === 'certifier'
+              ? "This phone couldn't establish who issued your passport. The verification service will check it next."
+              : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read."}
           </Body>
         )}
         {verdict.kind === 'signature-mismatch' && <Body color={t.error}>The chip&apos;s data doesn&apos;t match its signature.</Body>}
         {verdict.canContinue ? (
-          <>
-            <Body color={t.onSurfaceMuted}>{DISCLOSURE}</Body>
-            <Button label="Continue" onPress={() => router.push('/flow/verifying')} />
-          </>
+          issuer !== null && (
+            <>
+              <Body color={t.onSurfaceMuted}>{DISCLOSURE[issuer]}</Body>
+              <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
+            </>
+          )
         ) : (
           <Button label="Read the chip again" onPress={() => setFlow({ read: null, sponsored: null })} />
         )}

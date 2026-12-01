@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIP_LEVEL, SCAN_NOTE, UNPROVED, cardFromFields, formatDocDate } from './card';
+import { CHIP_LEVEL, SCAN_NOTE, SCAN_NOTE_SELF, SELF_SIGNED, UNPROVED, cardFromFields, formatDocDate } from './card';
 
 describe('formatDocDate', () => {
   // The reader (fromMrzDate) and so the certificate's documentExpiry give YYYY-MM-DD.
@@ -31,7 +31,13 @@ describe('cardFromFields', () => {
       initials: 'AE',
       document: 'UTO passport',
       goodUntil: '15 Apr 2034',
+      selfSigned: false,
     });
+  });
+
+  it('marks a certificate the wallet signed itself', () => {
+    expect(cardFromFields({ ...fields, paResult: 'self-signed' }).selfSigned).toBe(true);
+    expect(cardFromFields({ ...fields, paResult: 'passive-authentication-passed' }).selfSigned).toBe(false);
   });
 
   it('copes with missing fields', () => {
@@ -40,8 +46,9 @@ describe('cardFromFields', () => {
       initials: 'T',
       document: 'Passport',
       goodUntil: null,
+      selfSigned: false,
     });
-    expect(cardFromFields({})).toEqual({ name: 'Passport holder', initials: '?', document: 'Passport', goodUntil: null });
+    expect(cardFromFields({})).toEqual({ name: 'Passport holder', initials: '?', document: 'Passport', goodUntil: null, selfSigned: false });
   });
 
   it('never carries the birth date onto the card', () => {
@@ -60,6 +67,12 @@ describe('home copy', () => {
 
   it('says the verification service checks the details', () => {
     expect(SCAN_NOTE).toMatch(/verification service/);
+  });
+
+  it('says a self-signed certificate was not checked by anyone else, and nothing was sent', () => {
+    expect(SELF_SIGNED.meaning).toMatch(/No verification service has checked it/);
+    expect(SCAN_NOTE_SELF).toMatch(/not sent to a verification service/);
+    expect(`${SELF_SIGNED.name} ${SELF_SIGNED.meaning}`).not.toMatch(/verified/i);
   });
 
   it('is level 3 of the four-step meter', () => {

@@ -14,6 +14,14 @@ export const CHECK_ROWS: readonly CheckRowData[] = [
   { status: 'notChecked', label: "Does not prove you are the passport's holder" },
 ];
 
+// Exact copy for a self-signed certificate (Settings > Testing): only the signature is real.
+export const SELF_CHECK_ROWS: readonly CheckRowData[] = [
+  { status: 'pass', label: 'Signed by your own wallet on this phone' },
+  { status: 'notChecked', label: 'Not checked by a verification service' },
+  { status: 'notChecked', label: 'DID not on the blockchain (local did:key)' },
+  { status: 'notChecked', label: "Does not prove you are the passport's holder" },
+];
+
 const FIELD_LABELS: readonly (readonly [string, string])[] = [
   ['givenNames', 'Given names'],
   ['surname', 'Surname'],

@@ -8,7 +8,9 @@ import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
-import { SCAN_NOTE } from '@/identity/card';
+import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
+import type { IssuerMode } from '@/issuer/mode';
+import { currentIssuer } from '@/platform/issuerStore';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { loadWallet } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
@@ -32,6 +34,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [issuer, setIssuer] = useState<IssuerMode>('self');
 
   const held = useHeldCertificates();
 
@@ -40,6 +43,8 @@ export default function Home() {
     useCallback(() => {
       clearFlow();
       if (takeDroppedNotice()) setNotice(true);
+      // The Settings > Testing choice may have changed while away.
+      currentIssuer().then(setIssuer, () => setIssuer('self'));
     }, [])
   );
 
@@ -89,7 +94,9 @@ export default function Home() {
                 {current === null ? 'Scan a document' : 'Scan another document'}
               </Text>
             </Pressable>
-            {current === null && <Text className="px-1 pt-1 text-[13px] leading-relaxed text-muted-foreground">{SCAN_NOTE}</Text>}
+            {current === null && (
+              <Text className="px-1 pt-1 text-[13px] leading-relaxed text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
+            )}
           </View>
         )}
 
@@ -108,7 +115,7 @@ export default function Home() {
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
-                    {card.document} certificate
+                    {card.document} certificate{card.selfSigned ? ', self-signed' : ''}
                   </Text>
                   <Text className="text-[12px] text-muted-foreground" numberOfLines={1}>
                     {shortSerial(serial)}
