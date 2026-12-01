@@ -1,0 +1,37 @@
+import type { ExpoConfig, ConfigContext } from 'expo/config';
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: 'Assert',
+  slug: 'assert',
+  scheme: 'assert',
+  ios: {
+    ...config.ios,
+    supportsTablet: false,
+    bundleIdentifier: process.env.ASSERT_BUNDLE_ID ?? 'org.bsvassociation.assert.dev',
+    infoPlist: {
+      // LAN http for dev services. Not the certifier: the SDK requires HTTPS on a public hostname for issuance.
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+    },
+  },
+  android: {
+    ...config.android,
+    // 'assert' is a Java keyword, so it can't be a package segment as in the iOS bundle id.
+    package: process.env.ASSERT_ANDROID_PACKAGE ?? 'org.bsvassociation.assertid.dev',
+  },
+  plugins: [
+    ...(config.plugins ?? []),
+    [
+      'expo-nfc-passport-reader',
+      {
+        nfcReaderUsageDescription:
+          'Assert reads your passport chip to check it was issued by your country.',
+      },
+    ],
+    ['expo-camera', { cameraPermission: 'Assert scans your passport photo page to read the document.', microphonePermission: false }],
+    'expo-secure-store',
+    // App-level unlock before the wallet key is used or the phrase shown (NSFaceIDUsageDescription).
+    ['expo-local-authentication', { faceIDPermission: 'Assert uses Face ID to unlock your wallet.' }],
+    'expo-dev-client',
+  ],
+});

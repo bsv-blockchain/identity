@@ -1,0 +1,35 @@
+{
+  "name": "certifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"lint: not configured\"",
+    "fund:address": "node scripts/fund-address.mjs",
+    "fund:sweep": "node scripts/fund-sweep.mjs",
+    "make:test-passports": "tsx scripts/make-test-passports.ts"
+  },
+  "dependencies": {
+    "@bsv/auth-express-middleware": "^2.4.0",
+    "@bsv/sdk": "^4.2.0",
+    "@bsv/wallet-toolbox-client": "^2.18.1",
+    "asn1js": "^4.1.0",
+    "express": "^5.3.0",
+    "identity-core": "workspace:*",
+    "pkijs": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

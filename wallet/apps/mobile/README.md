@@ -1,0 +1,118 @@
+# Assert mobile (iOS, Expo SDK 57, development build)
+
+Identity wallet shell. iOS only, development build only (`expo-dev-client`); Expo Go cannot load the NFC module.
+
+## Versions
+
+Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are what Expo SDK 57.0.34 expects (`npx expo install --check` reports clean). The plan's literal `react-native 0.86.2` is superseded: a patch mismatch with Expo is worse than drifting from the reader example's RN patch. Metro picks up the pnpm workspace (`identity-core`) automatically in SDK 57. `metro.config.js` only adds `.pem` to the asset types (for the master list below).
+
+## Theme and font
+
+`src/theme/tokens.ts` holds the DESIGN.md colours as hex (React Native does not reliably parse `oklch()`), converted with `src/theme/oklch.ts` (OKLab to linear sRGB to gamma, clamped); the original oklch value is in a comment beside each token and a test re-derives them. Because of gamut clamping the hex differs slightly from the approximate hex noted in DESIGN.md (e.g. primary `#0644ff` vs `#003FFF`).
+
+`assets/fonts/Chillax-Variable.ttf` was produced from the prototype's woff2 with `python -m fontTools.ttLib.woff2 decompress` (fonttools + brotli), since iOS cannot load woff2. It is loaded at runtime with `useFonts` in `src/app/_layout.tsx` under the name `Chillax`.
+
+## Styling (NativeWind)
+
+New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained, not an official Tailwind or Expo package) so the prototype's class strings carry over. `tailwind.config.js` names the prototype's shadcn colours (`bg-secondary`, `text-muted-foreground`, `bg-bolt`, `bg-positive`, ...); `global.css` holds their values as rgb triples, converted from `prototype/app/globals.css` (oklch) with `src/theme/oklch.ts`, light and dark. Web-only classes have no effect on native: `animate-in`/`fill-mode-*`, `backdrop-blur`, masks, keyframes (use Reanimated). Android quirks met so far: an absolutely positioned `Image` needs explicit width and height (it is not sized from `%` + `aspectRatio`), and a scrollable `ScrollView` needs `overScrollMode="never"` or it draws a grey overscroll tint. Lucide icons take a `className` once registered with `cssInterop` (`src/components/welcome/icons.ts`). Older screens still use `src/components/ui.tsx` and `src/theme/tokens.ts`.
+
+## First run
+
+`(onboarding)/welcome` is the prototype's introduction (`src/components/welcome/`): four screens, then "Get started" or "Skip for now", both to `(onboarding)/create-wallet`, the wallet and recovery-phrase step. The copy is rewritten to what 0.1 does (`content.ts`); `welcome.test.ts` fails if the prototype's claims that 0.1 cannot make come back (nothing leaves the device, offline, face match, handles, ...). Static for now: the prototype's animations are next (Reanimated), and the read slide's `DocumentReveal` after that.
+
+## Dev build
+
+Needs macOS with Xcode, CocoaPods, and a physical iPhone (NFC does not work in the simulator).
+
+```sh
+pnpm install                       # repo root
+cd apps/mobile
+npx expo prebuild -p ios --clean   # macOS/Linux only; Windows skips iOS generation
+npx expo run:ios --device          # builds, installs, starts Metro (dev client)
+```
+
+`ios/` and `android/` are generated and gitignored.
+
+## Android emulator (local build, Windows)
+
+For testing the DID and certificate flow and the UI without a Mac or a phone. NFC and the camera scan are untested on Android; on an emulator use the dev test passports (below).
+
+Needs the Android SDK (build-tools 35+, NDK 27.1), an AVD, and JDK 17. Gradle rejects the newer system Java, so use Android Studio's bundled one. The workspace uses pnpm's hoisted layout (`nodeLinker: hoisted`); the isolated layout puts native build paths past the Windows 260-character limit (ninja: `manifest 'build.ninja' still dirty after 100 tries`).
+
+```sh
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+cd apps/mobile
+npx expo prebuild -p android --clean
+cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 && cd ..
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8098 tcp:8098 && adb reverse tcp:8080 tcp:8080
+npx expo start --dev-client
+```
+
+`adb reverse` makes Metro and the wallet storage `localhost` on the emulator, which wallet-toolbox's `StorageClient` accepts over plain http; debug builds allow cleartext. `.env` then holds `http://localhost:8098` for `EXPO_PUBLIC_WALLET_STORAGE_URL`. `EXPO_PUBLIC_CERTIFIER_URL` must be an HTTPS tunnel to the certifier (see Config); `EXPO_PUBLIC_*` is inlined at bundle time, so restart Metro with `--clear` after changing it. The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
+
+### Dev test passports
+
+In dev bundles (`__DEV__`) home lists "Use test passport: …" buttons that skip the scan and chip read, going straight to "Passport read" with a synthetic Utopia passport from `src/dev/testPassports.json`. Release bundles drop them. The certifier accepts these only when it trusts their test CSCA: start it with `CSCA_PEM_PATH=./test-passports/csca.pem` (CHAIN=test only; see the certifier README). Each passport is sponsored once per certifier run: after three runs, restart the certifier.
+
+## Private repo access
+
+`expo-nfc-passport-reader` is a private GitHub repo (`bsv-blockchain/expo-nfc-passport-reader`). Installing needs git access to it (`gh auth login` with an account in the org, or an SSH key). pnpm rewrites it to `git+ssh`, so the SSH key must work. Because it is a git dependency with a `prepare` script, `pnpm-workspace.yaml` lists it under `allowBuilds`.
+
+### Reader pin deviation
+
+The spec pins `14e4966`, which does not exist in that repo. `f5f3aea` (current `main` HEAD when this was set up) is used instead.
+
+### Master list
+
+The CSCA master list is not committed (ICAO PKD terms; `*.pem` / `*.ml` are gitignored). To get the on-phone issuer check, build it as `masterList.pem` with the reader's `scripts/build-master-list.md` (in `node_modules/expo-nfc-passport-reader`: verify the ICAO `.ml` with `openssl cms -verify … -CAfile ios/assets/icaoMasterListAnchor.pem`, then `python3 scripts/extract-certs.py`), and copy it to `assets/master-list/masterList.pem` before bundling. The same PEM can serve as the certifier's `CSCA_PEM_PATH`.
+
+`src/flow/masterList.ts` bundles it as an asset and passes its file path as `masterListPath` to `readPassport`. The `require` is optional (inside `try`, which Metro allows), so a build without the file still bundles: the read then runs without `masterListPath` and the "Passport read" screen says the phone couldn't establish the issuer. The certifier does its own check either way.
+
+## Config
+
+Build-time (read by `app.config.ts`):
+
+| Var | Default |
+| --- | --- |
+| `ASSERT_BUNDLE_ID` | `org.bsvassociation.assert.dev` |
+| `ASSERT_ANDROID_PACKAGE` | `org.bsvassociation.assertid.dev` |
+
+Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
+
+| Var | Meaning |
+| --- | --- |
+| `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
+| `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). Required: the wallet will not start without it and never falls back to a public storage host. |
+| `EXPO_PUBLIC_CERTIFIER_URL` | Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
+| `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Certifier compressed public key (hex) |
+
+## NFC config
+
+The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`, the ISO 7816 select identifiers (including `A0000002471001`, the eMRTD applet) and the `com.apple.developer.nfc.readersession.formats` entitlement.
+
+## TestFlight handoff
+
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, none have defaults in the build: `EXPO_PUBLIC_WALLET_STORAGE_URL`, `EXPO_PUBLIC_CERTIFIER_URL`, `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY`, and `ASSERT_BUNDLE_ID`. `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
+
+1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
+2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
+3. `eas build -p ios --profile production` (only `development` is configured with a dev client; `production` sets `ios.resourceClass: "m-medium"`).
+
+The full uploader checklist (reader repo access, master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
+
+`NSAllowsLocalNetworking` stays on in every profile in 0.1. The certifier can't use it (the SDK requires HTTPS on a public hostname for issuance), so it only matters for LAN http to other dev services; remove it once nothing needs that.
+
+## Scripts
+
+`pnpm typecheck`, `pnpm lint` (`expo lint`), `pnpm test` (vitest; theme tests here, domain logic and its tests live in `identity-core`).
+
+## Passport flow
+
+`src/app/(main)/flow/`: `scan` (expo-camera + ML Kit OCR + the reader's `findMrz`, looping until the MRZ check digits verify; each capture is deleted after OCR) or `manual-entry` → `chip` (`readPassport` with the bacKey; reader errors via `readerErrorMessage`, a chip retry keeps the bacKey) → `verifying` (`verifyPassport` over BRC-103, then `acceptSponsorPayment`) → `did` (`createDid`, resumable; WhatsOnChain links per `EXPO_PUBLIC_CHAIN`) → `certificate` (`acquirePassportCertificate`). The screens sit in the `(main)` group, so the backup gate applies.
+
+Passport data lives only in `src/flow/useFlowStore.ts`, an in-memory store that is cleared on Done, on Cancel, and whenever home is shown. Nothing from the read (portrait included) is written to storage, files or logs. The one thing the flow does persist is a verified-but-not-yet-internalized sponsor payment (`assert.pendingSponsorPayment`, payment fields only, `WHEN_PASSCODE_SET_THIS_DEVICE_ONLY`): the certifier never pays twice, so a kill between `/verify` and `internalizeAction` would otherwise lose it. Home, verifying and did internalize and clear it (`src/flow/sponsorPayment.ts`, `src/flow/steps.ts`). An older record is settled best effort and never blocks the flow: an unparseable record is deleted, and one that fails to internalize in 3 separate app sessions (at most one counted attempt per launch) is dropped with a notice on home. Holding a new payment over a still-pending one also raises that notice. Only the payment from the current verify must be in the wallet before the DID step. The claims sent to the certifier take the names from the MRZ, not the reader's `firstName`/`lastName` (which come from DG11 when the chip has it and may not be in MRZ form): see `certifierClaims` in identity-core.
+
+## Wallet
+
+`src/platform/wallet.ts` builds the embedded wallet (`@bsv/wallet-toolbox-mobile`) from a 32-byte root key kept in the keychain (`assert.rootKey`, `WHEN_PASSCODE_SET_THIS_DEVICE_ONLY`: this device only, and deleted by iOS if the passcode is removed). The keychain item has no biometric binding, so re-enrolling Face ID does not destroy it. Instead the app asks for Face ID / Touch ID, with the device passcode as fallback (`expo-local-authentication`), once per session before the wallet is opened, and again before the phrase is shown outside onboarding. A separate marker (`assert.rootKeyPresent`, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`) makes a lost key an error instead of a silent new wallet. Only the onboarding Welcome screen can create a key; the home route uses `loadWallet()`, which never does. The 24-word recovery phrase is that key as BIP-39 entropy. The only polyfill is `crypto.getRandomValues` (from `expo-crypto`, `src/platform/polyfills.ts`), which `@bsv/sdk` needs for key generation and auth nonces. Device checks are in `docs/release-0.1-checklist.md`.
