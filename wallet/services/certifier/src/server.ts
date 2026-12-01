@@ -38,7 +38,12 @@ async function main(): Promise<void> {
 
   const app = buildApp({ wallet, sponsor, claims, cscas, issuedPath: resolve('data/issued.jsonl') })
 
-  app.listen(port, () => {
+  // Express 5 passes listen errors (EADDRINUSE, ...) to this callback instead of throwing.
+  app.listen(port, (err?: Error) => {
+    if (err) {
+      console.error(`certifier failed to start: ${err.message}`)
+      process.exit(1)
+    }
     log.info('server.started', { identityKey: publicKey })
   })
 }
