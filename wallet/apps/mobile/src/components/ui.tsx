@@ -1,21 +1,15 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, useColorScheme } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, Text, useColorScheme } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
+import { Page } from './Page';
 
 export function useTheme(): ThemeTokens {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
+/** The older screens' layout (24 padding, 16 gap) on the shared Page container. */
 export function Screen({ children }: { children: ReactNode }) {
-  const t = useTheme();
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.neutral }}>
-      <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <Page contentContainerStyle={{ padding: 24, gap: 16 }}>{children}</Page>;
 }
 
 export function Title({ children }: { children: ReactNode }) {

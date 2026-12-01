@@ -5,8 +5,8 @@ import { findMrz } from 'expo-nfc-passport-reader';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { Page } from '@/components/Page';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { setFlow } from '@/flow/useFlowStore';
 
@@ -27,7 +27,6 @@ function discard(uri: string | undefined): void {
  * Neither the image nor the recognised text is kept or logged.
  */
 export default function Scan() {
-  const t = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -87,7 +86,16 @@ export default function Scan() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.neutral }}>
+    <Page
+      scroll={false}
+      footer={
+        <View style={{ padding: 24, gap: 12 }}>
+          <Body>{ready ? message : 'Starting camera…'}</Body>
+          <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
+          <TextButton label="Cancel" onPress={exitFlow} />
+        </View>
+      }
+    >
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <CameraView
           ref={camera}
@@ -104,11 +112,6 @@ export default function Scan() {
           <View style={{ width: '94%', aspectRatio: 1.42, borderWidth: 2, borderColor: '#ffffff', borderRadius: 8 }} />
         </View>
       </View>
-      <View style={{ padding: 24, gap: 12 }}>
-        <Body>{ready ? message : 'Starting camera…'}</Body>
-        <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
-        <TextButton label="Cancel" onPress={exitFlow} />
-      </View>
-    </SafeAreaView>
+    </Page>
   );
 }

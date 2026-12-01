@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
 import { ChevronLeft } from '@/components/icons';
+import { Page } from '@/components/Page';
 import { revealBackupPhrase } from '@/platform/wallet';
 
 /**
@@ -28,8 +28,7 @@ export default function RecoveryPhrase() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView overScrollMode="never" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
+    <Page contentContainerClassName="gap-5 px-4 pb-10 pt-4">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -57,7 +56,6 @@ export default function RecoveryPhrase() {
             ))}
           </View>
         )}
-      </ScrollView>
-    </SafeAreaView>
+    </Page>
   );
 }
