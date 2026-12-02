@@ -3,15 +3,17 @@ import { router, useFocusEffect } from 'expo-router';
 import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
-import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, Database, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
 import { certifierConfigured, certifierUrl } from '@/config';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
 import { loadAppearance, saveAppearance } from '@/platform/appearance';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
+import { loadStorageChoice } from '@/platform/storageStore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, SETTINGS_FOOTER, maskKey, type Appearance } from '@/settings/content';
+import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { storageLabel, type StorageChoice } from '@/storage/choice';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -32,9 +34,11 @@ export default function SettingsScreen() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>(configured ? 'checking' : 'unknown');
-  const toggle = issuerToggle(configured, health);
+  const [storage, setStorage] = useState<StorageChoice | null>(null);
+  const remote = storage?.kind === 'remote';
+  const toggle = issuerToggle(configured, health, remote);
   // Locked means self-signed, whatever was stored: the flow does the same (currentIssuer).
-  const shownIssuer: IssuerMode = toggle.enabled ? effectiveIssuer(issuer, configured) : 'self';
+  const shownIssuer: IssuerMode = toggle.enabled ? effectiveIssuer(issuer, configured, remote) : 'self';
 
   // Tabs stay mounted, so check again every time Settings is shown.
   useFocusEffect(
@@ -43,6 +47,14 @@ export default function SettingsScreen() {
       loadIssuerMode().then((m) => {
         if (live) setIssuer(m);
       });
+      loadStorageChoice().then((c) => {
+        if (live) setStorage(c);
+      });
+      // Here rather than at mount: Wallet storage may have just reopened the wallet.
+      loadWallet()
+        .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
+        .then(({ publicKey }) => live && setIdentityKey(publicKey))
+        .catch(() => {});
       if (configured) {
         setHealth('checking');
         checkCertifierHealth(certifierUrl()).then((up) => {
@@ -56,10 +68,6 @@ export default function SettingsScreen() {
   );
 
   useEffect(() => {
-    loadWallet()
-      .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
-      .then(({ publicKey }) => setIdentityKey(publicKey))
-      .catch(() => {});
     loadAppearance().then(setAppearance);
   }, []);
 
@@ -181,8 +189,18 @@ export default function SettingsScreen() {
           <Row icon={PlayCircle} title="Replay the introduction" onPress={() => router.push('/intro')} />
         </Group>
 
-        {/* Testing and dev phase only: who issues the passport certificate. */}
+        {/* Testing and dev phase only: where the wallet keeps its data, and who issues the passport certificate. */}
         <Group title="Testing" footer={configured ? `Certifier: ${certifierUrl()}` : undefined}>
+          <Row
+            icon={Database}
+            title="Wallet storage"
+            onPress={() => router.push('/wallet-storage')}
+            value={
+              <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
+                {storage === null ? '…' : storageLabel(storage)}
+              </Text>
+            }
+          />
           <View className="gap-3 px-4 py-3">
             <View className="flex-row items-center gap-3">
               <RowIcon icon={BadgeCheck} />
@@ -223,7 +241,7 @@ export default function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer={SETTINGS_FOOTER}>
+        <Group footer={settingsFooter(remote ? 'remote' : 'local')}>
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 

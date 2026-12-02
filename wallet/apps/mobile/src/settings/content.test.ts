@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPEARANCES, DELETE_COPY, SETTINGS_FOOTER, maskKey, parseAppearance } from './content';
+import { APPEARANCES, DELETE_COPY, maskKey, parseAppearance, settingsFooter } from './content';
 
 describe('maskKey', () => {
   it('shows the head and tail of an identity key', () => {
@@ -29,7 +29,7 @@ describe('parseAppearance', () => {
 });
 
 describe('settings copy', () => {
-  const all = [SETTINGS_FOOTER, DELETE_COPY.title, DELETE_COPY.body, DELETE_COPY.confirm].join('\n');
+  const all = [settingsFooter('local'), settingsFooter('remote'), DELETE_COPY.title, DELETE_COPY.body, DELETE_COPY.confirm].join('\n');
 
   // The prototype's footer says everything is on this phone and nowhere else. 0.1 keeps wallet
   // data on a storage server, the certifier keeps DIDs and serials, and the DID is on chain.
@@ -38,12 +38,19 @@ describe('settings copy', () => {
   });
 
   it('says where the data lives', () => {
-    expect(SETTINGS_FOOTER).toMatch(/storage server/);
-    expect(SETTINGS_FOOTER).toMatch(/blockchain/);
+    expect(settingsFooter('remote')).toMatch(/storage server/);
+    expect(settingsFooter('remote')).toMatch(/blockchain/);
+    expect(settingsFooter('local')).toMatch(/certificates are on this phone/);
+    expect(settingsFooter('local')).not.toMatch(/storage server/);
+  });
+
+  it('says a reinstall loses certificates kept on this phone', () => {
+    expect(settingsFooter('local')).toMatch(/not the certificates/);
   });
 
   it('says deleting cannot be undone in this version', () => {
     expect(DELETE_COPY.body).toMatch(/can't restore/);
     expect(DELETE_COPY.body).toMatch(/blockchain/);
+    expect(DELETE_COPY.body).toMatch(/certificates/);
   });
 });

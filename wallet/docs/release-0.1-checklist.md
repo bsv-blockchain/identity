@@ -2,7 +2,7 @@
 
 ## Device checks
 
-Run on a physical iPhone with a device passcode and Face ID enrolled, using a development build (`apps/mobile/README.md`). `EXPO_PUBLIC_WALLET_STORAGE_URL` must point at the tunnelled local testnet storage.
+Run on a physical iPhone with a device passcode and Face ID enrolled, using a development build (`apps/mobile/README.md`). For Task 10 (certifier mode), `EXPO_PUBLIC_WALLET_STORAGE_URL` (or Settings > Testing > Wallet storage) must point at the tunnelled local testnet storage; Task 9 and self-signed mode work with the wallet's data on the phone.
 
 ### Task 9: wallet and recovery phrase gate
 
@@ -18,7 +18,8 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 8. Relaunch and unlock. The identity key is identical to step 6, and the Welcome screen is not shown.
 9. Face ID re-enrol: Settings > Face ID & Passcode > Reset Face ID, enrol again. Relaunch, unlock with the new Face ID (or the passcode). The same wallet loads: the identity key is identical to step 6.
 10. Passcode-only device (no Face ID enrolled, or Face ID turned off for the app): on a fresh install, "Create my wallet" asks for the device passcode, and setup completes through step 6. Relaunch asks for the passcode and shows the same identity key.
-11. Unset `EXPO_PUBLIC_WALLET_STORAGE_URL`, rebuild the bundle, relaunch: the home screen shows "EXPO_PUBLIC_WALLET_STORAGE_URL is not set…" with no unlock prompt, and no request goes to any public storage host.
+11. Unset `EXPO_PUBLIC_WALLET_STORAGE_URL`, rebuild the bundle, delete everything and set up again (on a phone where Wallet storage was never changed; Delete everything keeps that setting): the wallet keeps its data on the phone (Settings > Testing > Wallet storage says "On this phone"), and no request goes to any storage host.
+12. Settings > Testing > Wallet storage > Storage server with an address that is down: after the unlock prompt it says it couldn't open the wallet there, and Wallet storage still says "On this phone". With `http://192.168.x.x`, it refuses before any prompt (https, or http for localhost only).
 
 ### Task 10: passport to certificate
 

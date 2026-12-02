@@ -9,19 +9,14 @@ import {
 } from '@bsv/wallet-toolbox-mobile';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
+import * as SQLite from 'expo-sqlite';
 import { rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
+import type { StorageChoice } from '../storage/choice';
+import { localDatabaseName, openLocalStorage } from '../storage/local';
 import { backupConfirmed } from './backupGate';
 import { BACKUP_CONFIRMED, DID_STATE, PENDING_SPONSOR, ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, setState } from './secureStore';
-
-function storageUrl(): string {
-  const url = process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;
-  // No public fallback: the wallet must only ever talk to the storage we configured.
-  if (url === undefined || url === '') {
-    throw new Error('EXPO_PUBLIC_WALLET_STORAGE_URL is not set. Set it to the wallet storage URL and rebuild the bundle.');
-  }
-  return url;
-}
+import { loadStorageChoice, saveStorageChoice } from './storageStore';
 
 /** App-level user check: Face ID / Touch ID, falling back to the device passcode. */
 async function authenticate(promptMessage: string): Promise<void> {
@@ -60,19 +55,26 @@ async function readOrCreateRootKey(mode: Mode): Promise<{ rootKeyHex: string; is
   return { rootKeyHex, isNew: true };
 }
 
-type Opened = { wallet: WalletInterface; isNew: boolean };
+type Opened = { wallet: WalletInterface; isNew: boolean; storage: StorageChoice };
+/** What build() opened; `close` releases the local database, if that is where the data is. */
+type Built = Opened & { close: () => Promise<void> };
 
-let pending: Promise<Opened> | null = null;
+let pending: Promise<Built> | null = null;
 /**
  * Phrase for the onboarding backup screens, set after `authenticate()` in this
  * session and held only until the user confirms the backup.
  */
 let onboardingPhrase: string | null = null;
 
-async function build(mode: Mode): Promise<Opened> {
-  const url = storageUrl();
+/**
+ * Opens the wallet on `next`, or else on the stored choice: the database on this phone, or a
+ * storage server (only the one chosen in Settings or set in this build; no public fallback).
+ */
+async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
   const c = chain();
   await authenticate('Unlock your Assert wallet');
+  // After the prompt, like every other keychain read.
+  const storage = next ?? (await loadStorageChoice());
   const { rootKeyHex, isNew } = await readOrCreateRootKey(mode);
   // Keep the phrase for the backup screens until it is confirmed, so they need no second prompt.
   if (isNew || !(await backupConfirmed())) onboardingPhrase = rootKeyToPhrase(rootKeyHex);
@@ -80,15 +82,21 @@ async function build(mode: Mode): Promise<Opened> {
   const keyDeriver = new KeyDeriver(new PrivateKey(rootKeyHex, 'hex'));
   const storageManager = new WalletStorageManager(keyDeriver.identityKey);
   const signer = new WalletSigner(c, keyDeriver, storageManager);
-  const wallet = new Wallet(signer, new Services(c));
-  const client = new StorageClient(wallet, url);
+  const services = new Services(c);
+  const wallet = new Wallet(signer, services);
+  if (storage.kind === 'local') {
+    const local = await openLocalStorage(c, keyDeriver.identityKey, services);
+    await storageManager.addWalletStorageProvider(local);
+    return { wallet, isNew, storage, close: () => local.destroy() };
+  }
+  const client = new StorageClient(wallet, storage.url);
   await client.makeAvailable();
   await storageManager.addWalletStorageProvider(client);
-  return { wallet, isNew };
+  return { wallet, isNew, storage, close: async () => {} };
 }
 
 /** One wallet per app session. A failed attempt is not cached, so the caller can retry. */
-function open(mode: Mode): Promise<Opened> {
+function open(mode: Mode): Promise<Built> {
   pending ??= build(mode).catch((e: unknown) => {
     pending = null;
     throw e;
@@ -96,14 +104,32 @@ function open(mode: Mode): Promise<Opened> {
   return pending;
 }
 
+function opened({ wallet, isNew, storage }: Built): Opened {
+  return { wallet, isNew, storage };
+}
+
 /** Onboarding only: opens the wallet, creating the root key if this phone never had one. */
 export function loadOrCreateWallet(): Promise<Opened> {
-  return open('create');
+  return open('create').then(opened);
 }
 
 /** Everything after onboarding: opens the existing wallet and throws if there is no key. Never creates one. */
 export function loadWallet(): Promise<Opened> {
-  return open('load');
+  return open('load').then(opened);
+}
+
+/**
+ * Settings > Testing: reopens the wallet on other storage, after the user check. The choice is
+ * saved only once the wallet opened there, so a server that can't be reached changes nothing.
+ * The key stays; certificates saved on the old storage stay there and don't show on the new one.
+ */
+export async function switchStorage(next: StorageChoice): Promise<void> {
+  const previous = pending;
+  const built = await build('load', next);
+  pending = Promise.resolve(built);
+  await saveStorageChoice(next);
+  const old = await previous?.catch(() => null);
+  if (old) await old.close();
 }
 
 /** The 24-word recovery phrase: the onboarding copy if held, else authenticate and read the key (not cached). */
@@ -134,8 +160,12 @@ export function forgetBackupPhrase(): void {
 export async function deleteWalletFromDevice(): Promise<void> {
   await authenticate('Delete your wallet from this phone');
   for (const key of [PENDING_SPONSOR, DID_STATE, BACKUP_CONFIRMED]) await deleteState(key);
+  // The certificates on this phone go too. A storage server keeps its copy; without the key it is unreadable.
+  const open = await pending?.catch(() => null);
+  pending = null;
+  if (open) await open.close();
+  await SQLite.deleteDatabaseAsync(localDatabaseName(chain())).catch(() => {});
   await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
   await deleteState(ROOT_KEY);
-  pending = null;
   onboardingPhrase = null;
 }

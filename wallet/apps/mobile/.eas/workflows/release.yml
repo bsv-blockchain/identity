@@ -1,0 +1,45 @@
+# EAS Workflows (run by Expo, not GitHub Actions), in the style of bsv-blockchain/bsv-ticker.
+# Needs the bsv-blockchain/identity repo linked to the EAS project @bsvb/assert-identity
+# (Expo GitHub app), and in the EAS environments: READER_REPO_TOKEN (secret), ASSERT_BUNDLE_ID
+# and ASSERT_ANDROID_PACKAGE, and optionally EXPO_PUBLIC_WALLET_STORAGE_URL and the certifier
+# pair. TestFlight also needs the App Store Connect app and API key set up in EAS credentials.
+# Lint, types and tests run on the pull request (.github/workflows/wallet-check.yml), not here.
+# Run by hand with: npx eas-cli@latest workflow:run .eas/workflows/release.yml
+name: Test builds
+
+defaults:
+  image: sdk-57
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - wallet/**
+      - '!**/*.md'
+
+concurrency:
+  cancel_in_progress: true
+  group: ${{ workflow.filename }}-${{ github.ref }}
+
+jobs:
+  build_android:
+    name: Android APK for testers
+    type: build
+    params:
+      platform: android
+      profile: preview
+
+  build_ios:
+    name: iOS store build
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  testflight:
+    name: TestFlight
+    needs: [build_ios]
+    type: testflight
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production

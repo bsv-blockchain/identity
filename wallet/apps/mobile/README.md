@@ -22,7 +22,7 @@ New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained
 
 ## Tabs and Settings
 
-After onboarding the app has two tabs (`src/app/(main)/(tabs)/`): Identity (home) and Settings, the prototype's bar with only the tabs 0.1 can fill. The passport flow, certificate, recovery phrase and replayed intro screens sit in the `(main)` stack above the tabs, so none of them has a tab bar under it. Settings has the recovery phrase (unlocks first; covered in the app switcher), the identity key with copy (`expo-clipboard`), Appearance (System / Light / Dark, saved as `assert.appearance` and applied through React Native's `Appearance`, which NativeWind follows), Replay the introduction, and Delete everything (`deleteWalletFromDevice()`: unlocks, then removes the DID state, backup flag, pending payment, key marker and, last, the root key). There is no restore from a phrase in 0.1, so a deleted wallet is gone; the copy says so (`src/settings/content.test.ts`).
+After onboarding the app has two tabs (`src/app/(main)/(tabs)/`): Identity (home) and Settings, the prototype's bar with only the tabs 0.1 can fill. The passport flow, certificate, recovery phrase and replayed intro screens sit in the `(main)` stack above the tabs, so none of them has a tab bar under it. Settings has the recovery phrase (unlocks first; covered in the app switcher), the identity key with copy (`expo-clipboard`), Appearance (System / Light / Dark, saved as `assert.appearance` and applied through React Native's `Appearance`, which NativeWind follows), Replay the introduction, and Delete everything (`deleteWalletFromDevice()`: unlocks, then removes the DID state, backup flag, pending payment, the local wallet database, the key marker and, last, the root key). There is no restore from a phrase in 0.1, so a deleted wallet is gone; the copy says so (`src/settings/content.test.ts`).
 
 Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid every child of the identity card; round SVG backgrounds with `rx` instead.
 
@@ -31,9 +31,18 @@ Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid 
 Settings > Testing > Certificate issuer picks who signs the passport certificate (`src/issuer/mode.ts`, stored as `assert.issuerMode`, default self-signed):
 
 - **Self-signed**: after the chip read, `flow/self-signed` signs the certificate with the wallet's own key (`issueSelfSignedPassportCertificate` in identity-core, `acquireCertificate` with `direct`) and the DID is a local `did:key` for the DID subject key, not on chain. Nothing goes to a verification service and no sats are spent. The certificate's fields say `tier: '0'`, `paResult: 'self-signed'`, and its certifier is the holder's own identity key; the app shows it as Self-signed, never as Level 3.
-- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when the build has both `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which of the two it is.
+- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when the build has both `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY`, the wallet is on a storage server (below), and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which it is.
 
 So a TestFlight build without a certifier works self-signed, and setting the two variables in a later build makes the certifier available.
+
+## Wallet storage (testing and dev phase)
+
+Settings > Testing > Wallet storage picks where the wallet keeps its data (`src/storage/choice.ts`, stored as `assert.walletStorage`). The key stays on the phone either way.
+
+- **On this phone** (the default): an expo-sqlite database, `assert-wallet-<chain>.db` (`src/storage/local.ts`, storage in `src/storage/sqlite/`, vendored from bsv-wallet, see its README). No server needed. Certificates there are lost if the app is removed: the recovery phrase brings back the key, not them.
+- **Storage server**: a wallet-infra storage URL, https, or plain http for `localhost` only (wallet-toolbox's own rule). On the emulator, `adb reverse tcp:8098 tcp:8098` and `http://localhost:8098`. Certifier mode needs this: the DID step spends the certifier's sponsorship from the holder's wallet, and coins and unconfirmed transactions are not kept on the phone yet.
+
+With nothing chosen, the build's `EXPO_PUBLIC_WALLET_STORAGE_URL` is used if it is set and valid, otherwise this phone. Saving reopens the wallet on the new storage after the unlock prompt (`switchStorage()` in `src/platform/wallet.ts`) and only then stores the choice, so an unreachable server changes nothing. Certificates stay on the storage they were saved to; switching back shows them again.
 
 ## Dev build
 
@@ -98,7 +107,7 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | Var | Meaning |
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
-| `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to local wallet-infra storage (port 8098). wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). Required: the wallet will not start without it and never falls back to a public storage host. |
+| `EXPO_PUBLIC_WALLET_STORAGE_URL` | Optional. The storage server used until one is picked in Settings > Testing > Wallet storage; unset, the wallet keeps its data on the phone. wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). There is never a fallback to a public storage host. |
 | `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): without both, the build is locked on self-signed certificates (see Certificate issuer). Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
 
@@ -108,13 +117,24 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 ## TestFlight handoff
 
-`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, none have defaults in the build: `EXPO_PUBLIC_WALLET_STORAGE_URL` and `ASSERT_BUNDLE_ID`. `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` are optional: leave both unset for a self-signed-only build. `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, with no default in the build: `ASSERT_BUNDLE_ID`. Optional: `EXPO_PUBLIC_WALLET_STORAGE_URL` (unset, the wallet keeps its data on the phone), and `EXPO_PUBLIC_CERTIFIER_URL` with `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` (leave both unset for a self-signed-only build). `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
 
 1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
 3. `eas build -p ios --profile production` (only `development` is configured with a dev client; `production` sets `ios.resourceClass: "m-medium"`).
 
 The full uploader checklist (reader repo access, master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
+
+### EAS builds
+
+`.eas/workflows/release.yml` (EAS Workflows, the bsv-ticker setup) builds an Android APK for testers (`preview` profile) and an iOS store build sent to TestFlight (`production`) on every push to `main` that touches `wallet/`. Lint, types and tests run on the pull request instead (`.github/workflows/wallet-check.yml`). It needs, once:
+
+- the identity repo linked to the EAS project `@bsvb/assert-identity` (Expo GitHub app, installed by an org admin);
+- `READER_REPO_TOKEN` as a secret in the EAS `preview` and `production` environments: `scripts/eas-reader-access.mjs` (`eas-build-pre-install`) uses it to fetch the private passport reader, as the PR check does;
+- `ASSERT_BUNDLE_ID` and `ASSERT_ANDROID_PACKAGE` in those environments, plus the optional storage and certifier variables above;
+- for TestFlight, the App Store Connect app for the bundle id and an App Store Connect API key in the EAS credentials (`eas credentials`).
+
+Run it by hand with `npx eas-cli@latest workflow:run .eas/workflows/release.yml`, or build one platform with `eas build --profile preview --platform android`.
 
 `NSAllowsLocalNetworking` stays on in every profile in 0.1. The certifier can't use it (the SDK requires HTTPS on a public hostname for issuance), so it only matters for LAN http to other dev services; remove it once nothing needs that.
 

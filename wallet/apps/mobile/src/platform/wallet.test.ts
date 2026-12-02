@@ -8,6 +8,10 @@ const h = vi.hoisted(() => ({
   deleteItemAsync: vi.fn(),
   authenticateAsync: vi.fn(),
   makeAvailable: vi.fn(),
+  openLocalStorage: vi.fn(),
+  destroy: vi.fn(),
+  deleteDatabaseAsync: vi.fn(),
+  clientUrls: [] as string[],
   builds: 0,
 }));
 
@@ -32,12 +36,21 @@ vi.mock('@bsv/wallet-toolbox-mobile', () => {
     constructor() { h.builds++; }
   }
   class StorageClient {
+    constructor(_w: unknown, url: string) { h.clientUrls.push(url); }
     makeAvailable() { return h.makeAvailable(); }
   }
   return { Wallet, WalletSigner, WalletStorageManager, Services, StorageClient };
 });
 
+vi.mock('../storage/local', () => ({
+  localDatabaseName: (chain: string) => `assert-wallet-${chain}.db`,
+  openLocalStorage: h.openLocalStorage,
+}));
+
+vi.mock('expo-sqlite', () => ({ deleteDatabaseAsync: h.deleteDatabaseAsync }));
+
 const KEY = 'assert.rootKey';
+const STORAGE = 'assert.walletStorage';
 const MARKER = 'assert.rootKeyPresent';
 const CONFIRMED = 'assert.backupConfirmed';
 
@@ -58,6 +71,10 @@ beforeEach(() => {
   h.deleteItemAsync.mockReset().mockImplementation(async (k: string) => { h.store.delete(k); });
   h.authenticateAsync.mockReset().mockResolvedValue({ success: true });
   h.makeAvailable.mockReset().mockResolvedValue({});
+  h.destroy.mockReset().mockResolvedValue(undefined);
+  h.openLocalStorage.mockReset().mockResolvedValue({ destroy: h.destroy });
+  h.deleteDatabaseAsync.mockReset().mockResolvedValue(undefined);
+  h.clientUrls = [];
   process.env.EXPO_PUBLIC_WALLET_STORAGE_URL = 'https://storage.test';
   delete process.env.EXPO_PUBLIC_CHAIN;
 });
@@ -138,11 +155,64 @@ describe('wallet root key', () => {
     expect(h.setItemAsync).not.toHaveBeenCalled();
   });
 
-  it('refuses to start without a storage URL, before any prompt', async () => {
+});
+
+describe('wallet storage', () => {
+  it('uses the build storage URL when nothing is chosen', async () => {
+    const w = await fresh();
+    const { storage } = await w.loadOrCreateWallet();
+    expect(storage).toEqual({ kind: 'remote', url: 'https://storage.test' });
+    expect(h.clientUrls).toEqual(['https://storage.test']);
+    expect(h.openLocalStorage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the data on this phone when the build has no storage URL', async () => {
     delete process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;
     const w = await fresh();
-    await expect(w.loadOrCreateWallet()).rejects.toThrow(/EXPO_PUBLIC_WALLET_STORAGE_URL/);
-    expect(h.authenticateAsync).not.toHaveBeenCalled();
+    const { storage } = await w.loadOrCreateWallet();
+    expect(storage).toEqual({ kind: 'local' });
+    expect(h.openLocalStorage).toHaveBeenCalledTimes(1);
+    expect(h.clientUrls).toEqual([]);
+  });
+
+  it('a stored choice wins over the build URL', async () => {
+    h.store.set(STORAGE, 'local');
+    const w = await fresh();
+    expect((await w.loadOrCreateWallet()).storage).toEqual({ kind: 'local' });
+    expect(h.clientUrls).toEqual([]);
+  });
+
+  it('switching opens the wallet on the new storage, then saves the choice and closes the old local one', async () => {
+    h.store.set(STORAGE, 'local');
+    const w = await fresh();
+    const before = await w.loadOrCreateWallet();
+    h.authenticateAsync.mockClear();
+
+    await w.switchStorage({ kind: 'remote', url: 'http://localhost:8098' });
+    expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
+    expect(h.store.get(STORAGE)).toBe('http://localhost:8098');
+    expect(h.destroy).toHaveBeenCalledTimes(1);
+    const after = await w.loadWallet();
+    expect(after.storage).toEqual({ kind: 'remote', url: 'http://localhost:8098' });
+    expect(after.wallet).not.toBe(before.wallet);
+  });
+
+  it('a switch that cannot reach the new storage keeps the old wallet and choice', async () => {
+    h.store.set(STORAGE, 'local');
+    const w = await fresh();
+    const before = await w.loadOrCreateWallet();
+    h.makeAvailable.mockRejectedValueOnce(new Error('storage down'));
+
+    await expect(w.switchStorage({ kind: 'remote', url: 'https://down.example' })).rejects.toThrow('storage down');
+    expect(h.store.get(STORAGE)).toBe('local');
+    expect(h.destroy).not.toHaveBeenCalled();
+    expect((await w.loadWallet()).wallet).toBe(before.wallet);
+  });
+
+  it('switching never creates a wallet', async () => {
+    const w = await fresh();
+    await expect(w.switchStorage({ kind: 'local' })).rejects.toThrow(/no wallet/);
+    expect(h.store.has(STORAGE)).toBe(false);
   });
 });
 
@@ -191,6 +261,14 @@ describe('deleteWalletFromDevice', () => {
     await w.deleteWalletFromDevice();
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
     for (const k of ALL) expect(h.store.has(k)).toBe(false);
+  });
+
+  it('closes and deletes the database on this phone', async () => {
+    h.store.set(STORAGE, 'local');
+    const w = await withWallet();
+    await w.deleteWalletFromDevice();
+    expect(h.destroy).toHaveBeenCalledTimes(1);
+    expect(h.deleteDatabaseAsync).toHaveBeenCalledWith('assert-wallet-test.db');
   });
 
   it('a failed unlock deletes nothing', async () => {

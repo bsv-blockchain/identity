@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard } from '@/components/home/IdentityCard';
@@ -43,23 +43,25 @@ export default function Home() {
     useCallback(() => {
       clearFlow();
       if (takeDroppedNotice()) setNotice(true);
-      // The Settings > Testing choice may have changed while away.
+      // The Settings > Testing choices may have changed while away.
       currentIssuer().then(setIssuer, () => setIssuer('self'));
+      // On focus too, not only at mount: Settings > Wallet storage can reopen the wallet elsewhere.
+      // loadWallet() is cached once open, so this costs nothing after the first time.
+      loadWallet()
+        .then(({ wallet }) => {
+          // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
+          settlePendingQuietly(wallet).then(() => {
+            if (takeDroppedNotice()) setNotice(true);
+          });
+          return wallet.getPublicKey({ identityKey: true });
+        })
+        .then(({ publicKey }) => {
+          setIdentityKey(publicKey);
+          setError(null);
+        })
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open your wallet.'));
     }, [])
   );
-
-  useEffect(() => {
-    loadWallet()
-      .then(({ wallet }) => {
-        // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
-        settlePendingQuietly(wallet).then(() => {
-          if (takeDroppedNotice()) setNotice(true);
-        });
-        return wallet.getPublicKey({ identityKey: true });
-      })
-      .then(({ publicKey }) => setIdentityKey(publicKey))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open your wallet.'));
-  }, []);
 
   const ready = identityKey !== null && held !== null;
   // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
