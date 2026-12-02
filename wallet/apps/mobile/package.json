@@ -52,7 +52,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "eas-build-pre-install": "node scripts/eas-reader-access.mjs"
+    "eas-build-pre-install": "mkdir -p ~/.ssh && cp \"$READER_DEPLOY_KEY\" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519 && ssh-keyscan github.com >> ~/.ssh/known_hosts"
   },
   "private": true
 }

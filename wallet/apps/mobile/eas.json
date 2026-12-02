@@ -31,5 +31,16 @@
         "EXPO_PUBLIC_CHAIN": "test"
       }
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "REPLACE_WITH_ASC_APP_ID",
+        "appleTeamId": "SV8SWTHA2H",
+        "ascApiKeyId": "REPLACE_WITH_ASC_API_KEY_ID",
+        "ascApiKeyIssuerId": "296a2a8a-ed8d-466f-967c-6c8e59100f5e",
+        "ascApiKeyPath": ".eas/credentials/AuthKey.p8"
+      }
+    }
   }
 }

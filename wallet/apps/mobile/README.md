@@ -127,12 +127,12 @@ The full uploader checklist (reader repo access, master list, certifier and stor
 
 ### EAS builds
 
-`.eas/workflows/release.yml` (EAS Workflows, the bsv-ticker setup) builds an Android APK for testers (`preview` profile) and an iOS store build sent to TestFlight (`production`) on every push to `main` that touches `wallet/`. Lint, types and tests run on the pull request instead (`.github/workflows/wallet-check.yml`). It needs, once:
+`.eas/workflows/release.yml` (EAS Workflows, after bsv-ticker's) builds an Android APK for testers (`preview` profile) and an iOS store build, submitted to TestFlight (`production`), on every push to `main` that touches `wallet/`. Android is not submitted: there is no Google Play app. Lint, types and tests run on the pull request instead (`.github/workflows/wallet-check.yml`). It needs:
 
-- the identity repo linked to the EAS project `@bsvb/assert-identity` (Expo GitHub app, installed by an org admin);
-- `READER_REPO_TOKEN` as a secret in the EAS `preview` and `production` environments: `scripts/eas-reader-access.mjs` (`eas-build-pre-install`) uses it to fetch the private passport reader, as the PR check does;
+- the identity repo linked to the EAS project `@bsvb/assert-identity` (done);
+- `READER_DEPLOY_KEY`, a read-only deploy key for the private passport reader: a file secret in the EAS `preview` and `production` environments, copied to `~/.ssh` by `eas-build-pre-install`, and a GitHub secret for the PR check (`webfactory/ssh-agent`). The lockfile fetches the reader over `git+ssh`;
 - `ASSERT_BUNDLE_ID` and `ASSERT_ANDROID_PACKAGE` in those environments, plus the optional storage and certifier variables above;
-- for TestFlight, the App Store Connect app for the bundle id and an App Store Connect API key in the EAS credentials (`eas credentials`).
+- for TestFlight (not set up yet): the App Store Connect app for the bundle id, its id as `ascAppId` and the API key's id as `ascApiKeyId` in `eas.json` `submit.production.ios` (both `REPLACE_WITH_…` for now), and the key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment. `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
 
 Run it by hand with `npx eas-cli@latest workflow:run .eas/workflows/release.yml`, or build one platform with `eas build --profile preview --platform android`.
 
