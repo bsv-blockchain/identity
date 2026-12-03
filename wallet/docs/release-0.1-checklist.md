@@ -54,7 +54,7 @@ The uploader builds and uploads under their own Apple Developer account. Interna
 ### Apple and build setup
 
 1. In the Apple Developer portal, the App ID's Capabilities list shows "NFC Tag Reading" enabled. Regenerate the provisioning profile afterwards.
-2. `ASSERT_BUNDLE_ID` is set by the uploader to their real bundle ID (default `org.bsvassociation.assert.dev` is not theirs). It must match the App ID from step 1.
+2. The App ID from step 1 is `org.bsvblockchain.assert`, the `ASSERT_BUNDLE_ID` set in the `production` profile of `apps/mobile/eas.json`. Other profiles fall back to `org.bsvassociation.assert.dev`.
 3. The builder has read access to the private `bsv-blockchain/expo-nfc-passport-reader` repo. The lockfile uses the `git+ssh` form, so an SSH key with access to that repo must be available to the build. For `--local` builds, the uploader's own SSH key is used. For EAS cloud builds see the note under step 7.
 4. `apps/mobile/assets/master-list/masterList.pem` exists at build time. It is gitignored and not in the repo, so the uploader must receive it separately. The certifier's `CSCA_PEM_PATH` must point to the same CSCA set, otherwise the phone and the certifier disagree on who the issuer is. Possible sources: the ICAO PKD (requires participant registration), national publications of master lists, or the BSI (German) aggregate list. Licensing of the ICAO list is unresolved, and the choice of source belongs to the project owner, not the uploader. Without the file the build still works, but the phone cannot confirm the issuing country.
 
@@ -66,7 +66,7 @@ The uploader builds and uploads under their own Apple Developer account. Interna
    | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier reachable from testers' phones over HTTPS on a public hostname (hosted, or a tunnel). `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. A LAN `http://` URL fails at the certificate step. Real passport data through a third-party tunnel needs your sign-off first. |
    | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to the local wallet-infra storage on port 8098 |
    | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | The certifier's identity key (compressed public key, hex) |
-   | `ASSERT_BUNDLE_ID` | See step 2 |
+   | `ASSERT_BUNDLE_ID` | Already set in `eas.json` `production` (step 2); set it here only for a different App ID |
 
 6. Build (macOS with Xcode required; the `production` profile uses `ios.resourceClass: "m-medium"` for EAS cloud builds):
 

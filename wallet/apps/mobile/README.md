@@ -117,9 +117,9 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 ## TestFlight handoff
 
-`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). Required, with no default in the build: `ASSERT_BUNDLE_ID`. Optional: `EXPO_PUBLIC_WALLET_STORAGE_URL` (unset, the wallet keeps its data on the phone), and `EXPO_PUBLIC_CERTIFIER_URL` with `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` (leave both unset for a self-signed-only build). `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile of `eas.json` (the only non-secret default there).
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). `ASSERT_BUNDLE_ID` is `org.bsvblockchain.assert` in the `production` profile of `eas.json`; other profiles fall back to the dev id. Optional: `EXPO_PUBLIC_WALLET_STORAGE_URL` (unset, the wallet keeps its data on the phone), and `EXPO_PUBLIC_CERTIFIER_URL` with `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` (leave both unset for a self-signed-only build). `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile.
 
-1. Set the variables above, including `ASSERT_BUNDLE_ID` to the real bundle ID.
+1. Set the optional variables above.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
 3. `eas build -p ios --profile production` (only `development` is configured with a dev client; `production` sets `ios.resourceClass: "m-medium"`).
 
@@ -131,8 +131,8 @@ The full uploader checklist (reader repo access, master list, certifier and stor
 
 - the identity repo linked to the EAS project `@bsvb/assert-identity` (done);
 - `READER_DEPLOY_KEY`, a read-only deploy key for the private passport reader: a file secret in the EAS `preview` and `production` environments, copied to `~/.ssh` by `eas-build-pre-install`, and a GitHub secret for the PR check (`webfactory/ssh-agent`). The lockfile fetches the reader over `git+ssh`;
-- `ASSERT_BUNDLE_ID` and `ASSERT_ANDROID_PACKAGE` in those environments, plus the optional storage and certifier variables above;
-- for TestFlight (not set up yet): the App Store Connect app for the bundle id, its id as `ascAppId` and the API key's id as `ascApiKeyId` in `eas.json` `submit.production.ios` (both `REPLACE_WITH_…` for now), and the key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment. `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
+- `ASSERT_ANDROID_PACKAGE` in the `preview` environment, plus the optional storage and certifier variables above;
+- for TestFlight: the App Store Connect app for `org.bsvblockchain.assert`, its numeric Apple ID as `ascAppId` and the API key's 10-character Key ID as `ascApiKeyId` in `eas.json` `submit.production.ios` (both `REPLACE_WITH_…` for now), and the key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment (done). `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
 
 Run it by hand with `npx eas-cli@latest workflow:run .eas/workflows/release.yml`, or build one platform with `eas build --profile preview --platform android`.
 

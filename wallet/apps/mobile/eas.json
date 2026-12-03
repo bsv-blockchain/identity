@@ -28,7 +28,8 @@
         "resourceClass": "m-medium"
       },
       "env": {
-        "EXPO_PUBLIC_CHAIN": "test"
+        "EXPO_PUBLIC_CHAIN": "test",
+        "ASSERT_BUNDLE_ID": "org.bsvblockchain.assert"
       }
     }
   },
