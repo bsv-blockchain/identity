@@ -12,6 +12,8 @@ import * as SQLite from 'expo-sqlite';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
 import type { StorageChoice } from '../storage/choice';
+import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
+import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { localDatabaseName, openLocalStorage } from '../storage/local';
 import { backupConfirmed, setBackupConfirmed } from './backupGate';
 import { WalletKeyUnreadable, appLevelCheck, destroyVault, hasVault, provision, recheck, sealedDelete, unlock } from './keyVault';
@@ -105,7 +107,9 @@ async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
   const services = new Services(c);
   const wallet = new Wallet(signer, services);
   if (storage.kind === 'local') {
-    const local = await openLocalStorage(c, keyDeriver.identityKey, services);
+    const dbKey = walletDatabaseKey(rootKeyHex);
+    await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey);
+    const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
     await storageManager.addWalletStorageProvider(local);
     return { wallet, isNew, storage, close: () => local.destroy() };
   }
@@ -190,6 +194,9 @@ export async function deleteWalletFromDevice(): Promise<void> {
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
+  // This wallet's encrypted file, and the plain one from before encryption if it is still here.
+  const identity = await markerIdentity();
+  if (identity !== null && identity !== '1') await SQLite.deleteDatabaseAsync(walletDatabaseName(chain(), identity)).catch(() => {});
   await SQLite.deleteDatabaseAsync(localDatabaseName(chain())).catch(() => {});
   await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
   await destroyVault();

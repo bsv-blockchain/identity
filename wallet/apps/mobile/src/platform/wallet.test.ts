@@ -1,6 +1,7 @@
 import { PrivateKey } from '@bsv/sdk';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 
 const h = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -14,6 +15,7 @@ const h = vi.hoisted(() => ({
   openLocalStorage: vi.fn(),
   destroy: vi.fn(),
   deleteDatabaseAsync: vi.fn(),
+  migrateLegacyDatabase: vi.fn(),
   clientUrls: [] as string[],
   builds: 0,
 }));
@@ -69,6 +71,8 @@ vi.mock('../storage/local', () => ({
   openLocalStorage: h.openLocalStorage,
 }));
 
+vi.mock('../storage/legacyDb', () => ({ migrateLegacyDatabase: h.migrateLegacyDatabase }));
+
 vi.mock('expo-sqlite', () => ({
   deleteDatabaseAsync: async (name: string) => {
     h.calls.push(`delete db ${name}`);
@@ -110,6 +114,7 @@ beforeEach(() => {
   h.destroy.mockReset().mockResolvedValue(undefined);
   h.openLocalStorage.mockReset().mockResolvedValue({ destroy: h.destroy });
   h.deleteDatabaseAsync.mockReset().mockResolvedValue(undefined);
+  h.migrateLegacyDatabase.mockReset().mockResolvedValue('none');
   h.clientUrls = [];
   process.env.EXPO_PUBLIC_WALLET_STORAGE_URL = 'https://storage.test';
   delete process.env.EXPO_PUBLIC_CHAIN;
@@ -271,12 +276,16 @@ describe('wallet storage', () => {
     expect(h.openLocalStorage).not.toHaveBeenCalled();
   });
 
-  it('keeps the data on this phone when the build has no storage URL', async () => {
+  it('keeps the data on this phone when the build has no storage URL: the legacy file is migrated, then the per-key encrypted one opened', async () => {
     delete process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;
     const w = await fresh();
     const { storage } = await w.loadOrCreateWallet();
     expect(storage).toEqual({ kind: 'local' });
-    expect(h.openLocalStorage).toHaveBeenCalledTimes(1);
+    const root = await vaultRoot();
+    const name = walletDatabaseName('test', identityOf(root));
+    expect(h.migrateLegacyDatabase).toHaveBeenCalledWith('test', name, walletDatabaseKey(root));
+    expect(h.openLocalStorage).toHaveBeenCalledWith('test', identityOf(root), expect.anything(), walletDatabaseKey(root));
+    expect(h.migrateLegacyDatabase.mock.invocationCallOrder[0]).toBeLessThan(h.openLocalStorage.mock.invocationCallOrder[0]!);
     expect(h.clientUrls).toEqual([]);
   });
 
@@ -363,12 +372,17 @@ describe('deleteWalletFromDevice', () => {
 
   it('rechecks, then removes state, database, marker, and the vault last', async () => {
     const w = await withWallet();
+    const root = await vaultRoot();
+    h.getSecret.mockClear();
+    h.calls = [];
     await w.deleteWalletFromDevice();
     expect(h.getSecret).toHaveBeenCalledTimes(1);
     const at = (s: string) => h.calls.indexOf(s);
+    const db = `delete db ${walletDatabaseName('test', identityOf(root))}`;
     expect(at(`delete ${CONFIRMED}`)).toBeGreaterThanOrEqual(0);
-    expect(at(`delete ${CONFIRMED}`)).toBeLessThan(at('delete db assert-wallet-test.db'));
-    expect(at('delete db assert-wallet-test.db')).toBeLessThan(at(`delete ${MARKER}`));
+    expect(at(`delete ${CONFIRMED}`)).toBeLessThan(at(db));
+    expect(at(db)).toBeLessThan(at(`delete ${MARKER}`));
+    expect(at('delete db assert-wallet-test.db')).toBeGreaterThanOrEqual(0);
     expect(at(`delete ${MARKER}`)).toBeLessThan(at('delete kek'));
     expect(at('delete kek')).toBeLessThan(at(`delete ${SENTINEL}`));
     expect([...h.store.keys()]).toEqual([STORAGE]);

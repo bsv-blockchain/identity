@@ -33,7 +33,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-camera', { cameraPermission: 'Assert scans your passport photo page to read the document.', microphonePermission: false }],
     'expo-secure-store',
     // The wallet's local storage (src/storage/sqlite), the default when no storage server is set.
-    'expo-sqlite',
+    // SQLCipher: the wallet database is encrypted (key derived from the wallet key, src/secrets/dbKey.ts).
+    ['expo-sqlite', { useSQLCipher: true }],
     // App-level unlock before the wallet key is used or the phrase shown (NSFaceIDUsageDescription).
     ['expo-local-authentication', { faceIDPermission: 'Assert uses Face ID to unlock your wallet.' }],
     'expo-dev-client',
