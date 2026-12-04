@@ -194,3 +194,86 @@ describe('upgrade and destroy', () => {
     expect(await v.currentPolicy()).toBeNull();
   });
 });
+
+describe('checkpoint A findings', () => {
+  it('an unavailable keystore error is not reported as an unreadable wallet', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    v.forgetUnlock();
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error('lockout'), { code: 'unavailable' }));
+    const e = await v.unlock('Unlock').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e).not.toBeInstanceOf(v.WalletKeyUnreadable);
+  });
+
+  it('a corrupt sentinel still counts as a vault, and unlock reports it unreadable', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    v.forgetUnlock();
+    h.store.set('assert.vault', 'not json');
+    expect(await v.hasVault()).toBe(true);
+    await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.WalletKeyUnreadable);
+  });
+
+  it('provision refuses to overwrite an existing vault unless asked to replace it', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    await expect(v.provision('11'.repeat(32))).rejects.toBeInstanceOf(v.VaultExists);
+    await v.provision('11'.repeat(32), { replace: true });
+    v.forgetUnlock();
+    expect(await v.unlock('Unlock')).toBe('11'.repeat(32));
+  });
+
+  it('two unlocks at once share one OS check', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    v.forgetUnlock();
+    const [a, b] = await Promise.all([v.unlock('Unlock'), v.unlock('Unlock')]);
+    expect(a).toBe(ROOT);
+    expect(b).toBe(ROOT);
+    expect(h.getSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it('an upgrade keeps the KEK: the envelope and sealed values are untouched', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    await v.sealedSet('didState', 'state');
+    const envelope = h.store.get('assert.rootKeyEnvelope');
+    const sealed = h.store.get('assert.didState.sealed');
+    h.level = 'protected';
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(await v.currentPolicy()).toBe('protected');
+    expect(h.store.get('assert.rootKeyEnvelope')).toBe(envelope);
+    expect(h.store.get('assert.didState.sealed')).toBe(sealed);
+    expect(await v.sealedGet('didState')).toBe('state');
+  });
+
+  it('a failed upgrade still unlocks, and keeps the old protection', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    h.level = 'protected';
+    h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(await v.currentPolicy()).toBe('degraded');
+    v.forgetUnlock();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+  });
+
+  it('a dev-plain vault in a release build asks the app-level check and upgrades to degraded', async () => {
+    h.level = 'none';
+    setDev(true);
+    let v = await fresh();
+    await v.provision(ROOT);
+    h.level = 'degraded';
+    setDev(false);
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(h.authenticateAsync).toHaveBeenCalled();
+    expect(await v.currentPolicy()).toBe('degraded');
+  });
+});
+

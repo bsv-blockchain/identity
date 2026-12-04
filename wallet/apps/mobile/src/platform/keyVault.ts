@@ -1,8 +1,8 @@
+import { Utils } from '@bsv/sdk';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as Keystore from '../../modules/assert-keystore';
 import { generateKek, generateKekId, openSecret, sealSecret, type SecretName } from '../secrets/envelope';
-import { Utils } from '@bsv/sdk';
 
 /**
  * The wallet key at rest, after bsv-wallet's secrets scheme: a random key-encryption key (KEK)
@@ -11,17 +11,21 @@ import { Utils } from '@bsv/sdk';
  * (`src/secrets/envelope.ts`). The KEK is read once per app process; showing the recovery
  * phrase and deleting the wallet ask again (`recheck`).
  *
- * Policies: `protected` (the OS enforces the check), `degraded` (a screen lock exists but the OS
- * can't gate a key: the app-level prompt runs, and the app says so), `dev-plain` (dev builds on
- * a device without a screen lock only).
+ * Policies, weakest first: `dev-plain` (dev builds on a device without a screen lock),
+ * `degraded` (a screen lock exists but the OS can't gate a key: the app-level prompt runs, and
+ * the app says so), `protected` (the OS enforces the check).
  *
- * Every KEK has its own keystore alias (`assert.kek.<id>`), so replacing one (an upgrade) writes
- * the new KEK and reseals before the old one is deleted. SECURITY: never log what passes here.
+ * The sentinel (`assert.vault`) names the KEK id, its policy and its keystore alias. It is the
+ * single commit point: an upgrade stores the same KEK under a stronger alias, switches the
+ * sentinel, then deletes the old alias, so the envelope and sealed values never change and an
+ * interrupted upgrade leaves the old vault working. Operations run one at a time.
+ *
+ * SECURITY: never log what passes through here.
  */
 
 export type VaultPolicy = 'protected' | 'degraded' | 'dev-plain';
 type SealedName = Exclude<SecretName, 'rootKey'>;
-type Sentinel = { v: 1; kekId: string; policy: VaultPolicy };
+type Sentinel = { v: 1; kekId: string; policy: VaultPolicy; alias: string };
 
 export class WalletKeyUnreadable extends Error {
   constructor() {
@@ -47,6 +51,12 @@ export class VaultLocked extends Error {
     this.name = 'VaultLocked';
   }
 }
+export class VaultExists extends Error {
+  constructor() {
+    super('This phone already has a wallet key.');
+    this.name = 'VaultExists';
+  }
+}
 
 const ENVELOPE = 'assert.rootKeyEnvelope';
 const SENTINEL = 'assert.vault';
@@ -58,10 +68,18 @@ const SEALED: Record<SealedName, { key: string; legacy: string }> = {
 const STORE: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 // Where the legacy plain wallet state was written (src/platform/secureStore.ts stateOptions).
 const LEGACY: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY };
+const RANK: Record<VaultPolicy, number> = { 'dev-plain': 0, degraded: 1, protected: 2 };
 
 let held: { kek: number[]; kekId: string } | null = null;
 
-const kekAlias = (kekId: string) => `assert.kek.${kekId}`;
+// One vault operation at a time: two prompts at once cancel each other on Android, and two
+// upgrades at once could leave the sentinel and the keystore disagreeing.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const run = queue.then(f, f);
+  queue = run.catch(() => undefined);
+  return run;
+}
 
 function devBuild(): boolean {
   return typeof __DEV__ !== 'undefined' && __DEV__;
@@ -73,25 +91,34 @@ export function resolvePolicy(level: Keystore.KeystoreLevel, dev: boolean): Vaul
   return dev ? 'dev-plain' : null;
 }
 
+/** The sentinel, null when there is none. A sentinel that exists but can't be parsed is unreadable, never "no vault". */
 async function readSentinel(): Promise<Sentinel | null> {
   const raw = await SecureStore.getItemAsync(SENTINEL, STORE);
   if (raw === null) return null;
+  let s: Partial<Sentinel> | null;
   try {
-    const s = JSON.parse(raw) as Sentinel;
-    return s?.v === 1 && typeof s.kekId === 'string' ? s : null;
+    s = JSON.parse(raw) as Partial<Sentinel>;
   } catch {
-    return null;
+    throw new WalletKeyUnreadable();
   }
+  if (s?.v !== 1 || typeof s.kekId !== 'string' || (s.policy !== 'protected' && s.policy !== 'degraded' && s.policy !== 'dev-plain')) {
+    throw new WalletKeyUnreadable();
+  }
+  return { v: 1, kekId: s.kekId, policy: s.policy, alias: typeof s.alias === 'string' ? s.alias : `assert.kek.${s.kekId}` };
 }
 
-/** Whether this phone has a sealed wallet key (no prompt). */
+function writeSentinel(s: Sentinel): Promise<void> {
+  return SecureStore.setItemAsync(SENTINEL, JSON.stringify(s), STORE);
+}
+
+/** Whether this phone has a wallet key, readable or not (no prompt). */
 export async function hasVault(): Promise<boolean> {
-  return (await readSentinel()) !== null;
+  return (await SecureStore.getItemAsync(SENTINEL, STORE)) !== null;
 }
 
-/** The protection this phone's wallet key has, or null when there is none (no prompt). */
+/** The protection this phone's wallet key has, or null when there is none or it is unreadable (no prompt). */
 export async function currentPolicy(): Promise<VaultPolicy | null> {
-  return (await readSentinel())?.policy ?? null;
+  return (await readSentinel().catch(() => null))?.policy ?? null;
 }
 
 /** App-level Face ID / fingerprint / passcode check; used where the OS can't gate the key. */
@@ -102,33 +129,34 @@ export async function appLevelCheck(promptMessage: string): Promise<void> {
   throw new UnlockCancelled();
 }
 
-async function putKek(policy: VaultPolicy, kekId: string, kek: number[], prompt: string): Promise<void> {
+async function putKek(policy: VaultPolicy, alias: string, kek: number[], prompt: string): Promise<void> {
   const hex = Utils.toHex(kek);
   if (policy === 'dev-plain') {
-    await SecureStore.setItemAsync(kekAlias(kekId), hex, STORE);
+    await SecureStore.setItemAsync(alias, hex, STORE);
     return;
   }
   try {
-    await Keystore.putSecret(kekAlias(kekId), hex, policy, prompt);
+    await Keystore.putSecret(alias, hex, policy, prompt);
   } catch (e) {
     throw mapKeystoreError(e);
   }
 }
 
 async function readKek(s: Sentinel, prompt: string): Promise<string | null> {
-  if (s.policy === 'dev-plain') return SecureStore.getItemAsync(kekAlias(s.kekId), STORE);
+  if (s.policy === 'dev-plain') return SecureStore.getItemAsync(s.alias, STORE);
   try {
-    return await Keystore.getSecret(kekAlias(s.kekId), prompt);
+    return await Keystore.getSecret(s.alias, prompt);
   } catch (e) {
     throw mapKeystoreError(e);
   }
 }
 
-async function deleteKek(s: Sentinel): Promise<void> {
-  if (s.policy === 'dev-plain') await SecureStore.deleteItemAsync(kekAlias(s.kekId), STORE);
-  else await Keystore.deleteSecret(kekAlias(s.kekId));
+async function deleteKek(policy: VaultPolicy, alias: string): Promise<void> {
+  if (policy === 'dev-plain') await SecureStore.deleteItemAsync(alias, STORE);
+  else await Keystore.deleteSecret(alias);
 }
 
+// `unavailable` (lockout, no activity, hardware) passes through as is: it is not a lost key.
 function mapKeystoreError(e: unknown): Error {
   const code = (e as { code?: unknown })?.code;
   if (code === 'cancelled') return new UnlockCancelled();
@@ -136,35 +164,51 @@ function mapKeystoreError(e: unknown): Error {
   return e instanceof Error ? e : new Error('The wallet key store is not available.');
 }
 
+/** Where the OS can't check the user itself, the app does, before the key is read. */
+async function appCheckIfNeeded(s: Sentinel, prompt: string): Promise<void> {
+  if (s.policy === 'degraded' || (s.policy === 'dev-plain' && !devBuild())) await appLevelCheck(prompt);
+}
+
 /**
  * Seals `rootKeyHex` under a new KEK and makes it this phone's wallet key. Writes the KEK, then
- * the envelope, then the sentinel, so an interrupted provision leaves no sentinel (no vault).
+ * the envelope, then the sentinel, so an interrupted provision leaves no sentinel. Refuses when
+ * a vault exists (readable or not) unless `replace` is set: an unreadable wallet is never
+ * silently replaced.
  */
-export async function provision(rootKeyHex: string, prompt = 'Protect your wallet key'): Promise<VaultPolicy> {
-  const policy = resolvePolicy(await Keystore.capability(), devBuild());
-  if (policy === null) throw new NoScreenLock();
-  const kek = generateKek();
-  const kekId = generateKekId();
-  await putKek(policy, kekId, kek, prompt);
-  await SecureStore.setItemAsync(ENVELOPE, JSON.stringify(sealSecret(kek, kekId, 'rootKey', rootKeyHex)), STORE);
-  await SecureStore.setItemAsync(SENTINEL, JSON.stringify({ v: 1, kekId, policy } satisfies Sentinel), STORE);
-  held = { kek, kekId };
-  return policy;
+export function provision(rootKeyHex: string, opts: { replace?: boolean; prompt?: string } = {}): Promise<VaultPolicy> {
+  return serial(async () => {
+    if (!opts.replace && ((await hasVault()) || (await SecureStore.getItemAsync(ENVELOPE, STORE)) !== null)) throw new VaultExists();
+    const old = opts.replace ? await readSentinel().catch(() => null) : null;
+    const policy = resolvePolicy(await Keystore.capability(), devBuild());
+    if (policy === null) throw new NoScreenLock();
+    const kek = generateKek();
+    const kekId = generateKekId();
+    const alias = `assert.kek.${kekId}`;
+    await putKek(policy, alias, kek, opts.prompt ?? 'Protect your wallet key');
+    await SecureStore.setItemAsync(ENVELOPE, JSON.stringify(sealSecret(kek, kekId, 'rootKey', rootKeyHex)), STORE);
+    await writeSentinel({ v: 1, kekId, policy, alias });
+    held = { kek, kekId };
+    if (old !== null) await deleteKek(old.policy, old.alias).catch(() => undefined);
+    return policy;
+  });
 }
 
 /** The root key. One OS check per app process; later calls reuse the KEK held in memory. */
-export async function unlock(prompt: string): Promise<string> {
-  const s = await readSentinel();
-  if (s === null) throw new WalletKeyUnreadable();
-  if (held === null || held.kekId !== s.kekId) {
-    if (s.policy === 'degraded') await appLevelCheck(prompt);
-    const hex = await readKek(s, prompt);
-    if (hex === null) throw new WalletKeyUnreadable();
-    held = { kek: Utils.toArray(hex, 'hex') as number[], kekId: s.kekId };
-  }
-  const rootKey = await openRootKey();
-  await upgradeIfNeeded(s, rootKey);
-  return rootKey;
+export function unlock(prompt: string): Promise<string> {
+  return serial(async () => {
+    const s = await readSentinel();
+    if (s === null) throw new WalletKeyUnreadable();
+    if (held === null || held.kekId !== s.kekId) {
+      await appCheckIfNeeded(s, prompt);
+      const hex = await readKek(s, prompt);
+      if (hex === null) throw new WalletKeyUnreadable();
+      held = { kek: Utils.toArray(hex, 'hex') as number[], kekId: s.kekId };
+    }
+    const rootKey = await openRootKey();
+    // Best effort: a failed or cancelled upgrade keeps the old protection and tries again next time.
+    await upgradeIfNeeded(s).catch(() => undefined);
+    return rootKey;
+  });
 }
 
 async function openRootKey(): Promise<string> {
@@ -180,32 +224,30 @@ async function openRootKey(): Promise<string> {
 
 /**
  * In a release build, a vault provisioned weaker than this phone can now do (a dev build's
- * dev-plain, or degraded before strong biometrics were enrolled) is resealed under a protected
- * KEK. New KEK and reseal first, sentinel switch next, old KEK deleted last.
+ * dev-plain, or degraded before strong biometrics were enrolled) moves the same KEK under the
+ * stronger protection: new alias, sentinel switch, old alias deleted.
  */
-async function upgradeIfNeeded(s: Sentinel, rootKey: string): Promise<void> {
-  if (devBuild() || s.policy === 'protected') return;
-  if ((await Keystore.capability()) !== 'protected') return;
-  const values: [SealedName, string][] = [];
-  for (const name of Object.keys(SEALED) as SealedName[]) {
-    const v = await sealedGet(name);
-    if (v !== null) values.push([name, v]);
-  }
-  await provision(rootKey);
-  for (const [name, v] of values) await sealedSet(name, v);
-  await deleteKek(s);
+async function upgradeIfNeeded(s: Sentinel): Promise<void> {
+  if (devBuild() || held === null) return;
+  const target = resolvePolicy(await Keystore.capability(), false);
+  if (target === null || RANK[target] <= RANK[s.policy]) return;
+  const alias = `assert.kek.${s.kekId}.${target}`;
+  await putKek(target, alias, held.kek, 'Protect your wallet key');
+  await writeSentinel({ v: 1, kekId: s.kekId, policy: target, alias });
+  await deleteKek(s.policy, s.alias).catch(() => undefined);
 }
 
 /** Fresh user check (showing the phrase): the OS reads the KEK again, or the app prompt where it can't. */
-export async function recheck(prompt: string): Promise<void> {
-  const s = await readSentinel();
-  if (s === null) throw new WalletKeyUnreadable();
-  if (s.policy === 'protected') {
-    if ((await readKek(s, prompt)) === null) throw new WalletKeyUnreadable();
-    return;
-  }
-  if (s.policy === 'degraded') await appLevelCheck(prompt);
-  // dev-plain: no screen lock to check against (dev builds only).
+export function recheck(prompt: string): Promise<void> {
+  return serial(async () => {
+    const s = await readSentinel();
+    if (s === null) throw new WalletKeyUnreadable();
+    if (s.policy === 'protected') {
+      if ((await readKek(s, prompt)) === null) throw new WalletKeyUnreadable();
+      return;
+    }
+    await appCheckIfNeeded(s, prompt);
+  });
 }
 
 export async function sealedGet(name: SealedName): Promise<string | null> {
@@ -232,13 +274,15 @@ export async function sealedDelete(name: SealedName): Promise<void> {
 }
 
 /** Removes the sealed key, the sealed state, the KEK and the sentinel (last). */
-export async function destroyVault(): Promise<void> {
-  const s = await readSentinel();
-  await SecureStore.deleteItemAsync(ENVELOPE, STORE);
-  for (const name of Object.keys(SEALED) as SealedName[]) await sealedDelete(name);
-  if (s !== null) await deleteKek(s);
-  await SecureStore.deleteItemAsync(SENTINEL, STORE);
-  held = null;
+export function destroyVault(): Promise<void> {
+  return serial(async () => {
+    const s = await readSentinel().catch(() => null);
+    await SecureStore.deleteItemAsync(ENVELOPE, STORE);
+    for (const name of Object.keys(SEALED) as SealedName[]) await sealedDelete(name);
+    if (s !== null) await deleteKek(s.policy, s.alias);
+    await SecureStore.deleteItemAsync(SENTINEL, STORE);
+    held = null;
+  });
 }
 
 /** Drops the KEK held in memory, so the next unlock asks the OS again. */
