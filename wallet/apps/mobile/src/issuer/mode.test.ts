@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkCertifierHealth, effectiveIssuer, issuerToggle, parseIssuerMode } from './mode';
+import { checkCertifierHealth, effectiveIssuer, fetchCertifierKey, issuerToggle, parseIssuerMode } from './mode';
 
 describe('parseIssuerMode', () => {
   it('reads a stored choice and defaults to self-signed', () => {
@@ -20,10 +20,11 @@ describe('effectiveIssuer', () => {
 });
 
 describe('issuerToggle', () => {
-  it('is locked on self-signed, with the reason, when the build has no certifier', () => {
+  it('is locked on self-signed when no certifier is set, and says where to set one', () => {
     const t = issuerToggle(false, 'unknown', true);
     expect(t.enabled).toBe(false);
-    expect(t.hint).toMatch(/EXPO_PUBLIC_CERTIFIER_URL/);
+    expect(t.hint).toMatch(/self-signed/);
+    expect(t.hint).toMatch(/Certifier/);
   });
 
   it('is locked while checking and when the certifier does not answer', () => {
@@ -74,5 +75,29 @@ describe('checkCertifierHealth', () => {
     const hang = (_u: string, init?: RequestInit) =>
       new Promise<Response>((_r, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
     expect(await checkCertifierHealth(url, hang, 20)).toBe(false);
+  });
+});
+
+describe('fetchCertifierKey', () => {
+  const url = 'https://cert.example.com';
+  const KEY = '0241b3e8e32a385c7c542a27eba10948f3000fbcc5d182bc0f4c016a04accda3a5';
+  const json = (body: unknown) => async () => new Response(JSON.stringify(body), { status: 200 });
+
+  it('returns the identity key /health reports', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ ok: true, identityKey: KEY }), { status: 200 }));
+    expect(await fetchCertifierKey(`${url}/`, f)).toBe(KEY);
+    expect(f).toHaveBeenCalledWith(`${url}/health`, expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('is null for a certifier that is down, too old to report a key, or reports a bad one', async () => {
+    expect(await fetchCertifierKey(url, json({ ok: true }))).toBeNull();
+    expect(await fetchCertifierKey(url, json({ ok: false, identityKey: KEY }))).toBeNull();
+    expect(await fetchCertifierKey(url, json({ ok: true, identityKey: 'nope' }))).toBeNull();
+    expect(await fetchCertifierKey(url, async () => new Response('', { status: 502 }))).toBeNull();
+    expect(
+      await fetchCertifierKey(url, async () => {
+        throw new TypeError('Network request failed');
+      })
+    ).toBeNull();
   });
 });

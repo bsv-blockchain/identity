@@ -4,10 +4,10 @@ import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type Verify
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
-import { certifierUrl } from '@/config';
 import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
+import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
 type Failure = { title: string; retry: VerifyRetry };
@@ -22,9 +22,10 @@ async function verifyAndAccept(): Promise<Failure | null> {
   if (read === null) return { title: 'Read your passport chip first', retry: 'chip' };
   try {
     const { wallet } = await loadWallet();
+    const { url } = await requireCertifier();
     const r = await verifyStep(wallet, {
       sponsored: getFlow().sponsored,
-      verify: () => verifyPassport(new AuthFetch(wallet), certifierUrl(), read),
+      verify: () => verifyPassport(new AuthFetch(wallet), url, read),
       onVerified: sponsored => setFlow({ sponsored }),
     });
     return r.ok ? null : verifyFailureMessage(r.reason);

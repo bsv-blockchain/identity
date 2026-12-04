@@ -4,10 +4,10 @@ import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } 
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
-import { certifierIdentityKey, certifierUrl } from '@/config';
 import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
 /**
@@ -30,12 +30,12 @@ export default function Certificate() {
     (async () => {
       try {
         const { wallet } = await loadWallet();
-        const url = certifierUrl();
+        const { url, identityKey } = await requireCertifier();
         const r = await certificateStep(wallet, {
           retry,
           verify: () => verifyPassport(new AuthFetch(wallet), url, read),
           acquire: async () =>
-            (await acquirePassportCertificate(wallet, url, certifierIdentityKey(), withDid(certifierClaims(read), did.did)))
+            (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
               .serialNumber,
         });
         if (cancelled) return;

@@ -31,9 +31,15 @@ Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid 
 Settings > Testing > Certificate issuer picks who signs the passport certificate (`src/issuer/mode.ts`, stored as `assert.issuerMode`, default self-signed):
 
 - **Self-signed**: after the chip read, `flow/self-signed` signs the certificate with the wallet's own key (`issueSelfSignedPassportCertificate` in identity-core, `acquireCertificate` with `direct`) and the DID is a local `did:key` for the DID subject key, not on chain. Nothing goes to a verification service and no sats are spent. The certificate's fields say `tier: '0'`, `paResult: 'self-signed'`, and its certifier is the holder's own identity key; the app shows it as Self-signed, never as Level 3.
-- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when the build has both `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY`, the wallet is on a storage server (below), and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which it is.
+- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when a certifier is set (below), the wallet is on a storage server (Wallet storage), and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which it is.
 
-So a TestFlight build without a certifier works self-signed, and setting the two variables in a later build makes the certifier available.
+## Certifier (testing and dev phase)
+
+Settings > Testing > Certifier sets which certifier the Certifier mode uses (`src/issuer/certifierChoice.ts`, stored as `assert.certifier`): none, or one the tester runs themselves (`services/certifier`), so each tester's passport goes only to their own server. With nothing set, the build's `EXPO_PUBLIC_CERTIFIER_URL` and `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` are the default, if both are set and valid.
+
+Saving reads the certifier's identity key from `GET <url>/health` and shows it in full, to check against the key the certifier logs at startup (`server.started`). The URL must be https on a public hostname (the `@bsv/sdk` issuance rule), so a certifier on your own machine needs a tunnel. With a real passport, use one that ends TLS on your machine (for example Tailscale Funnel, or your own domain and certificate): a quick `cloudflared` tunnel decrypts traffic at Cloudflare, and BRC-103 signs the requests but does not encrypt them, so the passport data in `/verify` would pass through in plaintext. Fine for the synthetic test passports, not for a real one. A real passport also needs the certifier to trust the real CSCA master list (`CSCA_PEM_PATH`, see Master list below), not the test CSCA.
+
+Every certifier key used is kept (`assert.knownCertifiers`), so certificates from an earlier certifier still list after switching. A TestFlight build without a certifier works self-signed until the tester sets one.
 
 ## Wallet storage (testing and dev phase)
 
@@ -108,7 +114,7 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
 | `EXPO_PUBLIC_WALLET_STORAGE_URL` | Optional. The storage server used until one is picked in Settings > Testing > Wallet storage; unset, the wallet keeps its data on the phone. wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). There is never a fallback to a public storage host. |
-| `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): without both, the build is locked on self-signed certificates (see Certificate issuer). Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
+| `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): the default for Settings > Certifier; without both, no certifier is set until the tester sets one. Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
 
 ## NFC config

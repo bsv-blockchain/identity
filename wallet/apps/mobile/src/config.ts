@@ -9,22 +9,5 @@ export function chain(): Chain {
   return c;
 }
 
-function required(name: string, value: string | undefined): string {
-  if (value === undefined || value === '') throw new Error(`${name} is not set. Set it and rebuild the bundle.`);
-  return value;
-}
-
-/** Certifier base URL (`/verify` and `/signCertificate` live under it). */
-export function certifierUrl(): string {
-  return required('EXPO_PUBLIC_CERTIFIER_URL', process.env.EXPO_PUBLIC_CERTIFIER_URL);
-}
-
-/** Certifier identity key (compressed public key, hex): the `certifier` of the issued certificate. */
-export function certifierIdentityKey(): string {
-  return required('EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY', process.env.EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY);
-}
-
-/** Whether this build has a certifier at all. Without one, certificates are self-signed (see src/issuer/mode.ts). */
-export function certifierConfigured(): boolean {
-  return Boolean(process.env.EXPO_PUBLIC_CERTIFIER_URL) && Boolean(process.env.EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY);
-}
+// The certifier (EXPO_PUBLIC_CERTIFIER_URL / _IDENTITY_KEY) is only the default for the
+// Settings > Testing choice: see src/platform/certifierStore.ts.

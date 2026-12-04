@@ -3,12 +3,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
-import { BadgeCheck, ChevronRight, Copy, Database, KeyRound, LifeBuoy, Moon, PlayCircle, Trash2, type ShieldCheck } from '@/components/icons';
-import { certifierConfigured, certifierUrl } from '@/config';
+import { BadgeCheck, ChevronRight, Copy, Database, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
+import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
 import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
 import { loadAppearance, saveAppearance } from '@/platform/appearance';
+import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { loadStorageChoice } from '@/platform/storageStore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
@@ -20,9 +21,6 @@ import { storageLabel, type StorageChoice } from '@/storage/choice';
  * recovery first. Rows for features 0.1 lacks (devices, who can check you, a passcode before
  * sharing) are left out rather than shown dead.
  */
-// Build-time config (EXPO_PUBLIC_* is inlined), so fixed for the app's life.
-const configured = certifierConfigured();
-
 export default function SettingsScreen() {
   const held = useHeldCertificates();
   const current = currentOf(held);
@@ -33,8 +31,11 @@ export default function SettingsScreen() {
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
-  const [health, setHealth] = useState<Health>(configured ? 'checking' : 'unknown');
+  const [health, setHealth] = useState<Health>('unknown');
   const [storage, setStorage] = useState<StorageChoice | null>(null);
+  // undefined until loaded; null when none is set.
+  const [certifier, setCertifier] = useState<Certifier | null | undefined>(undefined);
+  const configured = certifier != null;
   const remote = storage?.kind === 'remote';
   const toggle = issuerToggle(configured, health, remote);
   // Locked means self-signed, whatever was stored: the flow does the same (currentIssuer).
@@ -55,12 +56,19 @@ export default function SettingsScreen() {
         .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
         .then(({ publicKey }) => live && setIdentityKey(publicKey))
         .catch(() => {});
-      if (configured) {
+      // Here too: Certifier may have just been changed.
+      loadCertifier().then((c) => {
+        if (!live) return;
+        setCertifier(c);
+        if (c === null) {
+          setHealth('unknown');
+          return;
+        }
         setHealth('checking');
-        checkCertifierHealth(certifierUrl()).then((up) => {
+        checkCertifierHealth(c.url).then((up) => {
           if (live) setHealth(up ? 'up' : 'down');
         });
-      }
+      });
       return () => {
         live = false;
       };
@@ -190,7 +198,7 @@ export default function SettingsScreen() {
         </Group>
 
         {/* Testing and dev phase only: where the wallet keeps its data, and who issues the passport certificate. */}
-        <Group title="Testing" footer={configured ? `Certifier: ${certifierUrl()}` : undefined}>
+        <Group title="Testing">
           <Row
             icon={Database}
             title="Wallet storage"
@@ -198,6 +206,16 @@ export default function SettingsScreen() {
             value={
               <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
                 {storage === null ? '…' : storageLabel(storage)}
+              </Text>
+            }
+          />
+          <Row
+            icon={ShieldQuestion}
+            title="Certifier"
+            onPress={() => router.push('/certifier')}
+            value={
+              <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
+                {certifier === undefined ? '…' : certifierLabel(certifier)}
               </Text>
             }
           />

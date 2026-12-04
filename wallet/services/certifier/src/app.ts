@@ -31,9 +31,11 @@ export function buildApp({ wallet, sponsor, claims, cscas, issuedPath }: AppDeps
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json({ limit: '256kb' }))
-  // Liveness only, for the app's issuer toggle: no auth, no data, nothing logged.
-  app.get('/health', (_req: Request, res: Response) => {
-    res.json({ ok: true })
+  // Liveness for the app's issuer toggle, plus the certifier's public identity key, which a
+  // tester's app reads when they set their own certifier. No auth, no other data, nothing logged.
+  app.get('/health', async (_req: Request, res: Response) => {
+    const { publicKey } = await wallet.getPublicKey({ identityKey: true })
+    res.json({ ok: true, identityKey: publicKey })
   })
   // BRC-103 mutual auth on every other route. No logger: the middleware stays silent.
   // No request-logging middleware anywhere: bodies carry PII.
