@@ -1,0 +1,69 @@
+/* Tailwind for NativeWind. Colours are the prototype's (prototype/app/globals.css) converted
+   oklch -> rgb with src/theme/oklch.ts, since React Native cannot parse oklch(). Dark values with
+   alpha (border, input) are blended over the dark background. Original oklch beside each. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 244 243 240; /* oklch(0.963 0.0035 84) */
+    --foreground: 38 38 40; /* oklch(0.27 0.004 286) */
+    --card: 255 255 255; /* oklch(1 0 0) */
+    --card-foreground: 38 38 40; /* oklch(0.27 0.004 286) */
+    --primary: 6 68 255; /* oklch(0.51 0.28 264) */
+    --primary-foreground: 252 252 252; /* oklch(0.99 0 0) */
+    --secondary: 232 231 228; /* oklch(0.928 0.004 84) */
+    --secondary-foreground: 41 41 43; /* oklch(0.28 0.004 286) */
+    --muted: 234 233 230; /* oklch(0.934 0.004 84) */
+    --muted-foreground: 99 99 104; /* oklch(0.5 0.008 286) */
+    --accent: 232 231 228; /* oklch(0.928 0.004 84) */
+    --accent-foreground: 41 41 43; /* oklch(0.28 0.004 286) */
+    --destructive: 220 38 39; /* oklch(0.577 0.215 27) */
+    --positive: 0 140 77; /* oklch(0.56 0.145 155) */
+    --positive-foreground: 250 250 250; /* oklch(0.985 0 0) */
+    --warning: 223 146 0; /* oklch(0.72 0.155 72) */
+    --border: 224 222 219; /* oklch(0.902 0.005 84) */
+    --input: 224 222 219; /* oklch(0.902 0.005 84) */
+    --ring: 50 106 217; /* oklch(0.55 0.18 262) */
+    --bolt: 6 68 255; /* oklch(0.51 0.28 264) */
+    --bolt-foreground: 252 252 252; /* oklch(0.99 0 0) */
+    --gold: 252 171 0; /* oklch(0.8 0.17 75) */
+    --gold-deep: 162 101 0; /* oklch(0.56 0.125 70) */
+    --brand-cyan: 64 233 255; /* oklch(0.86 0.135 208) */
+    --brand-deep: 19 26 148; /* oklch(0.33 0.19 268) */
+    --surface: 236 235 232; /* oklch(0.94 0.004 84) */
+    --surface-raised: 255 255 255; /* oklch(1 0 0) */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+    --background: 11 11 13; /* oklch(0.152 0.004 286) */
+    --foreground: 243 243 241; /* oklch(0.963 0.0025 84) */
+    --card: 22 22 25; /* oklch(0.202 0.005 286) */
+    --card-foreground: 243 243 241; /* oklch(0.963 0.0025 84) */
+    --primary: 14 133 255; /* oklch(0.63 0.21 256) */
+    --primary-foreground: 252 252 252; /* oklch(0.99 0 0) */
+    --secondary: 37 37 40; /* oklch(0.266 0.005 286) */
+    --secondary-foreground: 243 243 241; /* oklch(0.963 0.0025 84) */
+    --muted: 35 35 37; /* oklch(0.256 0.005 286) */
+    --muted-foreground: 152 152 156; /* oklch(0.68 0.006 286) */
+    --accent: 37 37 40; /* oklch(0.266 0.005 286) */
+    --accent-foreground: 243 243 241; /* oklch(0.963 0.0025 84) */
+    --destructive: 247 93 89; /* oklch(0.68 0.19 25) */
+    --positive: 66 203 128; /* oklch(0.75 0.16 155) */
+    --positive-foreground: 6 16 9; /* oklch(0.16 0.02 155) */
+    --warning: 252 171 0; /* oklch(0.8 0.17 75) */
+    --border: 33 33 35; /* oklch(1 0 0 / 9%) */
+    --input: 43 43 44; /* oklch(1 0 0 / 13%) */
+    --ring: 56 146 237; /* oklch(0.65 0.16 252) */
+    --bolt: 14 133 255; /* oklch(0.63 0.21 256) */
+    --bolt-foreground: 252 252 252; /* oklch(0.99 0 0) */
+    --gold: 252 171 0; /* oklch(0.8 0.17 75) */
+    --gold-deep: 252 171 0; /* oklch(0.8 0.17 75) */
+    --brand-cyan: 64 233 255; /* oklch(0.86 0.135 208) */
+    --brand-deep: 19 26 148; /* oklch(0.33 0.19 268) */
+    --surface: 21 21 23; /* oklch(0.196 0.005 286) */
+    --surface-raised: 27 27 29; /* oklch(0.222 0.005 286) */
+    }
+  }
+}

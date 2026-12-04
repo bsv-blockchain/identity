@@ -1,0 +1,47 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      }
+    },
+    "preview": {
+      "environment": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_CHAIN": "test"
+      }
+    },
+    "production": {
+      "environment": "production",
+      "autoIncrement": true,
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_CHAIN": "test",
+        "ASSERT_BUNDLE_ID": "org.bsvblockchain.assert"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6842668615",
+        "appleTeamId": "SV8SWTHA2H",
+        "ascApiKeyId": "8X2K2LCKY8",
+        "ascApiKeyIssuerId": "296a2a8a-ed8d-466f-967c-6c8e59100f5e",
+        "ascApiKeyPath": ".eas/credentials/AuthKey.p8"
+      }
+    }
+  }
+}

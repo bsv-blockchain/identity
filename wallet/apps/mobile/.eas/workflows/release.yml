@@ -1,0 +1,50 @@
+# EAS Workflows (run by Expo, not GitHub Actions), after bsv-blockchain/bsv-ticker's release.yml.
+# EAS environments need READER_DEPLOY_KEY (file secret, read by eas-build-pre-install);
+# preview also ASSERT_ANDROID_PACKAGE (the iOS bundle id is in eas.json); production also
+# ASC_API_KEY_P8 (the App Store
+# Connect .p8, written by scripts/prepare-submit-credentials.mjs), with the app and key ids in
+# eas.json submit.production.ios. Android is an internal APK only: there is no Google Play app.
+# Lint, types and tests run on the pull request (.github/workflows/wallet-check.yml), not here.
+# Run by hand with: npx eas-cli@latest workflow:run .eas/workflows/release.yml
+name: Test builds
+
+defaults:
+  image: sdk-57
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - wallet/**
+      - '!**/*.md'
+
+concurrency:
+  cancel_in_progress: true
+  group: ${{ workflow.filename }}-${{ github.ref }}
+
+jobs:
+  build_android:
+    name: Android APK for testers
+    type: build
+    params:
+      platform: android
+      profile: preview
+
+  build_ios:
+    name: iOS store build
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  submit_ios:
+    name: Submit to TestFlight
+    needs: [build_ios]
+    type: submit
+    environment: production
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
+    hooks:
+      after_checkout:
+        - run: node scripts/prepare-submit-credentials.mjs ios

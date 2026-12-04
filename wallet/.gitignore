@@ -1,0 +1,9 @@
+node_modules/
+.superpowers/
+.env
+ios/
+android/
+dist/
+**/assets/master-list/*.pem
+**/assets/master-list/*.ml
+services/certifier/data/

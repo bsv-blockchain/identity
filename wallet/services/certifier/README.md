@@ -1,0 +1,81 @@
+# certifier
+
+Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-verifying ICAO 9303 Passive Authentication.
+
+## Endpoints (all BRC-103 mutually authenticated except `/health`; unauthenticated requests get 401)
+
+`GET /health` answers `{ "ok": true, "identityKey": "<certifier public key>" }` without auth and without logging. The app's issuer toggle uses it to see the certifier is up, and Settings > Certifier reads the identity key from it when a tester sets their own certifier.
+
+- `POST /verify` `{ sodB64, mrz, claims: VerifiedClaims }`
+  - re-runs Passive Authentication against the CSCA list, then checks the claims against the MRZ
+    (issuing state, names, nationality, birth date, expiry; names compared in MRZ form, a truncated
+    name accepted by prefix only when the 39-char name field is full; full dates must match exactly,
+    with birth year 19yy if yy is above the current two-digit UTC year, else 20yy, and expiry 20yy).
+    A document whose expiry is before today (UTC) is rejected after PA with `document-expired`.
+  - ok: stores the claims in memory for 10 minutes under the caller's identity key and returns
+    `{ ok: true, payment }`. `payment` is a BRC-29 payment of 1000 sats to the caller
+    (`{ tx: AtomicBEEF, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex: 0 }`,
+    ready for `internalizeAction` with protocol `wallet payment`), or `null` when this process has
+    already paid (or attempted to pay) the caller's identity key or the same SOD (SHA-256 of the SOD
+    bytes, held in memory only), the daily cap (50 000 sats per UTC day) is reached, or the wallet
+    could not pay. A failed payment is not retried for that key or SOD.
+  - failure: HTTP 422 `{ ok: false, reason }`, reason one of `sod-unparseable`, `signature-invalid`,
+    `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `document-expired`,
+    `claims-mismatch`.
+    Malformed body: 400 `bad-request`.
+- `POST /signCertificate` — BRC-53 issuance (what `acquireCertificate({ acquisitionProtocol: 'issuance' })` calls).
+  Requires a prior successful `/verify` by the same identity key (else 422 `not-verified`); the
+  decrypted fields must equal those claims plus a valid `holderDid` (else 422 `claims-mismatch`).
+  Stored claims are consumed by the attempt.
+
+### `holderDid` is holder-asserted
+
+The `holderDid` field in the certificate is whatever DID the holder put in the request. The
+certifier checks its format only (`isValidDid`); it does not check that the holder controls that
+DID, or that the DID was created by the same wallet. In 0.1, verifiers must not treat `holderDid`
+as vouched for by the certifier: the certificate binds the passport claims to the holder's
+identity key (the certificate subject), not to the DID.
+
+## Privacy
+
+No request body, MRZ, SOD or claim value is logged, persisted or echoed in errors. Logs carry only an
+event name and the identity key / serial / DID. The only file written is `data/issued.jsonl`
+(`{ serialNumber, holderDid }` per line).
+
+## Run
+
+```sh
+cp .env.example .env   # set SERVER_PRIVATE_KEY, put the CSCA master list at CSCA_PEM_PATH
+pnpm --filter certifier dev
+```
+
+Startup needs the wallet storage server at `WALLET_STORAGE_URL` to be reachable (the wallet is
+made available against it before the HTTP server listens) and a parseable CSCA PEM; otherwise the
+process exits with an error. The wallet must hold funds (default change) for sponsor payments and
+the 1-sat revocation output of each certificate.
+
+### Your own certifier for the app
+
+A tester can point the app at their own certifier (Settings > Testing > Certifier in the app). The app needs https on a public hostname, so put this server behind a tunnel. With a real passport, the tunnel must end TLS on your own machine (for example Tailscale Funnel, or your own domain and certificate), not decrypt it on the way like a quick `cloudflared` tunnel does: BRC-103 signs requests but does not encrypt them, so `/verify` bodies would be readable there. Real passports also need the real CSCA master list at `CSCA_PEM_PATH` (see the app README, Master list); the test CSCA trusts only the Utopia passports. Compare the identity key the app shows with the `server.started` log line. The app also needs its wallet on a storage server it can reach over https.
+
+## Test passports (local testing only)
+
+```sh
+CSCA_PEM_PATH=./test-passports/csca.pem pnpm --filter certifier dev   # trust the test CSCA for this run
+pnpm --filter certifier make:test-passports                           # regenerate (new CSCA + passports)
+```
+
+`test-passports/csca.pem` holds synthetic CSCAs for the fictional state Utopia (`C=UT`), and `apps/mobile/src/dev/testPassports.json` holds passports signed under them (ICAO specimen data, from `test/fixtures/makeSod.ts`). The signing keys are discarded when the script exits, so nobody can sign more passports under this CSCA. `server.ts` refuses to start with `CHAIN=main` if `CSCA_PEM_PATH` holds any `C=UT` CSCA. `test/testPassports.test.ts` checks that the committed passports pass Passive Authentication and the MRZ claim check. The sponsor pays each SOD once per process, so each passport gives one funded run until a restart.
+
+## Funding the wallet
+
+```sh
+pnpm --filter certifier fund:address            # fresh address of the certifier wallet
+pnpm --filter certifier fund:sweep <address>    # take what was sent there into the wallet
+```
+
+Both read `SERVER_PRIVATE_KEY`, `CHAIN` and `WALLET_STORAGE_URL` from `.env`. Each address is a BRC-29 key of the wallet with a random derivation, stored in `data/funding.json` (gitignored); the sweep needs that entry, so keep the file until the address is swept. The sweep reads the address's coins from WhatsOnChain, internalizes each paying transaction as a `wallet payment` into default change (labelled `certifier funding`) and records the outputs, so re-running it is safe. An address made on one `CHAIN` is refused on the other.
+
+## Live testnet end-to-end (`scripts/e2e-testnet.ts`)
+
+A manual check, not a package script: see the header of `scripts/e2e-testnet.ts` for the steps (local storage, funded `CHAIN=test` wallet, and an HTTPS tunnel, since `@bsv/sdk` only issues from an HTTPS public hostname). It runs the app's identity-core client against an in-process certifier that trusts a synthetic CSCA generated for the run, prints txids and the certificate serial, never claim values, and records issued certificates in a temp directory, not `data/issued.jsonl`.
