@@ -9,3 +9,8 @@ allowBuilds:
 # Hoisted: the isolated layout nests native modules ~75 chars deeper, which pushes their Android
 # CMake/ninja build paths past the Windows 260-char limit.
 nodeLinker: hoisted
+
+# pnpm 11 installs before every `pnpm run` by default. On EAS that install runs before
+# `eas-build-pre-install` has put READER_DEPLOY_KEY in ~/.ssh, so the private reader's
+# git+ssh clone fails ("Host key verification failed"). Scripts run as in pnpm 10.
+verifyDepsBeforeRun: false
