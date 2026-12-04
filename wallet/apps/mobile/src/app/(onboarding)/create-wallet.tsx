@@ -1,12 +1,19 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Body, Button, Screen, Title } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { DEGRADED_COPY } from '@/onboarding/restore';
+import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
 
 export default function CreateWallet() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [degraded, setDegraded] = useState(false);
+
+  useEffect(() => {
+    capability().then((l) => setDegraded(l === 'degraded'), () => undefined);
+  }, []);
 
   async function start() {
     setBusy(true);
@@ -28,8 +35,10 @@ export default function CreateWallet() {
         <Body tone="muted">Assert keeps a private wallet on this phone. It holds the keys for your digital identity.</Body>
       </View>
       <Body>Next you will write down a 24-word recovery phrase. Keep it somewhere safe and offline.</Body>
+      {degraded && <Body tone="muted">{DEGRADED_COPY}</Body>}
       {error !== null && <Body tone="error">{error}</Body>}
       <Button label="Create my wallet" onPress={start} busy={busy} />
+      <TextButton label="I already have a wallet" onPress={() => router.push('/(onboarding)/restore')} disabled={busy} />
     </Screen>
   );
 }

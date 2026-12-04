@@ -12,6 +12,8 @@ import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type 
 import { loadAppearance, saveAppearance } from '@/platform/appearance';
 import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
+import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
+import { DEGRADED_COPY } from '@/onboarding/restore';
 import { loadStorageChoice } from '@/platform/storageStore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
 import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
@@ -34,6 +36,7 @@ export default function SettingsScreen() {
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>('unknown');
   const [storage, setStorage] = useState<StorageChoice | null>(null);
+  const [policy, setPolicy] = useState<VaultPolicy | null>(null);
   // undefined until loaded; null when none is set.
   const [certifier, setCertifier] = useState<Certifier | null | undefined>(undefined);
   const configured = certifier != null;
@@ -51,6 +54,9 @@ export default function SettingsScreen() {
       });
       loadStorageChoice().then((c) => {
         if (live) setStorage(c);
+      });
+      currentPolicy().then((p) => {
+        if (live) setPolicy(p);
       });
       // Here rather than at mount: Wallet storage may have just reopened the wallet.
       loadWallet()
@@ -141,7 +147,7 @@ export default function SettingsScreen() {
           />
         </Group>
 
-        <Group title="Privacy">
+        <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
           <Row
             icon={KeyRound}
             title="Identity key"
