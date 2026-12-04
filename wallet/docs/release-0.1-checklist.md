@@ -44,7 +44,7 @@ Same setup as Task 10, after completing the flow once so a certificate exists. T
 
 1. Home lists "Passport certificate" with a short serial. Force-quit, relaunch, unlock: the entry is still listed.
 2. Tap it. The screen shows your `did:bsv:…` (with "Test network — not a production did:bsv" on a testnet build), the "Created" and "Published" links, and the details you entered, labelled "Only you can read these details".
-3. Below that are exactly five rows: three with a tick ("Chip signature verified by Assert certifier", "Issued by a country we recognise", "Data not altered since issue") and two with a dash ("Chip freshness not proven (no Active Authentication)", "Does not prove you are the passport's holder"). The dashed rows are muted, not hidden.
+3. Below that are exactly five rows: three with a tick ("Chip signature verified by the certifier", "Issued by a country we recognise", "Data not altered since issue") and two with a dash ("Chip freshness not proven (no Active Authentication)", "Does not prove you are the passport's holder"). The dashed rows are muted, not hidden.
 4. Back to home. Under "Coming later" are three dashed cards: Share with a business, Recovery contacts, National eID providers. Each opens a greyed sketch with a "Coming later" badge; nothing on the sketch responds to taps.
 5. Nothing on these screens claims anonymity, unlinkability or zero-knowledge properties.
 

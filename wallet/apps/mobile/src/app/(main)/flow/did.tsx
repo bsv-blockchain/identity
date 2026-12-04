@@ -1,10 +1,10 @@
 import { Stack, router } from 'expo-router';
 import { createDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Text } from 'react-native';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { TxLink } from '@/components/TxLink';
+import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
 import { chain } from '@/config';
-import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
+import { TESTNET_LABEL } from '@/flow/explorer';
 import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -27,25 +27,12 @@ async function createOnce(): Promise<Created> {
   return creating;
 }
 
-function TxLink({ label, txid }: { label: string; txid: string }) {
-  const t = useTheme();
-  return (
-    <Text
-      accessibilityRole="link"
-      onPress={() => Linking.openURL(txUrl(chain(), txid))}
-      style={{ fontFamily: 'Chillax', fontSize: 14, color: t.primary }}
-    >
-      {label}: {txid.slice(0, 10)}…{txid.slice(-6)}
-    </Text>
-  );
-}
 
 /**
  * Creates the did:bsv (or resumes / returns the one already made: createDid
  * persists every stage in the keychain, so a force-quit here resumes on relaunch).
  */
 export default function Did() {
-  const t = useTheme();
   const { read, sponsored, did } = useFlowStore();
   const [error, setError] = useState<{ title: string; retry: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -84,16 +71,16 @@ export default function Did() {
     <Screen>
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Your DID</Title>
-      {chain() === 'test' && <Body color={t.onSurfaceMuted}>{TESTNET_LABEL}</Body>}
+      {chain() === 'test' && <Body tone="muted">{TESTNET_LABEL}</Body>}
       {did === null && error === null && (
         <>
           <Body>Creating your DID…</Body>
-          <ActivityIndicator color={t.primary} />
+          <Spinner />
         </>
       )}
       {error !== null && (
         <>
-          <Body color={t.error}>{error.title}</Body>
+          <Body tone="error">{error.title}</Body>
           {error.retry && (
             <Button
               label="Try again"
@@ -107,9 +94,7 @@ export default function Did() {
       )}
       {did !== null && (
         <>
-          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 14, color: t.onSurface }}>
-            {did.did}
-          </Text>
+          <Value>{did.did}</Value>
           <TxLink label="Created" txid={did.issuanceTxid} />
           <TxLink label="Published" txid={did.documentTxid} />
           <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />

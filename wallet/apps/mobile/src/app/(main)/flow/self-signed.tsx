@@ -1,8 +1,8 @@
 import { Stack } from 'expo-router';
 import { issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { View } from 'react-native';
+import { Body, Button, Label, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { loadWallet } from '@/platform/wallet';
@@ -35,7 +35,6 @@ function issue(read: PassportRead): Promise<Issued> {
  * goes to a verification service and nothing is put on chain.
  */
 export default function SelfSigned() {
-  const t = useTheme();
   const { read } = useFlowStore();
   const [issued, setIssued] = useState<Issued | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,12 +70,12 @@ export default function SelfSigned() {
       {issued === null && error === null && (
         <>
           <Body>Signing your certificate on this phone…</Body>
-          <ActivityIndicator color={t.primary} />
+          <Spinner />
         </>
       )}
       {error !== null && (
         <>
-          <Body color={t.error}>{error}</Body>
+          <Body tone="error">{error}</Body>
           <Button
             label="Try again"
             onPress={() => {
@@ -89,13 +88,11 @@ export default function SelfSigned() {
       {issued !== null && (
         <>
           <Body>Your self-signed passport certificate is in your wallet. No verification service has checked it.</Body>
-          <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Your local DID (not on the blockchain)</Text>
-          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 14, color: t.onSurface }}>
-            {issued.did}
-          </Text>
-          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>
-            Serial number: {issued.serial}
-          </Text>
+          <View className="gap-1.5">
+            <Label>Your local DID (not on the blockchain)</Label>
+            <Value>{issued.did}</Value>
+          </View>
+          <Value small>Serial number: {issued.serial}</Value>
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

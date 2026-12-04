@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { Page } from '@/components/Page';
+import { Spinner } from '@/components/ui';
 import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
@@ -76,6 +77,13 @@ export default function Home() {
 
         {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
         {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
+
+        {/* Listing decrypts each certificate through the wallet's storage: seconds on a storage server. */}
+        {!ready && error === null && (
+          <View accessibilityLabel="Loading your certificates" className="items-center py-16">
+            <Spinner />
+          </View>
+        )}
 
         {ready && <IdentityCard card={current?.card ?? null} />}
 

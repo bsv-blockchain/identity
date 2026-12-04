@@ -7,7 +7,7 @@ export type CheckRowData = { status: CheckStatus; label: string };
 // Exact copy. The two "notChecked" rows are always shown: hiding them would make a
 // tier-1 result look more complete than it is.
 export const CHECK_ROWS: readonly CheckRowData[] = [
-  { status: 'pass', label: 'Chip signature verified by Assert certifier' },
+  { status: 'pass', label: 'Chip signature verified by the certifier' },
   { status: 'pass', label: 'Issued by a country we recognise' },
   { status: 'pass', label: 'Data not altered since issue' },
   { status: 'notChecked', label: 'Chip freshness not proven (no Active Authentication)' },

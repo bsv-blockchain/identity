@@ -1,8 +1,7 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { ChevronLeft } from '@/components/icons';
-import { Page } from '@/components/Page';
+import { View } from 'react-native';
+import { Body, PhraseGrid, Screen, Title } from '@/components/ui';
 import { revealBackupPhrase } from '@/platform/wallet';
 
 /**
@@ -28,34 +27,13 @@ export default function RecoveryPhrase() {
   );
 
   return (
-    <Page contentContainerClassName="gap-5 px-4 pb-10 pt-4">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => router.back()}
-          className="size-9 items-center justify-center rounded-full bg-secondary/80"
-        >
-          <ChevronLeft className="text-foreground" size={18} />
-        </Pressable>
+    <Screen back>
         <View className="gap-2">
-          <Text className="font-heading text-[28px] font-semibold text-foreground">Recovery phrase</Text>
-          <Text className="text-[14px] leading-relaxed text-muted-foreground">
-            These 24 words are your wallet key. Anyone who has them controls your DID. Do not take a screenshot.
-          </Text>
+          <Title>Recovery phrase</Title>
+          <Body tone="muted">These 24 words are your wallet key. Anyone who has them controls your DID. Do not take a screenshot.</Body>
         </View>
-        {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
-        {words !== null && (
-          <View className="flex-row flex-wrap gap-2">
-            {words.map((w, i) => (
-              <View key={i} className="w-[31%] rounded-lg border border-border bg-card px-2.5 py-2">
-                <Text className="text-[15px] text-foreground">
-                  <Text className="text-muted-foreground">{i + 1}. </Text>
-                  {w}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-    </Page>
+        {error !== null && <Body tone="error">{error}</Body>}
+        {words !== null && <PhraseGrid words={words} />}
+    </Screen>
   );
 }

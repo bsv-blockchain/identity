@@ -1,12 +1,13 @@
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { CheckRow } from '@/components/CheckRow';
-import { Body, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { TxLink } from '@/components/TxLink';
+import { Body, Card, Label, Screen, Spinner, Title, Value } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { CHECK_ROWS, SELF_CHECK_ROWS, fieldRows, type FieldRow } from '@/certificate/display';
 import { chain } from '@/config';
-import { TESTNET_LABEL, txUrl } from '@/flow/explorer';
+import { TESTNET_LABEL } from '@/flow/explorer';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -24,7 +25,6 @@ type Loaded = {
  * held in component state only, and dropped when the screen unmounts. Nothing is stored or logged.
  */
 export default function CertificateScreen() {
-  const t = useTheme();
   const params = useLocalSearchParams<{ serial: string }>();
   const serial = decodeURIComponent(String(params.serial));
   const [data, setData] = useState<Loaded | null>(null);
@@ -60,41 +60,39 @@ export default function CertificateScreen() {
   }, [serial]);
 
   return (
-    <Screen>
+    <Screen back>
       <Stack.Screen options={{ headerShown: false }} />
       <Title>Passport certificate</Title>
-      {data === null && error === null && <ActivityIndicator color={t.primary} />}
-      {error !== null && <Body color={t.error}>{error}</Body>}
+      {data === null && error === null && <Spinner />}
+      {error !== null && <Body tone="error">{error}</Body>}
       {data !== null && (
         <>
-          <View style={{ gap: 4 }}>
-            <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Your DID</Text>
+          <View className="gap-1.5">
+            <Label>Your DID</Label>
             {data.did === null ? (
-              <Body color={t.onSurfaceMuted}>Not available on this phone.</Body>
+              <Body tone="muted">Not available on this phone.</Body>
             ) : (
-              <Text selectable style={{ fontFamily: 'Chillax', fontSize: 14, color: t.onSurface }}>
-                {data.did}
-              </Text>
+              <Value>{data.did}</Value>
             )}
             {data.selfSigned ? (
-              <Body color={t.onSurfaceMuted}>Self-signed: a local did:key, not on the blockchain</Body>
+              <Body tone="muted">Self-signed: a local did:key, not on the blockchain</Body>
             ) : (
-              chain() === 'test' && <Body color={t.onSurfaceMuted}>{TESTNET_LABEL}</Body>
+              chain() === 'test' && <Body tone="muted">{TESTNET_LABEL}</Body>
             )}
             {data.issuanceTxid !== null && <TxLink label="Created" txid={data.issuanceTxid} />}
             {data.documentTxid !== null && <TxLink label="Published" txid={data.documentTxid} />}
           </View>
 
           {data.rows.length > 0 && (
-            <View style={{ backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, padding: 16, gap: 10 }}>
-              <Text style={{ fontFamily: 'Chillax', fontSize: 13, color: t.onSurfaceMuted }}>Only you can read these details</Text>
+            <Card>
+              <Label>Only you can read these details</Label>
               {data.rows.map(r => (
-                <View key={r.label}>
-                  <Text style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>{r.label}</Text>
-                  <Text style={{ fontFamily: 'Chillax', fontSize: 16, color: t.onSurface }}>{r.value}</Text>
+                <View key={r.label} className="gap-0.5">
+                  <Text className="text-[12px] text-muted-foreground">{r.label}</Text>
+                  <Text className="text-[16px] text-foreground">{r.value}</Text>
                 </View>
               ))}
-            </View>
+            </Card>
           )}
 
           <View>
@@ -103,25 +101,10 @@ export default function CertificateScreen() {
             ))}
           </View>
 
-          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>
-            Serial number: {serial}
-          </Text>
+          <Value small>Serial number: {serial}</Value>
         </>
       )}
-      <TextButton label="Back" onPress={() => router.back()} />
     </Screen>
   );
 }
 
-function TxLink({ label, txid }: { label: string; txid: string }) {
-  const t = useTheme();
-  return (
-    <Text
-      accessibilityRole="link"
-      onPress={() => Linking.openURL(txUrl(chain(), txid))}
-      style={{ fontFamily: 'Chillax', fontSize: 14, color: t.primary }}
-    >
-      {label}: {txid.slice(0, 10)}…{txid.slice(-6)}
-    </Text>
-  );
-}

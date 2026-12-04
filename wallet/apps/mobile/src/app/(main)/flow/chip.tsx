@@ -3,7 +3,7 @@ import { Redirect, router } from 'expo-router';
 import { readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Image } from 'react-native';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { chipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
@@ -29,7 +29,6 @@ function readerError(e: unknown): { title: string; retry: ReaderRetry } {
 }
 
 export default function Chip() {
-  const t = useTheme();
   const { bacKey, read } = useFlowStore();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<{ title: string; retry: ReaderRetry } | null>(null);
@@ -71,7 +70,7 @@ export default function Chip() {
         {read.originalFacePhoto !== undefined && (
           <Image
             source={{ uri: `data:image/jpeg;base64,${read.originalFacePhoto}` }}
-            style={{ width: 120, height: 160, borderRadius: 8, alignSelf: 'center' }}
+            className="h-40 w-[120px] self-center rounded-lg"
             accessibilityLabel="Passport portrait"
           />
         )}
@@ -79,20 +78,20 @@ export default function Chip() {
           {read.firstName} {read.lastName}
         </Body>
         {verdict.kind === 'issuer-confirmed' && (
-          <Body color={t.success}>This phone confirmed the country that issued your passport.</Body>
+          <Body tone="success">This phone confirmed the country that issued your passport.</Body>
         )}
         {verdict.kind === 'issuer-unknown' && (
-          <Body color={t.onSurfaceMuted}>
+          <Body tone="muted">
             {issuer === 'certifier'
               ? "This phone couldn't establish who issued your passport. The verification service will check it next."
               : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read."}
           </Body>
         )}
-        {verdict.kind === 'signature-mismatch' && <Body color={t.error}>The chip&apos;s data doesn&apos;t match its signature.</Body>}
+        {verdict.kind === 'signature-mismatch' && <Body tone="error">The chip&apos;s data doesn&apos;t match its signature.</Body>}
         {verdict.canContinue ? (
           issuer !== null && (
             <>
-              <Body color={t.onSurfaceMuted}>{disclosure(issuer, host)}</Body>
+              <Body tone="muted">{disclosure(issuer, host)}</Body>
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
@@ -108,7 +107,7 @@ export default function Chip() {
     <Screen>
       <Title>Read the chip</Title>
       <Body>Close your passport and hold the top of your phone flat against the front cover. Keep it still until reading finishes.</Body>
-      {error !== null && <Body color={t.error}>{error.title}</Body>}
+      {error !== null && <Body tone="error">{error.title}</Body>}
       {error === null || error.retry === 'chip' ? (
         <Button label={reading ? 'Reading…' : error === null ? 'Start reading' : 'Try again'} onPress={start} disabled={reading} />
       ) : error.retry === 'scan' ? (

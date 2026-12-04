@@ -4,7 +4,7 @@ import { CHECK_ROWS, SELF_CHECK_ROWS, fieldRows, shortSerial } from './display';
 describe('CHECK_ROWS', () => {
   it('has the five rows verbatim, three passed and two not checked', () => {
     expect(CHECK_ROWS.map(r => [r.status, r.label])).toEqual([
-      ['pass', 'Chip signature verified by Assert certifier'],
+      ['pass', 'Chip signature verified by the certifier'],
       ['pass', 'Issued by a country we recognise'],
       ['pass', 'Data not altered since issue'],
       ['notChecked', 'Chip freshness not proven (no Active Authentication)'],

@@ -1,9 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
-import { ChevronLeft } from '@/components/icons';
-import { Page } from '@/components/Page';
-import { useTheme } from '@/components/ui';
+import { Alert, View } from 'react-native';
+import { Body, Button, Field, Screen, Segmented, Title } from '@/components/ui';
 import { certifierLabel, certifierUrlProblem, type Certifier } from '@/issuer/certifierChoice';
 import { fetchCertifierKey } from '@/issuer/mode';
 import { loadCertifier, saveCertifier } from '@/platform/certifierStore';
@@ -16,7 +14,6 @@ type Kind = 'none' | 'certifier';
  * /health and shown for the tester to check against the key the certifier logged at startup.
  */
 export default function CertifierScreen() {
-  const t = useTheme();
   const [current, setCurrent] = useState<Certifier | null | undefined>(undefined);
   const [kind, setKind] = useState<Kind>('none');
   const [url, setUrl] = useState('');
@@ -73,79 +70,52 @@ export default function CertifierScreen() {
   };
 
   return (
-    <Page contentContainerClassName="gap-5 px-4 pb-10 pt-4">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        onPress={() => router.back()}
-        className="size-9 items-center justify-center rounded-full bg-secondary/80"
-      >
-        <ChevronLeft className="text-foreground" size={18} />
-      </Pressable>
+    <Screen back>
       <View className="gap-2">
-        <Text className="font-heading text-[28px] font-semibold text-foreground">Certifier</Text>
-        <Text className="text-[14px] leading-relaxed text-muted-foreground">
+        <Title>Certifier</Title>
+        <Body tone="muted">
           The service that checks your passport and issues the certificate. Without one, certificates are self-signed and nothing leaves this phone.
-        </Text>
+        </Body>
       </View>
 
-      <View className="flex-row rounded-full bg-secondary p-1">
-        {(
-          [
-            { value: 'none', label: 'None' },
-            { value: 'certifier', label: 'My certifier' },
-          ] as const
-        ).map((o) => (
-          <Pressable
-            key={o.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: kind === o.value }}
-            onPress={() => {
-              setKind(o.value);
-              setError(null);
-            }}
-            className={kind === o.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
-          >
-            <Text className={kind === o.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>{o.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Segmented
+        options={[
+          { value: 'none', label: 'None' },
+          { value: 'certifier', label: 'My certifier' },
+        ]}
+        value={kind}
+        onChange={(v) => {
+          setKind(v);
+          setError(null);
+        }}
+      />
 
       {kind === 'certifier' && (
         <View className="gap-2">
-          <Text className="text-[13px] font-semibold text-foreground">Certifier address</Text>
-          <TextInput
+          <Field
+            label="Certifier address"
             value={url}
             onChangeText={(v) => {
               setUrl(v);
               setError(null);
             }}
             placeholder="https://certifier.example.com"
-            placeholderTextColor={t.onSurfaceMuted}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             inputMode="url"
-            className="rounded-xl border border-border bg-card px-3 py-2.5 text-[14px] text-foreground"
           />
-          <Text className="text-[12px] leading-relaxed text-muted-foreground">
+          <Body tone="muted">
             Your passport details are sent to this certifier. Use one you run yourself, on testnet. It needs https on a public hostname: with a real
             passport, use a tunnel that ends https on your own machine, not one that decrypts traffic on the way. The certifier also needs your wallet on a
             storage server (Wallet storage).
-          </Text>
+          </Body>
         </View>
       )}
 
-      {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
+      {error !== null && <Body tone="error">{error}</Body>}
 
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy || current === undefined}
-        onPress={() => void save()}
-        className="h-11 items-center justify-center rounded-full bg-bolt active:opacity-90"
-      >
-        {busy ? <ActivityIndicator color="#fff" /> : <Text className="text-[15px] font-semibold text-white">Save</Text>}
-      </Pressable>
-    </Page>
+      <Button label="Save" onPress={() => void save()} busy={busy} disabled={current === undefined} />
+    </Screen>
   );
 }

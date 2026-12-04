@@ -89,7 +89,7 @@ export default function Scan() {
     <Page
       scroll={false}
       footer={
-        <View style={{ padding: 24, gap: 12 }}>
+        <View className="gap-1 px-4 pb-4 pt-5">
           <Body>{ready ? message : 'Starting camera…'}</Body>
           <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
           <TextButton label="Cancel" onPress={exitFlow} />

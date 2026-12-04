@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
+import { Body, Button, Segmented, Title } from '@/components/ui';
 import { BadgeCheck, ChevronRight, Copy, Database, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -92,7 +93,7 @@ export default function SettingsScreen() {
 
   return (
     <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
-        <Text className="font-heading text-[28px] font-semibold text-foreground">Settings</Text>
+        <Title>Settings</Title>
 
         {/* who */}
         <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
@@ -175,24 +176,14 @@ export default function SettingsScreen() {
               <RowIcon icon={Moon} />
               <Text className="flex-1 text-[15px] font-medium text-foreground">Appearance</Text>
             </View>
-            <View className="flex-row rounded-full bg-secondary p-1">
-              {APPEARANCES.map((a) => (
-                <Pressable
-                  key={a.value}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: appearance === a.value }}
-                  onPress={() => {
-                    setAppearance(a.value);
-                    void saveAppearance(a.value);
-                  }}
-                  className={appearance === a.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
-                >
-                  <Text className={appearance === a.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>
-                    {a.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Segmented
+              options={APPEARANCES}
+              value={appearance}
+              onChange={(v) => {
+                setAppearance(v);
+                void saveAppearance(v);
+              }}
+            />
           </View>
           <Row icon={PlayCircle} title="Replay the introduction" onPress={() => router.push('/intro')} />
         </Group>
@@ -229,33 +220,22 @@ export default function SettingsScreen() {
                 </Pressable>
               )}
             </View>
-            <View className={toggle.enabled ? 'flex-row rounded-full bg-secondary p-1' : 'flex-row rounded-full bg-secondary p-1 opacity-60'}>
-              {(
-                [
-                  { value: 'self', label: 'Self-signed' },
-                  { value: 'certifier', label: 'Certifier' },
-                ] as const
-              ).map((o) => (
-                <Pressable
-                  key={o.value}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: shownIssuer === o.value, disabled: !toggle.enabled }}
-                  onPress={() => {
-                    if (!toggle.enabled) {
-                      Alert.alert('Certificate issuer', toggle.hint ?? '');
-                      return;
-                    }
-                    setIssuer(o.value);
-                    void saveIssuerMode(o.value);
-                  }}
-                  className={shownIssuer === o.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
-                >
-                  <Text className={shownIssuer === o.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>
-                    {o.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Segmented
+              options={[
+                { value: 'self', label: 'Self-signed' },
+                { value: 'certifier', label: 'Certifier' },
+              ]}
+              value={shownIssuer}
+              disabled={!toggle.enabled}
+              onChange={(v) => {
+                if (!toggle.enabled) {
+                  Alert.alert('Certificate issuer', toggle.hint ?? '');
+                  return;
+                }
+                setIssuer(v);
+                void saveIssuerMode(v);
+              }}
+            />
           </View>
         </Group>
 
@@ -268,16 +248,12 @@ export default function SettingsScreen() {
           <View className="w-full gap-4 rounded-3xl bg-background p-6">
             <View className="gap-2">
               <Text className="font-heading text-xl font-semibold text-foreground">{DELETE_COPY.title}</Text>
-              <Text className="text-[14px] leading-relaxed text-muted-foreground">{DELETE_COPY.body}</Text>
-              {deleteError !== null && <Text className="text-[13px] text-destructive">{deleteError}</Text>}
+              <Body tone="muted">{DELETE_COPY.body}</Body>
+              {deleteError !== null && <Body tone="error">{deleteError}</Body>}
             </View>
             <View className="gap-2">
-              <Pressable accessibilityRole="button" onPress={deleteEverything} className="h-11 items-center justify-center rounded-full bg-destructive active:opacity-90">
-                <Text className="text-[15px] font-semibold text-white">{DELETE_COPY.confirm}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => setConfirming(false)} className="h-11 items-center justify-center rounded-full bg-secondary">
-                <Text className="text-[15px] font-semibold text-foreground">{DELETE_COPY.keep}</Text>
-              </Pressable>
+              <Button label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
+              <Button label={DELETE_COPY.keep} variant="secondary" onPress={() => setConfirming(false)} />
             </View>
           </View>
         </View>

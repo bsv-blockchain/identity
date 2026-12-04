@@ -2,8 +2,7 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack, router } from 'expo-router';
 import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type VerifyRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { Body, Button, Screen, Spinner, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -47,7 +46,6 @@ function runOnce(): Promise<Failure | null> {
 }
 
 export default function Verifying() {
-  const t = useTheme();
   const { read } = useFlowStore();
   const [failure, setFailure] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -75,11 +73,11 @@ export default function Verifying() {
       {failure === null ? (
         <>
           <Body>The verification service is checking your passport&apos;s digital signature.</Body>
-          <ActivityIndicator color={t.primary} />
+          <Spinner />
         </>
       ) : (
         <>
-          <Body color={t.error}>{failure.title}</Body>
+          <Body tone="error">{failure.title}</Body>
           {failure.retry === 'verify' && (
             <Button
               label="Try again"

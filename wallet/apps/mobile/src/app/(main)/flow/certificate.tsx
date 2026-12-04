@@ -2,8 +2,7 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack } from 'expo-router';
 import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
-import { Body, Button, Screen, TextButton, Title, useTheme } from '@/components/ui';
+import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -16,7 +15,6 @@ import { loadWallet } from '@/platform/wallet';
  * holding and settling any sponsor payment that verify returns.
  */
 export default function Certificate() {
-  const t = useTheme();
   const { read, did } = useFlowStore();
   const [serial, setSerial] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,12 +65,12 @@ export default function Certificate() {
       {serial === null && error === null && (
         <>
           <Body>Requesting your certificate…</Body>
-          <ActivityIndicator color={t.primary} />
+          <Spinner />
         </>
       )}
       {error !== null && (
         <>
-          <Body color={t.error}>{error}</Body>
+          <Body tone="error">{error}</Body>
           <Button
             label="Try again"
             onPress={() => {
@@ -85,10 +83,8 @@ export default function Certificate() {
       )}
       {serial !== null && (
         <>
-          <Body color={t.success}>Your passport certificate is in your wallet.</Body>
-          <Text selectable style={{ fontFamily: 'Chillax', fontSize: 12, color: t.onSurfaceMuted }}>
-            Serial number: {serial}
-          </Text>
+          <Body tone="success">Your passport certificate is in your wallet.</Body>
+          <Value small>Serial number: {serial}</Value>
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

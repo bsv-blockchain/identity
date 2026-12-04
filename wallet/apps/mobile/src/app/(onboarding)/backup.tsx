@@ -1,11 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
-import { Body, Button, Screen, Title, useTheme } from '@/components/ui';
+import { View } from 'react-native';
+import { Body, Button, PhraseGrid, Screen, Title } from '@/components/ui';
 import { heldBackupPhrase } from '@/platform/wallet';
 
 export default function Backup() {
-  const t = useTheme();
   const [words, setWords] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,25 +22,13 @@ export default function Backup() {
 
   return (
     <Screen>
-      <Title>Your recovery phrase</Title>
-      <Body>Write these 24 words down, in order, on paper. Do not take a screenshot.</Body>
-      <Body color={t.error}>If you lose this phone and this phrase, your DID can never be changed or revoked.</Body>
-      {error !== null && <Body color={t.error}>{error}</Body>}
-      {words !== null && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {words.map((w, i) => (
-            <View
-              key={i}
-              style={{ width: '31%', backgroundColor: t.surface, borderColor: t.border, borderWidth: 1, borderRadius: 8, padding: 8 }}
-            >
-              <Text style={{ fontFamily: 'Chillax', fontSize: 15, color: t.onSurface }}>
-                <Text style={{ color: t.onSurfaceMuted }}>{i + 1}. </Text>
-                {w}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
+      <View className="gap-2">
+        <Title>Your recovery phrase</Title>
+        <Body tone="muted">Write these 24 words down, in order, on paper. Do not take a screenshot.</Body>
+      </View>
+      <Body tone="error">If you lose this phone and this phrase, your DID can never be changed or revoked.</Body>
+      {error !== null && <Body tone="error">{error}</Body>}
+      {words !== null && <PhraseGrid words={words} />}
       <Button
         label="I've written it down"
         onPress={() => router.push('/(onboarding)/confirm-backup')}

@@ -1,46 +1,208 @@
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, Text, useColorScheme } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
+import { ChevronLeft } from './icons';
 import { Page } from './Page';
+
+/**
+ * The shared building blocks every screen is made of, in the style the prototype ports set
+ * (Settings, Wallet storage, Certifier): Chillax headings, system-font body text, muted
+ * secondary text, rounded-full buttons in bolt blue, bordered cards. Use these rather than
+ * styling text or buttons inline, so the screens stay alike.
+ */
 
 export function useTheme(): ThemeTokens {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** The older screens' layout (24 padding, 16 gap) on the shared Page container. */
-export function Screen({ children }: { children: ReactNode }) {
-  return <Page contentContainerStyle={{ padding: 24, gap: 16 }}>{children}</Page>;
+/** A scrolling page with the standard padding and spacing; `back` adds the back button on top. */
+export function Screen({ children, back }: { children: ReactNode; back?: boolean | (() => void) }) {
+  return (
+    <Page contentContainerClassName="gap-5 px-4 pb-10 pt-4">
+      {back !== undefined && back !== false && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
+      {children}
+    </Page>
+  );
 }
 
-export function Title({ children }: { children: ReactNode }) {
-  const t = useTheme();
-  return <Text style={{ fontFamily: 'Chillax', fontSize: 28, color: t.onSurface }}>{children}</Text>;
-}
-
-export function Body({ children, color }: { children: ReactNode; color?: string }) {
-  const t = useTheme();
-  return <Text style={{ fontFamily: 'Chillax', fontSize: 16, lineHeight: 22, color: color ?? t.onSurface }}>{children}</Text>;
-}
-
-export function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  const t = useTheme();
+export function BackButton({ onPress }: { onPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={onPress}
-      disabled={disabled}
-      style={{ backgroundColor: t.primary, opacity: disabled ? 0.5 : 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' }}
+      accessibilityLabel="Back"
+      onPress={onPress ?? (() => router.back())}
+      className="size-9 items-center justify-center rounded-full bg-secondary/80"
     >
-      <Text style={{ fontFamily: 'Chillax', fontSize: 17, color: '#ffffff' }}>{label}</Text>
+      <ChevronLeft className="text-foreground" size={18} />
+    </Pressable>
+  );
+}
+
+export function Title({ children }: { children: ReactNode }) {
+  return <Text className="font-heading text-[28px] font-semibold text-foreground">{children}</Text>;
+}
+
+export type Tone = 'default' | 'muted' | 'success' | 'error';
+
+const TONE: Record<Tone, string> = {
+  default: 'text-foreground',
+  muted: 'text-muted-foreground',
+  success: 'text-positive',
+  error: 'text-destructive',
+};
+
+/** A paragraph. `muted` for explanations, `success` / `error` for outcomes. */
+export function Body({ children, tone = 'default' }: { children: ReactNode; tone?: Tone }) {
+  return <Text className={`text-[15px] leading-relaxed ${TONE[tone]}`}>{children}</Text>;
+}
+
+/** A small muted label above a value, or a footnote. */
+export function Label({ children }: { children: ReactNode }) {
+  return <Text className="text-[13px] font-semibold text-muted-foreground">{children}</Text>;
+}
+
+/** A value the user may want to copy (a DID, a serial number). */
+export function Value({ children, small }: { children: ReactNode; small?: boolean }) {
+  return (
+    <Text selectable className={small ? 'text-[12px] leading-relaxed text-muted-foreground' : 'text-[14px] leading-relaxed text-foreground'}>
+      {children}
+    </Text>
+  );
+}
+
+/** Inline link text, e.g. a transaction on the block explorer. */
+export function Link({ children, onPress }: { children: ReactNode; onPress: () => void }) {
+  return (
+    <Text accessibilityRole="link" onPress={onPress} className="text-[14px] font-medium text-bolt">
+      {children}
+    </Text>
+  );
+}
+
+const BUTTON: Record<'primary' | 'secondary' | 'destructive', { box: string; text: string }> = {
+  primary: { box: 'bg-bolt', text: 'text-white' },
+  secondary: { box: 'bg-secondary', text: 'text-foreground' },
+  destructive: { box: 'bg-destructive', text: 'text-white' },
+};
+
+export function Button({
+  label,
+  onPress,
+  disabled,
+  variant = 'primary',
+  busy,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'destructive';
+  /** Shows a spinner in place of the label. */
+  busy?: boolean;
+}) {
+  const s = BUTTON[variant];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled === true, busy: busy === true }}
+      onPress={onPress}
+      disabled={disabled === true || busy === true}
+      className={`h-11 items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
+    >
+      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`text-[15px] font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
   );
 }
 
 export function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={{ paddingVertical: 12, alignItems: 'center', opacity: disabled ? 0.5 : 1 }}>
-      <Text style={{ fontFamily: 'Chillax', fontSize: 16, color: t.primary }}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      className={`items-center py-3 ${disabled === true ? 'opacity-50' : ''}`}
+    >
+      <Text className="text-[15px] font-semibold text-bolt">{label}</Text>
     </Pressable>
+  );
+}
+
+/** The activity indicator, in the theme's primary colour (or white on a filled button). */
+export function Spinner({ light: onFill }: { light?: boolean }) {
+  const t = useTheme();
+  return <ActivityIndicator color={onFill === true ? '#ffffff' : t.primary} />;
+}
+
+/** A pill-shaped choice between two or three options. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  /** Still pressable (so a caller can explain why), but dimmed and reported as disabled. */
+  disabled?: boolean;
+}) {
+  return (
+    <View className={`flex-row rounded-full bg-secondary p-1 ${disabled === true ? 'opacity-60' : ''}`}>
+      {options.map((o) => (
+        <Pressable
+          key={o.value}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === o.value, disabled: disabled === true }}
+          onPress={() => onChange(o.value)}
+          className={value === o.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
+        >
+          <Text className={value === o.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** A text input, with an optional label above it. */
+export function Field({ label, ...input }: TextInputProps & { label?: string }) {
+  const t = useTheme();
+  const field = (
+    <TextInput
+      placeholderTextColor={t.onSurfaceMuted}
+      className="rounded-xl border border-border bg-card px-3 py-2.5 text-[15px] text-foreground"
+      {...input}
+    />
+  );
+  if (label === undefined) return field;
+  return (
+    <View className="gap-2">
+      <Text className="text-[13px] font-semibold text-foreground">{label}</Text>
+      {field}
+    </View>
+  );
+}
+
+/** A bordered surface grouping related content. */
+export function Card({ children, dashed }: { children: ReactNode; dashed?: boolean }) {
+  return (
+    <View className={dashed === true ? 'gap-3 rounded-2xl border border-dashed border-border p-4' : 'gap-3 rounded-2xl border border-border bg-card p-4'}>
+      {children}
+    </View>
+  );
+}
+
+/** The 24 recovery words, numbered, three to a row. */
+export function PhraseGrid({ words }: { words: string[] }) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {words.map((w, i) => (
+        <View key={i} className="w-[31%] rounded-lg border border-border bg-card px-2.5 py-2">
+          <Text className="text-[15px] text-foreground">
+            <Text className="text-muted-foreground">{i + 1}. </Text>
+            {w}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 }
