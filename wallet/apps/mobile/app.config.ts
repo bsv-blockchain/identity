@@ -10,6 +10,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     bundleIdentifier: process.env.ASSERT_BUNDLE_ID ?? 'org.bsvassociation.assert.dev',
     infoPlist: {
+      // Standard algorithms only (HTTPS, ECDSA, AES-GCM via @bsv/sdk), as in bsv-ticker and bsv-wallet.
+      ITSAppUsesNonExemptEncryption: false,
       // LAN http for dev services. Not the certifier: the SDK requires HTTPS on a public hostname for issuance.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
