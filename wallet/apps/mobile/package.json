@@ -18,7 +18,7 @@
     "expo-font": "~57.0.4",
     "expo-linking": "~57.0.14",
     "expo-local-authentication": "~57.0.3",
-    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f5f3aea",
+    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f5f3aeaf5098024b92cf5a4b7b777028fcbd99d0",
     "expo-router": "~57.0.32",
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.12",
@@ -51,8 +51,7 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "eas-build-pre-install": "mkdir -p ~/.ssh && cp \"$READER_DEPLOY_KEY\" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519 && ssh-keyscan github.com >> ~/.ssh/known_hosts"
+    "test": "vitest run"
   },
   "private": true
 }

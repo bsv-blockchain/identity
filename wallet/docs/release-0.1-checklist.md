@@ -56,7 +56,7 @@ The uploader builds and uploads under their own Apple Developer account. Interna
 
 1. In the Apple Developer portal, the App ID's Capabilities list shows "NFC Tag Reading" enabled. Regenerate the provisioning profile afterwards.
 2. The App ID from step 1 is `org.bsvblockchain.assert`, the `ASSERT_BUNDLE_ID` set in the `production` profile of `apps/mobile/eas.json`. Other profiles fall back to `org.bsvassociation.assert.dev`.
-3. The builder has read access to the private `bsv-blockchain/expo-nfc-passport-reader` repo. The lockfile uses the `git+ssh` form, so an SSH key with access to that repo must be available to the build. For `--local` builds, the uploader's own SSH key is used. For EAS cloud builds see the note under step 7.
+3. The passport reader (`bsv-blockchain/expo-nfc-passport-reader`) is public and installed as an HTTPS tarball pinned to a commit; builds need no access setup.
 4. `apps/mobile/assets/master-list/masterList.pem` exists at build time. It is gitignored and not in the repo, so the uploader must receive it separately. The certifier's `CSCA_PEM_PATH` must point to the same CSCA set, otherwise the phone and the certifier disagree on who the issuer is. Possible sources: the ICAO PKD (requires participant registration), national publications of master lists, or the BSI (German) aggregate list. Licensing of the ICAO list is unresolved, and the choice of source belongs to the project owner, not the uploader. Without the file the build still works, but the phone cannot confirm the issuing country.
 
 5. Build-time environment (inlined into the JS bundle, so they must be set for the build itself, in the EAS environment or the shell for `--local`):
@@ -80,8 +80,6 @@ The uploader builds and uploads under their own Apple Developer account. Interna
    This was not run during development (the dev machine is Windows, which cannot build iOS). The first build is the first test of this path.
 
 7. In App Store Connect, add the build to an internal testing group only.
-
-   Note, untested and options to evaluate only: for EAS cloud builds the SSH access to the reader repo is not configured anywhere in this repo. Two options: an SSH key stored as an EAS secret and written out in a pre-install hook, or a vendored tarball of the reader. Neither has been tried.
 
 ### Before each test session
 

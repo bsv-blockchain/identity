@@ -87,7 +87,7 @@ In dev bundles (`__DEV__`) "Scan a document" on home opens a picker of synthetic
 
 ## Private repo access
 
-`expo-nfc-passport-reader` is a private GitHub repo (`bsv-blockchain/expo-nfc-passport-reader`). Installing needs git access to it (`gh auth login` with an account in the org, or an SSH key). pnpm rewrites it to `git+ssh`, so the SSH key must work. Because it is a git dependency with a `prepare` script, `pnpm-workspace.yaml` lists it under `allowBuilds`.
+`expo-nfc-passport-reader` comes from the public GitHub repo `bsv-blockchain/expo-nfc-passport-reader`, pinned to a commit and fetched as an HTTPS tarball (no git or SSH access needed). Because it has a `prepare` script, `pnpm-workspace.yaml` lists it under `allowBuilds`.
 
 ### Reader pin deviation
 
@@ -129,14 +129,13 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
 3. `eas build -p ios --profile production` (only `development` is configured with a dev client; `production` sets `ios.resourceClass: "m-medium"`).
 
-The full uploader checklist (reader repo access, master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
+The full uploader checklist (master list, certifier and storage prep) is in `docs/release-0.1-checklist.md`.
 
 ### EAS builds
 
 `.eas/workflows/release.yml` (EAS Workflows, after bsv-ticker's) builds an Android APK for testers (`preview` profile) and an iOS store build, submitted to TestFlight (`production`), on every push to `main` that touches `wallet/`. Android is not submitted: there is no Google Play app. Lint, types and tests run on the pull request instead (`.github/workflows/wallet-check.yml`). It needs:
 
 - the identity repo linked to the EAS project `@bsvb/assert-identity` (done);
-- `READER_DEPLOY_KEY`, a read-only deploy key for the private passport reader: a file secret in the EAS `preview` and `production` environments, copied to `~/.ssh` by `eas-build-pre-install`, and a GitHub secret for the PR check (`webfactory/ssh-agent`). The lockfile fetches the reader over `git+ssh`;
 - `ASSERT_ANDROID_PACKAGE` in the `preview` environment, plus the optional storage and certifier variables above;
 - for TestFlight: the App Store Connect app for `org.bsvblockchain.assert` (`ascAppId` in `eas.json` `submit.production.ios`), and the team API key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment (both done; the key is bsv-ticker's, `ascApiKeyId` `8X2K2LCKY8`). `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
 
