@@ -73,6 +73,10 @@ vi.mock('../storage/local', () => ({
 
 vi.mock('../storage/legacyDb', () => ({ migrateLegacyDatabase: h.migrateLegacyDatabase }));
 
+vi.mock('../storage/walletFiles', () => ({
+  deleteWalletDatabases: async (chain: string) => void h.calls.push(`delete dbs ${chain}`),
+}));
+
 vi.mock('expo-sqlite', () => ({
   deleteDatabaseAsync: async (name: string) => {
     h.calls.push(`delete db ${name}`);
@@ -445,11 +449,11 @@ describe('deleteWalletFromDevice', () => {
     await w.deleteWalletFromDevice();
     expect(h.getSecret).toHaveBeenCalledTimes(1);
     const at = (s: string) => h.calls.indexOf(s);
-    const db = `delete db ${walletDatabaseName('test', identityOf(root))}`;
+    expect(root).toMatch(/^[0-9a-f]{64}$/);
+    const db = 'delete dbs test';
     expect(at(`delete ${CONFIRMED}`)).toBeGreaterThanOrEqual(0);
     expect(at(`delete ${CONFIRMED}`)).toBeLessThan(at(db));
     expect(at(db)).toBeLessThan(at(`delete ${MARKER}`));
-    expect(at('delete db assert-wallet-test.db')).toBeGreaterThanOrEqual(0);
     expect(at(`delete ${MARKER}`)).toBeLessThan(at('delete kek'));
     expect(at('delete kek')).toBeLessThan(at(`delete ${SENTINEL}`));
     expect([...h.store.keys()]).toEqual([STORAGE]);

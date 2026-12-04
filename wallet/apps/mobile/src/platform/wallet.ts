@@ -8,13 +8,13 @@ import {
   WalletStorageManager,
 } from '@bsv/wallet-toolbox-mobile';
 import * as SecureStore from 'expo-secure-store';
-import * as SQLite from 'expo-sqlite';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
 import type { StorageChoice } from '../storage/choice';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { migrateLegacyDatabase } from '../storage/legacyDb';
-import { localDatabaseName, openLocalStorage } from '../storage/local';
+import { openLocalStorage } from '../storage/local';
+import { deleteWalletDatabases } from '../storage/walletFiles';
 import { backupConfirmed, setBackupConfirmed } from './backupGate';
 import { WalletKeyUnreadable, appLevelCheck, destroyVault, hasVault, provision, recheck, sealedDelete, unlock } from './keyVault';
 import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions } from './secureStore';
@@ -196,10 +196,9 @@ export async function deleteWalletFromDevice(): Promise<void> {
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
-  // This wallet's encrypted file, and the plain one from before encryption if it is still here.
-  const identity = await markerIdentity();
-  if (identity !== null && identity !== '1') await SQLite.deleteDatabaseAsync(walletDatabaseName(chain(), identity)).catch(() => {});
-  await SQLite.deleteDatabaseAsync(localDatabaseName(chain())).catch(() => {});
+  // Every wallet database on this phone: this wallet's, wallets replaced earlier, and the plain one
+  // from before encryption, each with its -wal/-shm/-journal (no stale WAL left to replay).
+  await deleteWalletDatabases(chain());
   await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
   await destroyVault();
   await deleteState(LEGACY_ROOT_KEY);

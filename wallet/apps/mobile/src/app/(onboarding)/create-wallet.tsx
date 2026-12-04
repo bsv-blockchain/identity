@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
-import { DEGRADED_COPY } from '@/onboarding/restore';
+import { DEGRADED_COPY, isLostKey } from '@/onboarding/restore';
 import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
 
@@ -22,7 +22,10 @@ export default function CreateWallet() {
       await loadOrCreateWallet();
       router.replace('/(onboarding)/backup');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not set up your wallet.');
+      // This phone had a wallet whose key can't be unlocked (on iOS, e.g. after the passcode was
+      // turned off): restore it, or delete it, instead of an error that can only repeat.
+      if (isLostKey(e)) router.replace({ pathname: '/(onboarding)/restore', params: { reason: 'lost' } });
+      else setError(e instanceof Error ? e.message : 'Could not set up your wallet.');
     } finally {
       setBusy(false);
     }

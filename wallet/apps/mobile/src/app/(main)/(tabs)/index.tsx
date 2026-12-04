@@ -13,7 +13,8 @@ import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
 import type { IssuerMode } from '@/issuer/mode';
 import { currentIssuer } from '@/platform/issuerStore';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
-import { WalletKeyUnreadable, loadWallet } from '@/platform/wallet';
+import { isLostKey } from '@/onboarding/restore';
+import { loadWallet } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
 
 // Dev only. Required behind __DEV__ so release bundles drop the sheet and the test passports.
@@ -62,7 +63,7 @@ export default function Home() {
         })
         .catch((e: unknown) => {
           // The key can't be unlocked any more (reset phone, invalidated keystore key): restore it.
-          if (e instanceof WalletKeyUnreadable) router.replace({ pathname: '/(onboarding)/restore', params: { reason: 'lost' } });
+          if (isLostKey(e)) router.replace({ pathname: '/(onboarding)/restore', params: { reason: 'lost' } });
           else setError(e instanceof Error ? e.message : 'Could not open your wallet.');
         });
     }, [])
