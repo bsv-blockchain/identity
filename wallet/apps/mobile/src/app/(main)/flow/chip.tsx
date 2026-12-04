@@ -8,15 +8,18 @@ import { chipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
+import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
+import { loadCertifier } from '@/platform/certifierStore';
 import { currentIssuer } from '@/platform/issuerStore';
 import { readerToCore } from '@/platform/readerErrorCode.check';
 
-const DISCLOSURE: Record<IssuerMode, string> = {
-  certifier:
-    "Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the Assert verification service.",
-  self: 'Continue signs a certificate with these details on this phone. Nothing is sent to a verification service; the certificate is stored encrypted in your wallet.',
-};
+/** What Continue does with the read. `host` names the certifier set in Settings. */
+function disclosure(issuer: IssuerMode, host: string | null): string {
+  return issuer === 'certifier'
+    ? `Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the certifier at ${host ?? 'the address set in Settings'}.`
+    : 'Continue signs a certificate with these details on this phone. Nothing is sent to a verification service; the certificate is stored encrypted in your wallet.';
+}
 
 const CODES = new Set<string>(Object.values(NfcPassportReaderErrorCode));
 
@@ -32,9 +35,11 @@ export default function Chip() {
   const [error, setError] = useState<{ title: string; retry: ReaderRetry } | null>(null);
   // Settings > Testing decides who issues the certificate; read once when the screen opens.
   const [issuer, setIssuer] = useState<IssuerMode | null>(null);
+  const [host, setHost] = useState<string | null>(null);
 
   useEffect(() => {
     currentIssuer().then(setIssuer, () => setIssuer('self'));
+    loadCertifier().then((c) => setHost(c === null ? null : certifierLabel(c)));
   }, []);
 
   if (bacKey === null) return <Redirect href="/flow/scan" />;
@@ -87,7 +92,7 @@ export default function Chip() {
         {verdict.canContinue ? (
           issuer !== null && (
             <>
-              <Body color={t.onSurfaceMuted}>{DISCLOSURE[issuer]}</Body>
+              <Body color={t.onSurfaceMuted}>{disclosure(issuer, host)}</Body>
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
