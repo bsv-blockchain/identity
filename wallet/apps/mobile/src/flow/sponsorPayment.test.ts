@@ -4,6 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ store: new Map<string, string>() }));
 
+// The pending payment lives in the key vault; this keeps it in the same map, under its old key.
+vi.mock('../platform/keyVault', () => {
+  const key = (n: string) => (n === 'pendingSponsor' ? 'assert.pendingSponsorPayment' : n);
+  return {
+    sealedGet: vi.fn(async (n: string) => h.store.get(key(n)) ?? null),
+    sealedSet: vi.fn(async (n: string, v: string) => {
+      h.store.set(key(n), v);
+    }),
+    sealedDelete: vi.fn(async (n: string) => {
+      h.store.delete(key(n));
+    }),
+  };
+});
+
 vi.mock('expo-secure-store', () => ({
   WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'passcode',
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afu',

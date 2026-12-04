@@ -1,6 +1,7 @@
 import type { WalletInterface } from '@bsv/sdk';
 import { acceptSponsorPayment, type SponsorPayment } from 'identity-core';
-import { PENDING_SPONSOR, deleteState, getState, setState } from '../platform/secureStore';
+// The pending payment is sealed under the wallet's KEK (src/platform/keyVault.ts).
+import { sealedDelete, sealedGet, sealedSet } from '../platform/keyVault';
 
 /**
  * The certifier pays once per key and per passport, to a random BRC-29 derivation:
@@ -44,9 +45,9 @@ function parse(raw: string): PendingRecord | null {
 
 /** Single slot: a still-pending older payment is given up (with the home notice) rather than silently replaced. */
 export async function holdSponsorPayment(p: SponsorPayment): Promise<void> {
-  const existing = await getState(PENDING_SPONSOR);
+  const existing = await sealedGet('pendingSponsor');
   if (existing !== null && parse(existing) !== null) dropped = true;
-  await setState(PENDING_SPONSOR, record(p, 0));
+  await sealedSet('pendingSponsor', record(p, 0));
 }
 
 /** wallet-toolbox 2.18 merges a repeat internalize without error; this covers storages that refuse it instead. */
@@ -62,7 +63,7 @@ export function isInsufficientFunds(e: unknown): boolean {
 
 /** Whether a usable (parseable) sponsor payment is still waiting in the keychain. */
 export async function hasPendingSponsorPayment(): Promise<boolean> {
-  const raw = await getState(PENDING_SPONSOR);
+  const raw = await sealedGet('pendingSponsor');
   return raw !== null && parse(raw) !== null;
 }
 
@@ -74,11 +75,11 @@ export function takeDroppedNotice(): boolean {
 }
 
 async function settle(wallet: WalletInterface): Promise<void> {
-  const raw = await getState(PENDING_SPONSOR);
+  const raw = await sealedGet('pendingSponsor');
   if (raw === null) return;
   const rec = parse(raw);
   if (rec === null) {
-    await deleteState(PENDING_SPONSOR);
+    await sealedDelete('pendingSponsor');
     return;
   }
   try {
@@ -89,16 +90,16 @@ async function settle(wallet: WalletInterface): Promise<void> {
         countedThisSession = true;
         const attempts = rec.attempts + 1;
         if (attempts >= MAX_ATTEMPTS) {
-          await deleteState(PENDING_SPONSOR);
+          await sealedDelete('pendingSponsor');
           dropped = true;
         } else {
-          await setState(PENDING_SPONSOR, record(rec, attempts));
+          await sealedSet('pendingSponsor', record(rec, attempts));
         }
       }
       throw e;
     }
   }
-  await deleteState(PENDING_SPONSOR);
+  await sealedDelete('pendingSponsor');
 }
 
 let settling: Promise<void> | null = null;
