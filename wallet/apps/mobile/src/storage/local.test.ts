@@ -64,6 +64,12 @@ describe('openLocalStorage', () => {
     expect(names).toEqual([walletDatabaseName('test', keyDeriver.identityKey)]);
   });
 
+  it('refuses to open the database on a build without SQLCipher', async () => {
+    await expect(
+      openLocalStorage('test', new KeyDeriver(PrivateKey.fromRandom()).identityKey, new Services('test'), DB_KEY, onDatabase(nodeSqliteDatabase({ sqlcipher: false })))
+    ).rejects.toThrow(/SQLCipher/);
+  });
+
   it('issues PRAGMA key first, on the main connection and in every transaction', async () => {
     const db = nodeSqliteDatabase();
     const sql: string[] = [];

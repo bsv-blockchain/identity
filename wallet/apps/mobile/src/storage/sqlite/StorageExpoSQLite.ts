@@ -140,8 +140,13 @@ export class StorageExpoSQLite extends StorageProvider {
   async migrate(storageName: string, storageIdentityKey: string): Promise<string> {
     this.db = await this.openDatabase()
     if (this.keyStatement !== null) {
-      // SQLCipher: the key before anything else, then one read so a wrong key fails here.
+      // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
+      // would write the wallet in the clear (unreadable once a SQLCipher build opens it), so
+      // refuse. Then one read, so a wrong key fails here.
       await this.db.execAsync(this.keyStatement)
+      if ((await this.db.getFirstAsync('PRAGMA cipher_version')) === null) {
+        throw new Error('This build has no SQLCipher; refusing to open the wallet database unencrypted.')
+      }
       await this.db.getFirstAsync('SELECT count(*) AS n FROM sqlite_master')
     }
     // Two connections share this file whenever a transaction is open (see

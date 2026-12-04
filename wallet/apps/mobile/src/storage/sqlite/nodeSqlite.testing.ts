@@ -26,8 +26,13 @@ function bind(params: unknown): SQLInputValue[] {
  * built-in node:sqlite, so the storage runs its real SQL without a phone. The transaction runs
  * on the same connection (expo-sqlite opens a second one; one in-memory database cannot).
  */
-export function nodeSqliteDatabase(): SQLiteDatabase {
+/**
+ * `sqlcipher`: answer `PRAGMA cipher_version` as a SQLCipher build would (default), so the
+ * storage's build check passes; node:sqlite itself has no SQLCipher and ignores `PRAGMA key`.
+ */
+export function nodeSqliteDatabase(opts: { sqlcipher?: boolean } = {}): SQLiteDatabase {
   const raw = new DatabaseSync(':memory:');
+  const sqlcipher = opts.sqlcipher ?? true;
   const db = {
     async execAsync(sql: string) {
       raw.exec(sql);
@@ -36,6 +41,7 @@ export function nodeSqliteDatabase(): SQLiteDatabase {
       return raw.prepare(sql).all(...bind(params));
     },
     async getFirstAsync(sql: string, params?: Params) {
+      if (/^\s*PRAGMA cipher_version\s*$/i.test(sql)) return sqlcipher ? { cipher_version: '4.6.1 (node:sqlite stand-in)' } : null;
       return raw.prepare(sql).get(...bind(params)) ?? null;
     },
     async runAsync(sql: string, params?: Params) {

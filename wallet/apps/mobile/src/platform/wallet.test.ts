@@ -183,6 +183,25 @@ describe('wallet root key', () => {
     expect(h.store.has(LEGACY_KEY)).toBe(false);
   });
 
+  it('an interrupted create (envelope written, no sentinel) creates cleanly on the next try', async () => {
+    h.store.set('assert.rootKeyEnvelope', '{"v":1}');
+    const w = await fresh();
+    const { isNew } = await w.loadOrCreateWallet();
+    expect(isNew).toBe(true);
+    expect(h.store.get(MARKER)).toBe(identityOf(await vaultRoot()));
+  });
+
+  it('an interrupted legacy migration (envelope written, no sentinel) finishes on the next unlock', async () => {
+    const legacy = '44'.repeat(32);
+    h.store.set(LEGACY_KEY, legacy);
+    h.store.set(MARKER, '1');
+    h.store.set('assert.rootKeyEnvelope', '{"v":1}');
+    const w = await fresh();
+    await w.loadWallet();
+    expect(await vaultRoot()).toBe(legacy);
+    expect(h.store.has(LEGACY_KEY)).toBe(false);
+  });
+
   it('refuses to create without a screen lock', async () => {
     h.level = 'none';
     const w = await fresh();
@@ -260,6 +279,54 @@ describe('restoreWallet', () => {
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
   });
 
+  it('replace asks for a user check first; a cancelled check changes nothing', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    const before = await vaultRoot();
+    const w = await fresh();
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
+    await expect(w.restoreWallet(PHRASE, { replace: true })).rejects.toThrow('Unlock was cancelled or did not succeed.');
+    expect(await vaultRoot()).toBe(before);
+  });
+
+  it("a replace cancelled at the new key's prompt keeps the old wallet's state", async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    h.store.set(CONFIRMED, '1');
+    h.store.set('assert.didState.sealed', 'old');
+    h.store.set('assert.pendingSponsor.sealed', 'old');
+    const w = await fresh();
+    h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
+    await expect(w.restoreWallet(PHRASE, { replace: true })).rejects.toThrow();
+    expect(h.store.get('assert.didState.sealed')).toBe('old');
+    expect(h.store.get('assert.pendingSponsor.sealed')).toBe('old');
+    expect(h.store.get(CONFIRMED)).toBe('1');
+  });
+
+  it("a legacy wallet (marker '1') with a different plain key needs replace", async () => {
+    h.store.set(LEGACY_KEY, '55'.repeat(32));
+    h.store.set(MARKER, '1');
+    const w = await fresh();
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toBeInstanceOf(w.DifferentWallet);
+    expect(h.store.get(LEGACY_KEY)).toBe('55'.repeat(32));
+  });
+
+  it("a legacy wallet (marker '1') restores its own phrase without replace", async () => {
+    h.store.set(LEGACY_KEY, ROOT);
+    h.store.set(MARKER, '1');
+    const w = await fresh();
+    await w.restoreWallet(PHRASE, { replace: false });
+    expect(await vaultRoot()).toBe(ROOT);
+  });
+
+  it('a vault with no marker counts as a different wallet', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    h.store.delete(MARKER);
+    const w = await fresh();
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toBeInstanceOf(w.DifferentWallet);
+  });
+
   it('a bad phrase changes nothing', async () => {
     const w = await fresh();
     await expect(w.restoreWallet('abandon abandon', { replace: false })).rejects.toThrow();
@@ -283,7 +350,7 @@ describe('wallet storage', () => {
     expect(storage).toEqual({ kind: 'local' });
     const root = await vaultRoot();
     const name = walletDatabaseName('test', identityOf(root));
-    expect(h.migrateLegacyDatabase).toHaveBeenCalledWith('test', name, walletDatabaseKey(root));
+    expect(h.migrateLegacyDatabase).toHaveBeenCalledWith('test', name, walletDatabaseKey(root), identityOf(root));
     expect(h.openLocalStorage).toHaveBeenCalledWith('test', identityOf(root), expect.anything(), walletDatabaseKey(root));
     expect(h.migrateLegacyDatabase.mock.invocationCallOrder[0]).toBeLessThan(h.openLocalStorage.mock.invocationCallOrder[0]!);
     expect(h.clientUrls).toEqual([]);

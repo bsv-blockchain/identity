@@ -64,7 +64,8 @@ async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boo
   const legacy = await getState(LEGACY_ROOT_KEY);
   if (legacy !== null) {
     await appLevelCheck(UNLOCK_PROMPT);
-    await provision(legacy);
+    // No sentinel here, so any envelope is from an interrupted earlier attempt: replace it.
+    await provision(legacy, { replace: true });
     if ((await unlock(UNLOCK_PROMPT)) !== legacy) throw new Error('Moving your wallet key failed. Try again.');
     await setMarker(legacy);
     await deleteState(LEGACY_ROOT_KEY);
@@ -73,7 +74,8 @@ async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boo
   if ((await markerIdentity()) !== null) throw new WalletKeyUnreadable();
   if (mode === 'load') throw new Error('There is no wallet on this phone yet.');
   const rootKeyHex = PrivateKey.fromRandom().toHex();
-  await provision(rootKeyHex);
+  // No sentinel and no marker: any envelope is from an interrupted create.
+  await provision(rootKeyHex, { replace: true });
   await setMarker(rootKeyHex);
   return { rootKeyHex, isNew: true };
 }
@@ -108,7 +110,7 @@ async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
   const wallet = new Wallet(signer, services);
   if (storage.kind === 'local') {
     const dbKey = walletDatabaseKey(rootKeyHex);
-    await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey);
+    await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey, keyDeriver.identityKey);
     const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
     await storageManager.addWalletStorageProvider(local);
     return { wallet, isNew, storage, close: () => local.destroy() };
@@ -205,23 +207,45 @@ export async function deleteWalletFromDevice(): Promise<void> {
 }
 
 /**
- * Restores the wallet from its 24-word phrase. When this phone's marker names a different wallet,
- * only with `replace` (the user confirmed): that wallet's DID progress, pending sponsorship and
- * backup flag go, its database file stays (restoring its phrase brings its certificates back).
- * Sealed wallet state is always dropped: it was sealed under the KEK being replaced.
+ * Whose wallet this phone has: the marker's identity key; for a pre-vault install (marker '1'),
+ * the plain key's; 'unknown' when a wallet exists but nothing says whose; null for none.
+ */
+async function currentIdentity(): Promise<string | 'unknown' | null> {
+  const marker = await markerIdentity();
+  if (marker !== null && marker !== '1') return marker;
+  const legacy = await getState(LEGACY_ROOT_KEY);
+  if (legacy !== null) return identityOf(legacy);
+  if (marker === '1' || (await hasVault())) return 'unknown';
+  return null;
+}
+
+/**
+ * Restores the wallet from its 24-word phrase. When this phone has a different (or unknown)
+ * wallet, only with `replace` (the user confirmed) and after the same user check as deleting it.
+ * The new key is sealed first; only then does the old wallet's sealed state go (sealed under the
+ * KEK just replaced), and for a different wallet its backup flag. Its database file stays:
+ * restoring its phrase brings its certificates back.
  */
 export async function restoreWallet(phrase: string, opts: { replace: boolean }): Promise<Opened> {
   const rootKeyHex = phraseToRootKey(phrase);
-  const marker = await markerIdentity();
-  const different = marker !== null && marker !== '1' && marker !== identityOf(rootKeyHex);
+  const current = await currentIdentity();
+  const different = current !== null && current !== identityOf(rootKeyHex);
   if (different && !opts.replace) throw new DifferentWallet();
+  if (different) {
+    try {
+      await recheck('Replace the wallet on this phone');
+    } catch (e) {
+      if (!(e instanceof WalletKeyUnreadable)) throw e;
+      await appLevelCheck('Replace the wallet on this phone');
+    }
+  }
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
+  await provision(rootKeyHex, { replace: true });
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
   if (different) await deleteState(BACKUP_CONFIRMED);
-  await provision(rootKeyHex, { replace: true });
   await deleteState(LEGACY_ROOT_KEY);
   await setMarker(rootKeyHex);
   await setBackupConfirmed();
