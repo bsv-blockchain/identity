@@ -4,13 +4,8 @@ packages:
   - "services/*"
 allowBuilds:
   esbuild: true
-  "expo-nfc-passport-reader@git+ssh://git@github.com/bsv-blockchain/expo-nfc-passport-reader.git#f5f3aeaf5098024b92cf5a4b7b777028fcbd99d0": true
+  "expo-nfc-passport-reader@https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/f5f3aeaf5098024b92cf5a4b7b777028fcbd99d0": true
 
 # Hoisted: the isolated layout nests native modules ~75 chars deeper, which pushes their Android
 # CMake/ninja build paths past the Windows 260-char limit.
 nodeLinker: hoisted
-
-# pnpm 11 installs before every `pnpm run` by default. On EAS that install runs before
-# `eas-build-pre-install` has put READER_DEPLOY_KEY in ~/.ssh, so the private reader's
-# git+ssh clone fails ("Host key verification failed"). Scripts run as in pnpm 10.
-verifyDepsBeforeRun: false
