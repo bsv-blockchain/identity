@@ -428,6 +428,28 @@ describe('backup phrase in memory', () => {
     expect(h.getSecret.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('showing the phrase before the wallet was unlocked in this process asks once, not twice', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    const phrase = w0.heldBackupPhrase();
+    h.store.set(CONFIRMED, '1');
+    const w = await fresh();
+    h.getSecret.mockClear();
+    expect(await w.revealBackupPhrase()).toBe(phrase);
+    expect(h.getSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a degraded phone, showing the phrase before unlock asks the app check once', async () => {
+    h.level = 'degraded';
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    h.store.set(CONFIRMED, '1');
+    const w = await fresh();
+    h.authenticateAsync.mockClear();
+    await w.revealBackupPhrase();
+    expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('an existing, confirmed wallet holds no phrase', async () => {
     const w0 = await fresh();
     await w0.loadOrCreateWallet();

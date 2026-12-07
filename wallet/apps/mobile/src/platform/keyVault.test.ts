@@ -132,13 +132,21 @@ describe('recheck', () => {
     expect(h.authenticateAsync).not.toHaveBeenCalled();
   });
 
-  it('uses the app-level check on degraded', async () => {
+  it('uses the app-level check on degraded (the KEK read there asks nothing)', async () => {
     h.level = 'degraded';
     const v = await fresh();
     await v.provision(ROOT);
     await v.recheck('Show phrase');
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
-    expect(h.getSecret).not.toHaveBeenCalled();
+  });
+
+  it('on degraded, a lost KEK fails before the app check', async () => {
+    h.level = 'degraded';
+    const v = await fresh();
+    await v.provision(ROOT);
+    h.native.clear();
+    await expect(v.recheck('Delete')).rejects.toBeInstanceOf(v.WalletKeyUnreadable);
+    expect(h.authenticateAsync).not.toHaveBeenCalled();
   });
 });
 
@@ -165,6 +173,25 @@ describe('sealed values', () => {
     expect(await v.sealedGet('didState')).toBe('{"stage":"done"}');
     expect(h.store.has('assert.didState')).toBe(false);
     expect(await v.sealedGet('didState')).toBe('{"stage":"done"}');
+  });
+
+  it("a value sealed under a replaced key reads as missing and is dropped, so a crash mid-replace can't block the flows", async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    await v.sealedSet('didState', '{"stage":"done"}');
+    const stale = h.store.get('assert.didState.sealed')!;
+    await v.provision('22'.repeat(32), { replace: true });
+    h.store.set('assert.didState.sealed', stale);
+    expect(await v.sealedGet('didState')).toBeNull();
+    expect(h.store.has('assert.didState.sealed')).toBe(false);
+  });
+
+  it('an unparseable sealed value reads as missing and is dropped', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    h.store.set('assert.pendingSponsor.sealed', 'not json');
+    expect(await v.sealedGet('pendingSponsor')).toBeNull();
+    expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
   });
 });
 

@@ -242,11 +242,14 @@ export function recheck(prompt: string): Promise<void> {
   return serial(async () => {
     const s = await readSentinel();
     if (s === null) throw new WalletKeyUnreadable();
-    if (s.policy === 'protected') {
-      if ((await readKek(s, prompt)) === null) throw new WalletKeyUnreadable();
-      return;
-    }
+    // On protected the read itself is the check. Elsewhere the read asks nothing and the app check
+    // follows it, so a lost key fails before any prompt (delete then asks its own app check once).
+    const hex = await readKek(s, prompt);
+    if (hex === null) throw new WalletKeyUnreadable();
     await appCheckIfNeeded(s, prompt);
+    // Keep what was just read, so an unlock that follows (showing the phrase before the wallet was
+    // opened in this process) doesn't ask a second time.
+    held = { kek: Utils.toArray(hex, 'hex') as number[], kekId: s.kekId };
   });
 }
 
@@ -254,7 +257,17 @@ export async function sealedGet(name: SealedName): Promise<string | null> {
   if (held === null) throw new VaultLocked();
   const { key, legacy } = SEALED[name];
   const raw = await SecureStore.getItemAsync(key, STORE);
-  if (raw !== null) return openSecret(held.kek, held.kekId, name, JSON.parse(raw));
+  if (raw !== null) {
+    try {
+      return openSecret(held.kek, held.kekId, name, JSON.parse(raw));
+    } catch {
+      // Sealed under a KEK that a replace has since swapped out (a crash between provision and
+      // clearing the old state), or corrupt: it can never open, so drop it rather than block the
+      // DID and sponsor flows for good. These values are resume state, not secrets anyone needs.
+      await SecureStore.deleteItemAsync(key, STORE);
+      return null;
+    }
+  }
   // Written in the clear before sealing existed: seal it now and drop the plain copy.
   const plain = await SecureStore.getItemAsync(legacy, LEGACY);
   if (plain === null) return null;

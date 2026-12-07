@@ -19,7 +19,9 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.InvalidAlgorithmParameterException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -76,9 +78,21 @@ class AssertKeystoreModule : Module() {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, unb64(parts[0])))
       } catch (e: KeyPermanentlyInvalidatedException) {
         throw KeystoreException("invalidated", "Keystore key was invalidated")
+      } catch (e: IllegalArgumentException) {
+        throw KeystoreException("invalidated", "Stored secret is malformed")
+      } catch (e: InvalidAlgorithmParameterException) {
+        throw KeystoreException("invalidated", "Stored secret is malformed")
       }
       val ready = if (protected) authenticate(cipher, prompt) else cipher
-      String(ready.doFinal(unb64(parts[1])), Charsets.UTF_8)
+      try {
+        String(ready.doFinal(unb64(parts[1])), Charsets.UTF_8)
+      } catch (e: AEADBadTagException) {
+        // A corrupt ciphertext fails the same way every time: report it as lost, so the app offers
+        // restore and delete instead of an error that never goes away.
+        throw KeystoreException("invalidated", "Stored secret does not decrypt")
+      } catch (e: IllegalArgumentException) {
+        throw KeystoreException("invalidated", "Stored secret is malformed")
+      }
     }
 
     AsyncFunction("deleteSecret") { alias: String -> deleteSecret(alias) }
