@@ -328,7 +328,14 @@ describe('restoreWallet', () => {
     await w0.loadOrCreateWallet();
     h.store.delete(MARKER);
     const w = await fresh();
-    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toBeInstanceOf(w.DifferentWallet);
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DifferentWallet', unknown: true });
+  });
+
+  it('a known different wallet is not marked unknown', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    const w = await fresh();
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DifferentWallet', unknown: false });
   });
 
   it('a restore whose wallet then fails to open still resolves, and Home opens it later', async () => {

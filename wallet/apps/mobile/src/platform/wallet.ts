@@ -24,8 +24,9 @@ export { WalletKeyUnreadable } from './keyVault';
 
 /** Restoring this phrase would replace a different wallet on this phone; ask the user first. */
 export class DifferentWallet extends Error {
-  constructor() {
-    super('This phone has a different wallet.');
+  /** True when the phone's wallet has no recorded identity: it may be this same wallet. */
+  constructor(readonly unknown: boolean) {
+    super(unknown ? 'This phone has a wallet that may be different.' : 'This phone has a different wallet.');
     this.name = 'DifferentWallet';
   }
 }
@@ -229,7 +230,7 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   const rootKeyHex = phraseToRootKey(phrase);
   const current = await currentIdentity();
   const different = current !== null && current !== identityOf(rootKeyHex);
-  if (different && !opts.replace) throw new DifferentWallet();
+  if (different && !opts.replace) throw new DifferentWallet(current === 'unknown');
   if (different) {
     try {
       await recheck('Replace the wallet on this phone');

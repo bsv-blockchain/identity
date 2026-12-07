@@ -3,7 +3,7 @@ import { InvalidPhrase } from 'identity-core';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Body, Button, Field, Screen, TextButton, Title } from '@/components/ui';
-import { normalizePhrase } from '@/onboarding/restore';
+import { normalizePhrase, phraseErrorCopy, replaceCopy } from '@/onboarding/restore';
 import { DifferentWallet, deleteWalletFromDevice, restoreWallet } from '@/platform/wallet';
 
 /**
@@ -30,14 +30,14 @@ export default function Restore() {
       if (e instanceof DifferentWallet) {
         Alert.alert(
           'Replace the wallet on this phone?',
-          "This phone has a different wallet. Its certificates stay on this phone but won't show until you restore its phrase again.",
+          replaceCopy(e.unknown),
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Replace', style: 'destructive', onPress: () => void run(true) },
           ]
         );
       } else if (e instanceof InvalidPhrase) {
-        setError('Check the words: one is misspelled or out of order.');
+        setError(phraseErrorCopy(normalizePhrase(phrase)));
       } else {
         setError(e instanceof Error ? e.message : 'Could not restore your wallet.');
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEGRADED_COPY, isLostKey, normalizePhrase } from './restore';
+import { DEGRADED_COPY, isLostKey, normalizePhrase, phraseErrorCopy, replaceCopy } from './restore';
 
 describe('normalizePhrase', () => {
   it('drops numbering, newlines, extra spaces and capitals', () => {
@@ -23,5 +23,25 @@ describe('isLostKey', () => {
     expect(isLostKey(Object.assign(new Error('x'), { name: 'WalletKeyUnreadable' }))).toBe(true);
     expect(isLostKey(new Error('Unlock was cancelled or did not succeed.'))).toBe(false);
     expect(isLostKey('WalletKeyUnreadable')).toBe(false);
+  });
+});
+
+describe('phraseErrorCopy', () => {
+  it('names the word count when it is not 24', () => {
+    expect(phraseErrorCopy('abandon ability able')).toBe('Your recovery phrase has 24 words. You entered 3.');
+    expect(phraseErrorCopy('')).toBe('Your recovery phrase has 24 words. You entered 0.');
+  });
+
+  it('with 24 words, says one is misspelled or out of order', () => {
+    expect(phraseErrorCopy(Array(24).fill('abandon').join(' '))).toBe('Check the words: one is misspelled or out of order.');
+  });
+});
+
+describe('replaceCopy', () => {
+  it('says the wallet is different only when it is known to be', () => {
+    expect(replaceCopy(false)).toBe("This phone has a different wallet. Its certificates stay on this phone but won't show until you restore its phrase again.");
+    expect(replaceCopy(true)).toBe(
+      "This phone has a wallet that may be different. If it is, its certificates stay on this phone but won't show until you restore its phrase again."
+    );
   });
 });
