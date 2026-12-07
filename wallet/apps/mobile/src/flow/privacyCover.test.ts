@@ -20,4 +20,13 @@ describe('shouldCover (app switcher snapshot)', () => {
     expect(shouldCover('background', ['(main)', '(tabs)', 'settings'])).toBe(false);
     expect(shouldCover('background', ['(main)', 'certificate', '[serial]'])).toBe(false);
   });
+
+  it.each(['backup', 'confirm-backup', 'restore'])('covers the onboarding phrase screen %s while not active', screen => {
+    expect(shouldCover('inactive', ['(onboarding)', screen])).toBe(true);
+    expect(shouldCover('active', ['(onboarding)', screen])).toBe(false);
+  });
+
+  it('does not cover the other onboarding screens', () => {
+    expect(shouldCover('background', ['(onboarding)', 'welcome'])).toBe(false);
+  });
 });
