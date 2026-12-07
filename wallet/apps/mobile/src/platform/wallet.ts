@@ -225,7 +225,7 @@ async function currentIdentity(): Promise<string | 'unknown' | null> {
  * KEK just replaced), and for a different wallet its backup flag. Its database file stays:
  * restoring its phrase brings its certificates back.
  */
-export async function restoreWallet(phrase: string, opts: { replace: boolean }): Promise<Opened> {
+export async function restoreWallet(phrase: string, opts: { replace: boolean }): Promise<void> {
   const rootKeyHex = phraseToRootKey(phrase);
   const current = await currentIdentity();
   const different = current !== null && current !== identityOf(rootKeyHex);
@@ -249,5 +249,6 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   await setMarker(rootKeyHex);
   await setBackupConfirmed();
   onboardingPhrase = null;
-  return loadWallet();
+  // Restored once the key and marker are saved. Opening the wallet is Home's job, so a storage
+  // server that is down shows there, with "Try again", instead of failing a finished restore.
 }

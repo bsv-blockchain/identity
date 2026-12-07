@@ -331,6 +331,16 @@ describe('restoreWallet', () => {
     await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toBeInstanceOf(w.DifferentWallet);
   });
 
+  it('a restore whose wallet then fails to open still resolves, and Home opens it later', async () => {
+    h.makeAvailable.mockRejectedValueOnce(new Error('storage down'));
+    const w = await fresh();
+    await w.restoreWallet(PHRASE, { replace: false });
+    expect(await vaultRoot()).toBe(ROOT);
+    expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
+    await expect(w.loadWallet()).rejects.toThrow('storage down');
+    await expect(w.loadWallet()).resolves.toBeDefined();
+  });
+
   it('a bad phrase changes nothing', async () => {
     const w = await fresh();
     await expect(w.restoreWallet('abandon abandon', { replace: false })).rejects.toThrow();
