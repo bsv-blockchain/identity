@@ -16,7 +16,20 @@ import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
 import { deleteWalletDatabases } from '../storage/walletFiles';
 import { backupConfirmed, setBackupConfirmed } from './backupGate';
-import { WalletKeyUnreadable, appLevelCheck, deleteVerified, destroyVault, hasVault, provision, recheck, sealedDelete, unlock } from './keyVault';
+import {
+  NoUserCheck,
+  WalletKeyUnreadable,
+  appLevelCheck,
+  deleteVerified,
+  destroyVault,
+  hasEnvelope,
+  hasVault,
+  onVaultLocked,
+  provision,
+  recheck,
+  sealedDelete,
+  unlock,
+} from './keyVault';
 import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, stateOptions } from './secureStore';
 import { loadStorageChoice, saveStorageChoice } from './storageStore';
 
@@ -49,13 +62,35 @@ function setMarker(rootKeyHex: string): Promise<void> {
 }
 
 /**
+ * Whether this phone has a vault. A sentinel with neither the sealed key nor the marker is what
+ * an interrupted "Delete everything" leaves (the marker goes before the vault, the sealed key
+ * first within it): there is no key to get back, so the delete is finished and there is no wallet.
+ */
+async function vaultPresent(): Promise<boolean> {
+  if (!(await hasVault())) return false;
+  if ((await markerIdentity()) !== null || (await hasEnvelope())) return true;
+  await destroyVault();
+  return false;
+}
+
+/** The phone can't read the key or can't run its check: deleting or replacing the wallet falls back to the app check. */
+async function checkUserForDestructive(prompt: string): Promise<void> {
+  try {
+    await recheck(prompt);
+  } catch (e) {
+    if (!(e instanceof WalletKeyUnreadable) && !(e instanceof NoUserCheck)) throw e;
+    await appLevelCheck(prompt);
+  }
+}
+
+/**
  * The root key, from the vault (src/platform/keyVault.ts). A plain key from before the vault is
  * sealed into it once. A key is only generated in 'create' mode and only when this phone never
  * had one: a marker without a readable vault is a lost key (restore from the phrase), never a
  * reason to make a new wallet.
  */
 async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boolean }> {
-  if (await hasVault()) {
+  if (await vaultPresent()) {
     const rootKeyHex = await unlock(UNLOCK_PROMPT);
     // Self-heal: a legacy marker ('1') or one lost to a crash; a plain key left by an interrupted migration.
     if ((await markerIdentity()) !== identityOf(rootKeyHex)) await setMarker(rootKeyHex);
@@ -92,6 +127,14 @@ let pending: Promise<Built> | null = null;
  */
 let onboardingPhrase: string | null = null;
 
+// An unlock that failed (a required upgrade the user cancelled) took the KEK back: drop the wallet
+// opened with it, so the next loadWallet() unlocks again instead of running without sealed state.
+onVaultLocked(() => {
+  const stale = pending;
+  pending = null;
+  void stale?.then((b) => b.close()).catch(() => undefined);
+});
+
 /**
  * Opens the wallet on `next`, or else on the stored choice: the database on this phone, or a
  * storage server (only the one chosen in Settings or set in this build; no public fallback).
@@ -109,9 +152,10 @@ async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
   const signer = new WalletSigner(c, keyDeriver, storageManager);
   const services = new Services(c);
   const wallet = new Wallet(signer, services);
+  const dbKey = walletDatabaseKey(rootKeyHex);
+  // On server storage too: the plain file from before encryption must not stay behind.
+  await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey, keyDeriver.identityKey);
   if (storage.kind === 'local') {
-    const dbKey = walletDatabaseKey(rootKeyHex);
-    await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey, keyDeriver.identityKey);
     const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
     await storageManager.addWalletStorageProvider(local);
     return { wallet, isNew, storage, close: () => local.destroy() };
@@ -180,17 +224,12 @@ export function forgetBackupPhrase(): void {
 /**
  * Settings > Delete everything: after a fresh user check (the app-level prompt when the key can't
  * be read any more), removes the wallet from this phone: wallet state, the database here, the
- * marker, then the vault last, so an interrupted delete leaves a key that still opens rather
- * than a marker with nothing behind it. Nothing leaves the storage server or the chain; without
- * the key nobody can use them.
+ * marker, then the vault last. Interrupted before the marker goes, the wallet still opens;
+ * after it, what is left of the vault counts as no wallet and is removed (vaultPresent). Nothing
+ * leaves the storage server or the chain; without the key nobody can use them.
  */
 export async function deleteWalletFromDevice(): Promise<void> {
-  try {
-    await recheck('Delete your wallet from this phone');
-  } catch (e) {
-    if (!(e instanceof WalletKeyUnreadable)) throw e;
-    await appLevelCheck('Delete your wallet from this phone');
-  }
+  await checkUserForDestructive('Delete your wallet from this phone');
   await deleteState(BACKUP_CONFIRMED);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
@@ -216,15 +255,16 @@ async function currentIdentity(): Promise<string | 'unknown' | null> {
   if (marker !== null && marker !== '1') return marker;
   const legacy = await getState(LEGACY_ROOT_KEY);
   if (legacy !== null) return identityOf(legacy);
-  if (marker === '1' || (await hasVault())) return 'unknown';
+  if (marker === '1' || (await vaultPresent())) return 'unknown';
   return null;
 }
 
 /**
  * Restores the wallet from its 24-word phrase. When this phone has a different (or unknown)
  * wallet, only with `replace` (the user confirmed) and after the same user check as deleting it.
- * The new key is sealed first; only then does the old wallet's sealed state go (sealed under the
- * KEK just replaced), and for a different wallet its backup flag. Its database file stays:
+ * The new key is sealed first; only then, for a different wallet, do its sealed state and backup
+ * flag go. The same wallet keeps its sealed state (DID progress, a pending sponsor payment): it is
+ * sealed under a key derived from the root key. A different wallet's database file stays:
  * restoring its phrase brings its certificates back.
  */
 export async function restoreWallet(phrase: string, opts: { replace: boolean }): Promise<void> {
@@ -232,21 +272,16 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   const current = await currentIdentity();
   const different = current !== null && current !== identityOf(rootKeyHex);
   if (different && !opts.replace) throw new DifferentWallet(current === 'unknown');
-  if (different) {
-    try {
-      await recheck('Replace the wallet on this phone');
-    } catch (e) {
-      if (!(e instanceof WalletKeyUnreadable)) throw e;
-      await appLevelCheck('Replace the wallet on this phone');
-    }
-  }
+  if (different) await checkUserForDestructive('Replace the wallet on this phone');
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
   await provision(rootKeyHex, { replace: true });
-  await sealedDelete('didState');
-  await sealedDelete('pendingSponsor');
-  if (different) await deleteState(BACKUP_CONFIRMED);
+  if (different) {
+    await sealedDelete('didState');
+    await sealedDelete('pendingSponsor');
+    await deleteState(BACKUP_CONFIRMED);
+  }
   await deleteState(LEGACY_ROOT_KEY);
   await setMarker(rootKeyHex);
   await setBackupConfirmed();

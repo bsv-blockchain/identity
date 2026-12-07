@@ -541,3 +541,73 @@ describe('deleteWalletFromDevice', () => {
     await expect(w.deleteWalletFromDevice()).rejects.toThrow('could not be deleted');
   });
 });
+
+describe('review fixes', () => {
+  const ROOT = '33'.repeat(32);
+  const PHRASE = rootKeyToPhrase(ROOT);
+
+  it('a failed upgrade after the wallet opened drops the open wallet, so the next load unlocks again', async () => {
+    h.level = 'degraded';
+    h.store.set(STORAGE, 'local');
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    h.store.set(CONFIRMED, '1');
+    w.forgetBackupPhrase();
+    h.level = 'protected';
+    h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
+    await expect(w.revealBackupPhrase()).rejects.toThrow('Unlock was cancelled or did not succeed.');
+    expect(h.destroy).toHaveBeenCalledTimes(1);
+    await w.loadWallet();
+    expect(h.builds).toBe(2);
+  });
+
+  it('an interrupted delete (sentinel and KEK left, envelope and marker gone) is no wallet, not a lost key', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    h.store.delete(MARKER);
+    h.store.delete('assert.rootKeyEnvelope');
+    const w = await fresh();
+    await w.restoreWallet(PHRASE, { replace: false });
+    expect(await vaultRoot()).toBe(ROOT);
+  });
+
+  it('an interrupted delete lets onboarding create a new wallet', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    h.store.delete(MARKER);
+    h.store.delete('assert.rootKeyEnvelope');
+    const w = await fresh();
+    expect((await w.loadOrCreateWallet()).isNew).toBe(true);
+  });
+
+  it('a same-wallet restore keeps the pending sponsor payment and DID state', async () => {
+    const w0 = await fresh();
+    await w0.restoreWallet(PHRASE, { replace: false });
+    const v0 = await import('./keyVault');
+    await v0.sealedSet('pendingSponsor', 'payment');
+    h.native.clear();
+    const w = await fresh();
+    await w.restoreWallet(PHRASE, { replace: false });
+    const v = await import('./keyVault');
+    expect(await v.sealedGet('pendingSponsor')).toBe('payment');
+  });
+
+  it('delete falls back to the app check when the phone can no longer run the check the key needs', async () => {
+    h.store.set(STORAGE, 'local');
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const v = await import('./keyVault');
+    v.forgetUnlock();
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error('no fingerprints'), { code: 'nocheck' }));
+    await w.deleteWalletFromDevice();
+    expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
+    expect([...h.store.keys()]).toEqual([STORAGE]);
+  });
+
+  it('the plain legacy database is moved on server storage too', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    expect(h.clientUrls).toEqual(['https://storage.test']);
+    expect(h.migrateLegacyDatabase).toHaveBeenCalledTimes(1);
+  });
+});

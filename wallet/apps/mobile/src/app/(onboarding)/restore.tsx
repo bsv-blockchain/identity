@@ -8,13 +8,14 @@ import { DifferentWallet, deleteWalletFromDevice, restoreWallet } from '@/platfo
 
 /**
  * Restore the wallet from its 24-word recovery phrase: from "I already have a wallet" on the
- * create screen, or (reason=lost) when this phone's wallet key can't be unlocked any more. A
+ * create screen, or (reason=lost, or nocheck when the phone can't run the key's check) when this
+ * phone's wallet key can't be unlocked. A
  * different wallet already on the phone is only replaced after the user confirms. The phrase is
  * kept in this screen's state only and never shown back in an error.
  */
 export default function Restore() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
-  const lost = reason === 'lost';
+  const lost = reason === 'lost' || reason === 'nocheck';
   const [phrase, setPhrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +67,11 @@ export default function Restore() {
       <View className="gap-2">
         <Title>Restore your wallet</Title>
         <Body tone="muted">
-          {lost
-            ? "Your wallet key can't be unlocked on this phone any more. Enter your recovery phrase to get it back."
-            : 'Enter the 24 words of your recovery phrase, in order, separated by spaces.'}
+          {reason === 'nocheck'
+            ? "This phone can't check your fingerprint, so your wallet key can't be unlocked. Add a fingerprint in Settings and reopen the app, or enter your recovery phrase."
+            : lost
+              ? "Your wallet key can't be unlocked on this phone any more. Enter your recovery phrase to get it back."
+              : 'Enter the 24 words of your recovery phrase, in order, separated by spaces.'}
         </Body>
       </View>
       <Field

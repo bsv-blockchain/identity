@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEGRADED_COPY, isLostKey, normalizePhrase, phraseErrorCopy, replaceCopy } from './restore';
+import { DEGRADED_COPY, lostKeyReason, normalizePhrase, phraseErrorCopy, replaceCopy } from './restore';
 
 describe('normalizePhrase', () => {
   it('drops numbering, newlines, extra spaces and capitals', () => {
@@ -18,11 +18,12 @@ describe('DEGRADED_COPY', () => {
   });
 });
 
-describe('isLostKey', () => {
-  it("is true only for the vault's WalletKeyUnreadable", () => {
-    expect(isLostKey(Object.assign(new Error('x'), { name: 'WalletKeyUnreadable' }))).toBe(true);
-    expect(isLostKey(new Error('Unlock was cancelled or did not succeed.'))).toBe(false);
-    expect(isLostKey('WalletKeyUnreadable')).toBe(false);
+describe('lostKeyReason', () => {
+  it("is 'lost' for the vault's WalletKeyUnreadable, 'nocheck' for NoUserCheck, else null", () => {
+    expect(lostKeyReason(Object.assign(new Error('x'), { name: 'WalletKeyUnreadable' }))).toBe('lost');
+    expect(lostKeyReason(Object.assign(new Error('x'), { name: 'NoUserCheck' }))).toBe('nocheck');
+    expect(lostKeyReason(new Error('Unlock was cancelled or did not succeed.'))).toBeNull();
+    expect(lostKeyReason('WalletKeyUnreadable')).toBeNull();
   });
 });
 

@@ -13,10 +13,11 @@ import { requireNativeModule } from 'expo-modules-core';
  *
  * Every read of a `protected` secret asks the OS afresh; nothing reuses an earlier unlock.
  * Errors carry `code`: `cancelled` (user dismissed), `invalidated` (the key can never be used
- * again), `unavailable` (anything else: lockout, no activity, hardware).
+ * again), `nocheck` (Android: no check the key accepts can run, e.g. no fingerprint enrolled or
+ * the sensor down), `unavailable` (anything else: lockout, no activity).
  */
 export type KeystoreLevel = 'protected' | 'degraded' | 'none';
-export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'unavailable';
+export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'nocheck' | 'unavailable';
 
 type Native = {
   capability(): Promise<KeystoreLevel>;
@@ -30,7 +31,7 @@ const native = requireNativeModule<Native>('AssertKeystore');
 function mapError(e: unknown): never {
   const code = (e as { code?: unknown })?.code;
   const err = new Error(e instanceof Error ? e.message : 'keystore error') as Error & { code: KeystoreErrorCode };
-  err.code = code === 'cancelled' || code === 'invalidated' ? code : 'unavailable';
+  err.code = code === 'cancelled' || code === 'invalidated' || code === 'nocheck' ? code : 'unavailable';
   throw err;
 }
 

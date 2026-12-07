@@ -8,13 +8,19 @@ const h = vi.hoisted(() => ({
   level: 'protected' as 'protected' | 'degraded' | 'none',
   getSecret: vi.fn(),
   putSecret: vi.fn(),
+  deleteSecret: vi.fn(),
   authenticateAsync: vi.fn(),
+  // Keys whose read rejects (iOS: a WHEN_PASSCODE_SET item while the phone is locked).
+  unreadable: new Set<string>(),
 }));
 
 vi.mock('expo-secure-store', () => ({
   WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'passcode',
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afu',
-  getItemAsync: async (k: string) => h.store.get(k) ?? null,
+  getItemAsync: async (k: string) => {
+    if (h.unreadable.has(k)) throw new Error('User interaction is not allowed.');
+    return h.store.get(k) ?? null;
+  },
   setItemAsync: async (k: string, v: string) => void h.store.set(k, v),
   deleteItemAsync: async (k: string) => {
     const n = h.stuck.get(k) ?? 0;
@@ -29,7 +35,7 @@ vi.mock('../../modules/assert-keystore', () => ({
   capability: async () => h.level,
   putSecret: h.putSecret,
   getSecret: h.getSecret,
-  deleteSecret: async (a: string) => void h.native.delete(a),
+  deleteSecret: h.deleteSecret,
 }));
 
 const ROOT = '7f'.repeat(32);
@@ -45,12 +51,14 @@ function setDev(dev: boolean) {
 
 beforeEach(() => {
   h.stuck.clear();
+  h.unreadable.clear();
   h.store.clear();
   h.native.clear();
   h.level = 'protected';
   setDev(false);
   h.putSecret.mockReset().mockImplementation(async (a: string, hex: string) => void h.native.set(a, hex));
   h.getSecret.mockReset().mockImplementation(async (a: string) => h.native.get(a) ?? null);
+  h.deleteSecret.mockReset().mockImplementation(async (a: string) => void h.native.delete(a));
   h.authenticateAsync.mockReset().mockResolvedValue({ success: true });
 });
 
@@ -351,3 +359,127 @@ describe('checkpoint A findings', () => {
   });
 });
 
+
+describe('review: sealed state under the root key', () => {
+  it('a same-wallet reprovision (restore after a lost KEK) still opens the sealed state', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    await v.sealedSet('pendingSponsor', 'payment');
+    h.native.clear();
+    await v.provision(ROOT, { replace: true });
+    expect(await v.sealedGet('pendingSponsor')).toBe('payment');
+  });
+
+  it("another wallet's key can't open it: it reads as missing", async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    await v.sealedSet('didState', 'state');
+    await v.provision('22'.repeat(32), { replace: true });
+    expect(await v.sealedGet('didState')).toBeNull();
+  });
+
+  it('a value sealed under the KEK by an earlier build opens and is resealed under the root key', async () => {
+    const { sealSecret } = await import('../secrets/envelope');
+    const v = await fresh();
+    await v.provision(ROOT);
+    const s = JSON.parse(h.store.get('assert.vault')!) as { kekId: string; alias: string };
+    const kek = [...Buffer.from(h.native.get(s.alias)!, 'hex')];
+    h.store.set('assert.didState.sealed', JSON.stringify(sealSecret(kek, s.kekId, 'didState', 'old')));
+    expect(await v.sealedGet('didState')).toBe('old');
+    expect(JSON.parse(h.store.get('assert.didState.sealed')!).kekId).not.toBe(s.kekId);
+    h.native.clear();
+    await v.provision(ROOT, { replace: true });
+    expect(await v.sealedGet('didState')).toBe('old');
+  });
+
+  it('a fresh check alone (no unlock) is enough to read the sealed state', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    await v.sealedSet('didState', 'state');
+    v.forgetUnlock();
+    await v.recheck('Show your recovery phrase');
+    expect(await v.sealedGet('didState')).toBe('state');
+  });
+});
+
+describe('review: upgrade cleanup', () => {
+  it('a failed delete of the old alias leaves the wallet locked; the next unlock deletes it and opens', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    const oldAlias = [...h.native.keys()][0];
+    h.level = 'protected';
+    v = await fresh();
+    h.deleteSecret.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'unavailable' }));
+    await expect(v.unlock('Unlock')).rejects.toThrow('busy');
+    await expect(v.sealedGet('didState')).rejects.toBeInstanceOf(v.VaultLocked);
+    expect(h.native.has(oldAlias)).toBe(true);
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(h.native.has(oldAlias)).toBe(false);
+    expect(await v.currentPolicy()).toBe('protected');
+  });
+
+  it('a kill after the sentinel switch: the next unlock deletes the old alias', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    const oldAlias = [...h.native.keys()][0];
+    h.level = 'protected';
+    v = await fresh();
+    // The kill: the old alias's delete never ran.
+    h.deleteSecret.mockImplementationOnce(() => new Promise(() => undefined));
+    void v.unlock('Unlock');
+    await vi.waitFor(() => expect(h.deleteSecret).toHaveBeenCalled());
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(h.native.has(oldAlias)).toBe(false);
+  });
+
+  it('a dev-plain alias is read back after its delete; a survivor keeps the wallet locked', async () => {
+    h.level = 'none';
+    setDev(true);
+    let v = await fresh();
+    await v.provision(ROOT);
+    const oldAlias = [...h.store.keys()].find((k) => k.startsWith('assert.kek.'))!;
+    h.level = 'protected';
+    setDev(false);
+    h.stuck.set(oldAlias, 9);
+    v = await fresh();
+    await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.DeleteIncomplete);
+    h.stuck.clear();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(h.store.has(oldAlias)).toBe(false);
+  });
+
+  it('destroyVault deletes an old alias an interrupted upgrade left', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    h.level = 'protected';
+    v = await fresh();
+    h.deleteSecret.mockRejectedValueOnce(new Error('busy'));
+    await expect(v.unlock('Unlock')).rejects.toThrow();
+    await v.destroyVault();
+    expect(h.native.size).toBe(0);
+  });
+});
+
+describe('review: verified delete', () => {
+  it('a read that fails after the delete is not proof the item is gone', async () => {
+    const v = await fresh();
+    h.store.set('assert.rootKey', ROOT);
+    h.stuck.set('assert.rootKey', 9);
+    h.unreadable.add('assert.rootKey');
+    await expect(v.deleteVerified('assert.rootKey', {})).rejects.toBeInstanceOf(v.DeleteIncomplete);
+  });
+});
+
+describe('review: no user check possible', () => {
+  it("a keystore 'nocheck' (no fingerprint left, sensor down) is NoUserCheck, not a transient error", async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    v.forgetUnlock();
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error('no fingerprints'), { code: 'nocheck' }));
+    await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.NoUserCheck);
+  });
+});
