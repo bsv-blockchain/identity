@@ -20,6 +20,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...config.android,
     // 'assert' is a Java keyword, so it can't be a package segment as in the iOS bundle id.
     package: process.env.ASSERT_ANDROID_PACKAGE ?? 'org.bsvassociation.assertid.dev',
+    // expo-screen-capture declares these for its screenshot listener, which the app does not use;
+    // FLAG_SECURE (preventScreenCaptureAsync) needs neither. Its DETECT_SCREEN_CAPTURE stays: the
+    // module registers a capture callback on load (Android 14+) and throws without it. It is a
+    // normal permission, granted at install with no prompt.
+    blockedPermissions: ['android.permission.READ_EXTERNAL_STORAGE', 'android.permission.READ_MEDIA_IMAGES'],
   },
   plugins: [
     ...(config.plugins ?? []),

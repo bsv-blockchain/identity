@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldCover } from './privacyCover';
+import { isSensitiveScreen, shouldCover } from './privacyCover';
 
 describe('shouldCover (app switcher snapshot)', () => {
   it.each(['inactive', 'background'])('covers a flow screen while %s', state => {
@@ -28,5 +28,22 @@ describe('shouldCover (app switcher snapshot)', () => {
 
   it('does not cover the other onboarding screens', () => {
     expect(shouldCover('background', ['(onboarding)', 'welcome'])).toBe(false);
+  });
+});
+
+describe('isSensitiveScreen (Android FLAG_SECURE)', () => {
+  it.each([
+    ['(main)', 'flow', 'chip'],
+    ['(main)', 'recovery-phrase'],
+    ['(onboarding)', 'backup'],
+    ['(onboarding)', 'confirm-backup'],
+    ['(onboarding)', 'restore'],
+  ])('blocks capture on %s/%s while active', (...segments) => {
+    expect(isSensitiveScreen(segments)).toBe(true);
+  });
+
+  it('allows capture elsewhere', () => {
+    expect(isSensitiveScreen(['(main)', '(tabs)', 'settings'])).toBe(false);
+    expect(isSensitiveScreen(['(onboarding)', 'welcome'])).toBe(false);
   });
 });
