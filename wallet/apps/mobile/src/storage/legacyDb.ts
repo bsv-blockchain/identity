@@ -5,6 +5,7 @@ import { localDatabaseName } from './local';
 
 type Db = {
   execAsync(sql: string): Promise<void>;
+  runAsync(sql: string, params: unknown[]): Promise<unknown>;
   getFirstAsync<T>(sql: string, params?: unknown[]): Promise<T | null>;
   closeAsync(): Promise<void>;
 };
@@ -33,11 +34,14 @@ async function usersCount(db: Db): Promise<number> {
 
 /**
  * Moves the plain per-chain database from before encryption into this wallet's SQLCipher file
- * (sqlcipher_export), then deletes the plain one. Only when the plain file holds this wallet's
- * user (it was shared by every wallet on the chain: another wallet's data stays put for its own
- * restore), only on a SQLCipher build, and only after the encrypted copy, opened the way the app
- * opens it, reads back the same users. Idempotent: a half-written encrypted file from an
- * interrupted run is removed and the export redone; the plain file goes last.
+ * (sqlcipher_export). Only when the plain file holds this wallet's user, only on a SQLCipher
+ * build, and only after the encrypted copy, opened the way the app opens it, reads back the same
+ * users. The plain file was shared by every wallet on the chain: while it holds another wallet's
+ * user it stays, for that wallet's own restore, and this wallet is recorded in it as moved
+ * (`assert_migrated`) so its encrypted file is never overwritten from it again. Otherwise the
+ * plain file is deleted. Idempotent: a half-written encrypted file from an interrupted run is
+ * removed and the export redone; the plain file, or the record, comes last. "Delete everything"
+ * removes the plain file in any case.
  */
 export async function migrateLegacyDatabase(
   chain: Chain,
@@ -51,11 +55,17 @@ export async function migrateLegacyDatabase(
   if (!deps.exists(old)) return 'none';
 
   let expected: number;
+  let others: number;
   const db = await deps.open(old);
   try {
     if ((await db.getFirstAsync('PRAGMA cipher_version')) === null) throw new Error('This build has no SQLCipher; the wallet database is not moved.');
+    // An older build killed before it made its tables leaves a file with nothing in it.
+    if ((await db.getFirstAsync("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'users'")) === null) return 'none';
     if ((await db.getFirstAsync('SELECT 1 AS x FROM users WHERE identityKey = ?', [identityKey])) === null) return 'none';
+    await db.execAsync('CREATE TABLE IF NOT EXISTS assert_migrated (identityKey TEXT PRIMARY KEY)');
+    if ((await db.getFirstAsync('SELECT 1 AS x FROM assert_migrated WHERE identityKey = ?', [identityKey])) !== null) return 'none';
     expected = await usersCount(db);
+    others = (await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM users WHERE identityKey <> ?', [identityKey]))?.n ?? 0;
     if (deps.exists(newName)) await deps.remove(newName);
     await db.execAsync(`ATTACH DATABASE '${deps.path(newName)}' AS enc KEY "x'${keyHex}'"`);
     await db.execAsync("SELECT sqlcipher_export('enc')");
@@ -73,6 +83,15 @@ export async function migrateLegacyDatabase(
     await check.closeAsync();
   }
   if (copied !== expected) throw new Error('The encrypted copy of the wallet database did not read back; the original is kept.');
-  await deps.remove(old);
+  if (others === 0) {
+    await deps.remove(old);
+    return 'migrated';
+  }
+  const plain = await deps.open(old);
+  try {
+    await plain.runAsync('INSERT OR IGNORE INTO assert_migrated (identityKey) VALUES (?)', [identityKey]);
+  } finally {
+    await plain.closeAsync();
+  }
   return 'migrated';
 }

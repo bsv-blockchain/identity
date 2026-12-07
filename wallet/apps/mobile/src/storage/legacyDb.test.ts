@@ -9,9 +9,17 @@ const NEW = 'assert-wallet-test-0123456789abcdef.db';
 
 const ID = '02' + 'aa'.repeat(32);
 
-/** `owner`: whose users row the plain file holds; `newCount`: users rows the encrypted copy reads back. */
-function deps(files: string[], failOn?: RegExp, o: { owner?: string; cipher?: boolean; newCount?: number } = {}) {
+/**
+ * `owner`: whose users row the plain file holds; `others`: users rows of other wallets in it;
+ * `newCount`: users rows the encrypted copy reads back; `noUsers`: the file has no users table.
+ */
+function deps(
+  files: string[],
+  failOn?: RegExp,
+  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number; noUsers?: boolean } = {}
+) {
   const sql: string[] = [];
+  const migrated = new Set<string>();
   const removed: string[] = [];
   const opened: string[] = [];
   let closed = 0;
@@ -26,11 +34,18 @@ function deps(files: string[], failOn?: RegExp, o: { owner?: string; cipher?: bo
           sql.push(q);
           if (failOn?.test(q)) throw new Error('export failed');
         },
+        runAsync: async (q: string, params: unknown[]) => {
+          sql.push(q);
+          if (/INSERT/.test(q)) migrated.add(params[0] as string);
+        },
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
-          if (/FROM users WHERE identityKey/.test(q)) return params?.[0] === (o.owner ?? ID) ? { x: 1 } : null;
-          if (/count\(\*\)/.test(q)) return { n: isNew ? (o.newCount ?? 1) : 1 };
+          if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
+          if (/FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
+          if (/FROM users WHERE identityKey =/.test(q)) return params?.[0] === (o.owner ?? ID) ? { x: 1 } : null;
+          if (/FROM users WHERE identityKey <>/.test(q)) return { n: o.others ?? 0 };
+          if (/count\(\*\)/.test(q)) return { n: isNew ? (o.newCount ?? 1 + (o.others ?? 0)) : 1 + (o.others ?? 0) };
           return null;
         }) as never,
         closeAsync: async () => void closed++,
@@ -88,5 +103,23 @@ describe('migrateLegacyDatabase', () => {
     const t = deps(['assert-wallet-test.db'], undefined, { newCount: 0 });
     await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow(/copy/);
     expect(t.removed).not.toContain('assert-wallet-test.db');
+  });
+
+  it("a plain file other wallets share is copied but kept for their own migration, and not copied again", async () => {
+    const t = deps(['assert-wallet-test.db'], undefined, { others: 1 });
+    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
+    expect(t.removed).toEqual([]);
+    const attaches = () => t.sql.filter((q) => q.startsWith('ATTACH')).length;
+    expect(attaches()).toBe(1);
+    // The next launch must not overwrite the encrypted file with the stale plain rows.
+    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('none');
+    expect(attaches()).toBe(1);
+    expect(t.removed).toEqual([]);
+  });
+
+  it('a plain file with no users table (killed before its tables were made) is not an error', async () => {
+    const t = deps(['assert-wallet-test.db'], undefined, { noUsers: true });
+    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('none');
+    expect(t.sql.some((q) => q.startsWith('ATTACH'))).toBe(false);
   });
 });
