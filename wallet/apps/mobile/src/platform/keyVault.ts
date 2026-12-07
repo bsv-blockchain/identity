@@ -198,25 +198,35 @@ export function unlock(prompt: string): Promise<string> {
   return serial(async () => {
     const s = await readSentinel();
     if (s === null) throw new WalletKeyUnreadable();
-    if (held === null || held.kekId !== s.kekId) {
+    let kek: number[];
+    if (held !== null && held.kekId === s.kekId) {
+      kek = held.kek;
+    } else {
       await appCheckIfNeeded(s, prompt);
       const hex = await readKek(s, prompt);
       if (hex === null) throw new WalletKeyUnreadable();
-      held = { kek: Utils.toArray(hex, 'hex') as number[], kekId: s.kekId };
+      kek = Utils.toArray(hex, 'hex') as number[];
     }
-    const rootKey = await openRootKey();
-    // Best effort: a failed or cancelled upgrade keeps the old protection and tries again next time.
-    await upgradeIfNeeded(s).catch(() => undefined);
+    const rootKey = await openRootKey(kek, s.kekId);
+    // A required upgrade must finish before the KEK is held (bsv-wallet's rule): a release build
+    // never runs on a KEK a weaker policy guarded. A failure leaves nothing in memory, including a
+    // KEK a recheck just read, and the next unlock tries again.
+    try {
+      await upgradeIfNeeded(s, kek);
+    } catch (e) {
+      held = null;
+      throw e;
+    }
+    held = { kek, kekId: s.kekId };
     return rootKey;
   });
 }
 
-async function openRootKey(): Promise<string> {
-  if (held === null) throw new VaultLocked();
+async function openRootKey(kek: number[], kekId: string): Promise<string> {
   const raw = await SecureStore.getItemAsync(ENVELOPE, STORE);
   if (raw === null) throw new WalletKeyUnreadable();
   try {
-    return openSecret(held.kek, held.kekId, 'rootKey', JSON.parse(raw));
+    return openSecret(kek, kekId, 'rootKey', JSON.parse(raw));
   } catch {
     throw new WalletKeyUnreadable();
   }
@@ -227,12 +237,12 @@ async function openRootKey(): Promise<string> {
  * dev-plain, or degraded before strong biometrics were enrolled) moves the same KEK under the
  * stronger protection: new alias, sentinel switch, old alias deleted.
  */
-async function upgradeIfNeeded(s: Sentinel): Promise<void> {
-  if (devBuild() || held === null) return;
+async function upgradeIfNeeded(s: Sentinel, kek: number[]): Promise<void> {
+  if (devBuild()) return;
   const target = resolvePolicy(await Keystore.capability(), false);
   if (target === null || RANK[target] <= RANK[s.policy]) return;
   const alias = `assert.kek.${s.kekId}.${target}`;
-  await putKek(target, alias, held.kek, 'Protect your wallet key');
+  await putKek(target, alias, kek, 'Protect your wallet key');
   await writeSentinel({ v: 1, kekId: s.kekId, policy: target, alias });
   await deleteKek(s.policy, s.alias).catch(() => undefined);
 }

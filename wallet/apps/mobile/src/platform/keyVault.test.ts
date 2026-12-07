@@ -277,17 +277,30 @@ describe('checkpoint A findings', () => {
     expect(await v.sealedGet('didState')).toBe('state');
   });
 
-  it('a failed upgrade still unlocks, and keeps the old protection', async () => {
+  it('a failed upgrade does not unlock (as bsv-wallet); the next unlock upgrades and opens', async () => {
     h.level = 'degraded';
     let v = await fresh();
     await v.provision(ROOT);
     h.level = 'protected';
     h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
     v = await fresh();
-    expect(await v.unlock('Unlock')).toBe(ROOT);
+    await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.UnlockCancelled);
     expect(await v.currentPolicy()).toBe('degraded');
-    v.forgetUnlock();
+    await expect(v.sealedGet('didState')).rejects.toBeInstanceOf(v.VaultLocked);
     expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(await v.currentPolicy()).toBe('protected');
+  });
+
+  it('a failed upgrade right after a fresh check leaves no KEK in memory', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    h.level = 'protected';
+    v = await fresh();
+    await v.recheck('Show your recovery phrase');
+    h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
+    await expect(v.unlock('Show your recovery phrase')).rejects.toBeInstanceOf(v.UnlockCancelled);
+    await expect(v.sealedGet('didState')).rejects.toBeInstanceOf(v.VaultLocked);
   });
 
   it('a dev-plain vault in a release build asks the app-level check and upgrades to degraded', async () => {
