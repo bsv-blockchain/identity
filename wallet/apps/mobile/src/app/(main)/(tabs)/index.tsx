@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { Page } from '@/components/Page';
-import { Spinner } from '@/components/ui';
+import { Spinner, TextButton } from '@/components/ui';
 import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
@@ -38,7 +38,30 @@ export default function Home() {
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
 
-  const held = useHeldCertificates();
+  // Bumped by "Try again": a cancelled or failed unlock is not cached, so loading again asks again.
+  const [attempt, setAttempt] = useState(0);
+  const held = useHeldCertificates(attempt);
+
+  const open = useCallback(() => {
+    // loadWallet() is cached once open, so this costs nothing after the first time.
+    loadWallet()
+      .then(({ wallet }) => {
+        // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
+        settlePendingQuietly(wallet).then(() => {
+          if (takeDroppedNotice()) setNotice(true);
+        });
+        return wallet.getPublicKey({ identityKey: true });
+      })
+      .then(({ publicKey }) => {
+        setIdentityKey(publicKey);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        // The key can't be unlocked any more (reset phone, invalidated keystore key): restore it.
+        if (isLostKey(e)) router.replace({ pathname: '/(onboarding)/restore', params: { reason: 'lost' } });
+        else setError(e instanceof Error ? e.message : 'Could not open your wallet.');
+      });
+  }, []);
 
   // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
   useFocusEffect(
@@ -48,26 +71,16 @@ export default function Home() {
       // The Settings > Testing choices may have changed while away.
       currentIssuer().then(setIssuer, () => setIssuer('self'));
       // On focus too, not only at mount: Settings > Wallet storage can reopen the wallet elsewhere.
-      // loadWallet() is cached once open, so this costs nothing after the first time.
-      loadWallet()
-        .then(({ wallet }) => {
-          // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
-          settlePendingQuietly(wallet).then(() => {
-            if (takeDroppedNotice()) setNotice(true);
-          });
-          return wallet.getPublicKey({ identityKey: true });
-        })
-        .then(({ publicKey }) => {
-          setIdentityKey(publicKey);
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          // The key can't be unlocked any more (reset phone, invalidated keystore key): restore it.
-          if (isLostKey(e)) router.replace({ pathname: '/(onboarding)/restore', params: { reason: 'lost' } });
-          else setError(e instanceof Error ? e.message : 'Could not open your wallet.');
-        });
-    }, [])
+      open();
+    }, [open])
   );
+
+  // Android cancels the prompt whenever the activity pauses (notification shade, a call).
+  const retry = () => {
+    setError(null);
+    setAttempt((n) => n + 1);
+    open();
+  };
 
   const ready = identityKey !== null && held !== null;
   // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
@@ -80,7 +93,12 @@ export default function Home() {
           <AssertLogo />
         </View>
 
-        {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
+        {error !== null && (
+          <View className="items-start">
+            <Text className="text-[13px] text-destructive">{error}</Text>
+            <TextButton label="Try again" onPress={retry} />
+          </View>
+        )}
         {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
 
         {/* Listing decrypts each certificate through the wallet's storage: seconds on a storage server. */}

@@ -10,8 +10,9 @@ export type Held = { serial: string; card: IdentityCardData };
  * The holder's passport certificates, with each one's card data. Listed again whenever the
  * screen regains focus, so one issued by the flow shows without a relaunch. Decrypted fields
  * live in component state only. `null` while loading or if the wallet could not be opened.
+ * A new `attempt` lists them again (Home's "Try again" after a failed unlock).
  */
-export function useHeldCertificates(): Held[] | null {
+export function useHeldCertificates(attempt = 0): Held[] | null {
   const [held, setHeld] = useState<Held[] | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -30,7 +31,9 @@ export function useHeldCertificates(): Held[] | null {
       return () => {
         cancelled = true;
       };
-    }, [])
+      // `attempt` is the trigger itself: a new value lists again.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [attempt])
   );
   return held;
 }
