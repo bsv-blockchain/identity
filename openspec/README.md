@@ -97,11 +97,22 @@ by convention.
 - **Phase 0 (build now):** keys, DIDs, isolated relationship contexts,
   document-authenticity self-read, credentials in linkable formats, BRC-103 +
   OID4VP baseline exchange, consent UX. *No unlinkability claim anywhere.*
+  BRC-103 is not interoperable until the handshake-binding encoding is
+  pinned (pack-level open item below).
 - **Phase 1 (behind `phase1.enabled`):** BBS issuance/proofs, full §10.3
   statement, supported-AA enrolment, current-device checks, handover receipts,
   measured benchmarks + audit artifacts.
 - **Phase 2:** delegated CDD profile and qualified (EU) interoperability —
   each with its own acceptance decision, not implied by Phase-1 enablement.
+  CDD does not ship until the hybrid combiner and the per-relationship
+  derivation are pinned (§8.12; change `add-pq-hybrid-key-agreement`).
+- **Post-quantum track (beside the phases; change
+  `add-pq-hybrid-key-agreement`):** once the combiner and the
+  per-relationship derivation (and, for keyrings and BRC-103 payloads, the
+  BRC-2 extension) are pinned, each phase's gate includes hybrid key
+  agreement for the encryption paths it ships; until then those paths ship
+  classical and declared not post-quantum. The successor credential suite
+  (G.8) and post-quantum DID control are research items.
 
 A runtime switch may **disable** a qualified capability but can never
 **grant** one: qualification requires the reviewed suite revision, supported-
@@ -116,16 +127,37 @@ affected capability marks the corresponding requirement OPEN.
 
 | Open item (G.7) | Affects | Closed by |
 |---|---|---|
-| BBS / blind-BBS draft pins + message-set mapping | 3, 6, 7, 10 | pinned draft revision + suite vectors (§21.2) |
+| BBS / blind-BBS draft pins + message-set mapping + whether G.2's per-type, per-position generator DSTs replace or parameterize the drafts' generator procedure | 3, 6, 7, 10 | pinned draft revision + suite vectors (§21.2) |
 | Composition route for G.R1–R6 | 10 | reviewed joint-Fiat-Shamir or committed-disclosure design |
 | Constructions G.R2 / G.R6 / G.R8 (cross-base equality) | 6, 7, 10, 12, 13 | protocol review + vectors |
+| Registry/issuer credential split + eviction install path of G.2, incl. the issuer-signed (`tag`, evidence reference) binding | 6, 7, 13 | review together with G.R2 + vectors |
 | Accumulator scheme + witness updates | 6, 7, 10 | named scheme + refresh benchmarks |
 | Issuer hiding | 10, 11 | accepted construction or documented issuer-visible anonymity bound |
 | DID method type for BLS12-381 G1 keys | 4, 12 | method §4 amendment or profile registration — method v1.0 RC requires **secp256k1-only** verification methods; our BLS device entries are a declared deviation until pinned |
 | `H_n`, `PRF_n`, `pid` encodings | 3, 5, 6 | circuit-pin bundle published (see derivation-vector table, specs 2–3) |
-| Post-quantum migration | all long-lived | successor-suite decision (§20.8) |
+| secp256k1 + ML-KEM-768 hybrid combiner and encoding; per-relationship ML-KEM key derivation (§8.12) | 1, 2, 3, 7, 8, 11, 12, 13, 14, 15 | pinned combiner + derivation with vectors (§21.2); CDD (14) is not enabled before this closes |
+| BRC-2 hybrid extension + ML-KEM-768 key in BRC-100 identity contexts (§8.12; gates keyrings and BRC-103 payloads, the BRC-2 row) | 7, 8 | a new BRC |
+| DID method type for ML-KEM-768 `keyAgreement` entries (B.2) | 4 | method §4 amendment or profile registration, as for BLS device keys |
+| Post-quantum DID control (§20.8) | 4 | external: `did:bsv` method change ([draft proposal](../docs/proposals/did-bsv-pq-control.md)), not this pack |
+| Post-quantum successor suite (G.8, Mandala C-5) | all long-lived | research track, not a release gate; G.8 lists its entry criteria |
+
+The last five rows come from change
+[`add-pq-hybrid-key-agreement`](changes/add-pq-hybrid-key-agreement/proposal.md),
+whose deltas reach `specs/` when it is archived.
+
+Pack-level open item (not in G.7): the BRC-103 handshake binding extension
+(authRequest encoding, `bsv-brc-bind-v1`/`bsv-brc-rebind-v1` tags, session-key
+certification) is unpinned, so BRC-103 presentation that relies on it is
+unavailable for interoperable use (spec 8). Closed by a pinned encoding with
+vectors, owned by whoever owns the BRC-103 extension or this profile.
 
 Until an open item closes, the affected mode MUST be marked *unavailable for
 interoperable use* in capability declarations — it may exist behind flags for
 research, never as a conformant surface (conformance spec, "Corpus provenance
-and release evidence").
+and release evidence"). The rows from the change gate only the claims that
+depend on them (G.7): until the combiner and the per-relationship derivation
+(and, for keyrings and BRC-103 payloads, the BRC-2 extension) are pinned,
+paths §8.12 marks Hybrid ship classical and are declared not post-quantum, while hybrid TLS and the
+symmetric backup and at-rest paths do not wait; CDD is not enabled at all;
+`did:bsv` stays available while post-quantum DID control is open; and G.8 is
+not a release gate (Spec §8.12, §23).

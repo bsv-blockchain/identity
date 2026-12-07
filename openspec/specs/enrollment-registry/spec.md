@@ -258,3 +258,18 @@ missing or expired (Spec F.4, §8.10).
 - **WHEN** the holder attempts `s`-migration handover without a valid receipt
 - **THEN** the app explains that handover is unavailable and points to RP
   account-recovery instead of presenting a doomed proof.
+
+### Requirement: OPEN — Registry/issuer split and eviction install path
+
+The registry/issuer credential split and the G.2 eviction install path,
+including the issuer-signed (`tag`, evidence reference) binding, are open
+(G.7) and need review with G.R2. Until they are pinned with vectors, the
+wallet MUST mark `EvictAndInstall` handling unavailable for interoperable use
+(Spec G.2, G.7).
+
+#### Scenario: Eviction path not claimed before the pin
+
+- **WHEN** a build ships before the split and the eviction install path are
+  pinned
+- **THEN** the capability declaration marks `EvictAndInstall` handling
+  unavailable for interoperable use.

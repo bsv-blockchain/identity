@@ -292,8 +292,13 @@ keeps the last adopted list until its offline-expiry bound.
 
 ### Requirement: Nullifier from module evidence
 
-`n` SHALL be computed as `H_n(LP(docNumber) ‖ LP(mrzNormalized) ‖
-LP(SHA-256(sodBytes)))` where `mrzNormalized` is a **pinned canonical encoding of the DG1-sourced
+`n` SHALL be computed by the circuit-pinned `H_n` (spec 3) over the §8.4
+inputs: the chip-stored document number, the DG1-sourced MRZ fields and the
+hash of the SOD. **OPEN (G.7, G.R8): their byte canonicalisation is not
+pinned.** The encoding below is this pack's proposal pending the circuit pin,
+not a normative input; where the circuit bundle canonicalises differently, the
+bundle governs. Proposed: `H_n(LP(docNumber) ‖ LP(mrzNormalized) ‖
+LP(SHA-256(sodBytes)))` where `mrzNormalized` is a **canonical encoding of the DG1-sourced
 fields** — never a camera-MRZ string and never a platform rendering:
 `LP(docCode) ‖ LP(nationality) ‖ LP(surname) ‖ LP(givenNames) ‖
 LP(docNumber) ‖ LP(dobDigits) ‖ LP(sexCode) ‖ LP(expiryDigits)`, each field
@@ -342,7 +347,7 @@ which groups a phone actually decodes, so `n` stays stable while
   (`mrzInfo.toString()`), iOS (raw parsed MRZ), and a camera pre-scan of
   the MRZ's **second line alone** (pinned `findMrz`: `valid: true`, names
   empty), each fed both through the naive string formula and through the
-  pinned DG1-sourced encoding
+  DG1-sourced encoding (proposed until the circuit pin)
 - **THEN** the naive formula yields three different `n` (90-byte Android
   render — each 44-char line LF-terminated —, 88-byte iOS string, and the
   partial scan whose names are empty),
@@ -403,7 +408,7 @@ pre-1970 date therefore encodes positively and comparably.
 
 - **WHEN** births on the day before/at/after the predicate threshold, and
   Feb-29 births, are evaluated against a verifier reference date under the
-  published admissible reference-date policy
+  admissible reference-date policy (`zk-presentations`)
 - **THEN** predicate results match the corpus vectors on both OSes, with the
   inclusive cutoff defined in the zk spec and the leap-day convention fixed
   by the derivation table (Feb-29 birthdays: anniversary resolves to Mar-01

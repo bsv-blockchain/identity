@@ -20,7 +20,14 @@ Not adopted from the handoff:
 - moving BRC-103 keys to ML-DSA "without breaking BRC-100", which would need a new BRC;
 - unmeasured mobile proving figures.
 
-The technical paper, summary and README carry matching text. The openspec sync is deferred to the openspec review re-run. This pass adds no implementation, vectors or measurements.
+The technical paper, summary and README carry matching text. §8.12 was tightened after the openspec sync: retention applies to parties that archive data, the downgrade rule binds only keys published under the pinned suite, a row covers holder data export, and the transition waits for the per-relationship key derivation as well as the combiner.
+
+| Item | Change | Where |
+|---|---|---|
+| openspec sync | New OpenSpec change `add-pq-hybrid-key-agreement` carries the §8.12 requirements as spec deltas; the v2.6 baseline gains them on archive. | openspec/changes/add-pq-hybrid-key-agreement |
+| openspec review | Whole-package review (Claude and Codex, refuted both ways) found 11 P1s in the baseline and change folder, plus two more in the re-review; all fixed and listed as Round 16 in openspec/REVIEW-INTEGRATION.md. Among them: a verifier-chosen reference date that leaked the birth date, an RP handshake key not bound to its DID, handover replay accepted, Phase-0 key rotation refused, and invented encodings now marked OPEN. | openspec/specs, openspec/README.md |
+
+This pass adds no implementation, vectors or measurements.
 
 ## 2026-11-15: BLS12-381/BBS suite alignment with Mandala
 
