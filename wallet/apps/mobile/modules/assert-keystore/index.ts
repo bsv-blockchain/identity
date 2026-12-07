@@ -14,7 +14,8 @@ import { requireNativeModule } from 'expo-modules-core';
  * Every read of a `protected` secret asks the OS afresh; nothing reuses an earlier unlock.
  * Errors carry `code`: `cancelled` (user dismissed), `invalidated` (the key can never be used
  * again), `nocheck` (Android: no check the key accepts can run, e.g. no fingerprint enrolled or
- * the sensor down), `unavailable` (anything else: lockout, no activity).
+ * no fingerprint hardware), `unavailable` (anything else: lockout, no activity, the sensor
+ * temporarily unavailable).
  */
 export type KeystoreLevel = 'protected' | 'degraded' | 'none';
 export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'nocheck' | 'unavailable';

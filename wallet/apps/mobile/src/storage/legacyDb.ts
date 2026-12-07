@@ -37,7 +37,7 @@ async function usersCount(db: Db): Promise<number> {
  * (sqlcipher_export). Only when the plain file holds this wallet's user, only on a SQLCipher
  * build, and only after the encrypted copy, opened the way the app opens it, reads back the same
  * users. The plain file was shared by every wallet on the chain: while it holds another wallet's
- * user it stays, for that wallet's own restore, and this wallet is recorded in it as moved
+ * user that has not moved yet it stays, for that wallet's own restore, and this wallet is recorded in it as moved
  * (`assert_migrated`) so its encrypted file is never overwritten from it again. Otherwise the
  * plain file is deleted. Idempotent: a half-written encrypted file from an interrupted run is
  * removed and the export redone; the plain file, or the record, comes last. "Delete everything"
@@ -65,7 +65,14 @@ export async function migrateLegacyDatabase(
     await db.execAsync('CREATE TABLE IF NOT EXISTS assert_migrated (identityKey TEXT PRIMARY KEY)');
     if ((await db.getFirstAsync('SELECT 1 AS x FROM assert_migrated WHERE identityKey = ?', [identityKey])) !== null) return 'none';
     expected = await usersCount(db);
-    others = (await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM users WHERE identityKey <> ?', [identityKey]))?.n ?? 0;
+    // Only wallets still to move: once the last one has, the plain file goes.
+    others =
+      (
+        await db.getFirstAsync<{ n: number }>(
+          'SELECT count(*) AS n FROM users WHERE identityKey <> ? AND identityKey NOT IN (SELECT identityKey FROM assert_migrated)',
+          [identityKey]
+        )
+      )?.n ?? 0;
     if (deps.exists(newName)) await deps.remove(newName);
     await db.execAsync(`ATTACH DATABASE '${deps.path(newName)}' AS enc KEY "x'${keyHex}'"`);
     await db.execAsync("SELECT sqlcipher_export('enc')");

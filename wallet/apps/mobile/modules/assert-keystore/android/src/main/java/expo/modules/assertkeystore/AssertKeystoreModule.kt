@@ -163,8 +163,9 @@ class AssertKeystoreModule : Module() {
           val code = when (errorCode) {
             BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED -> "cancelled"
             // No check this key accepts can run (API 24-29 keys are fingerprint-only): not a lost
-            // key, but nothing a retry fixes either. The app offers restore and delete.
-            BiometricPrompt.ERROR_NO_BIOMETRICS, BiometricPrompt.ERROR_HW_UNAVAILABLE, BiometricPrompt.ERROR_HW_NOT_PRESENT,
+            // key, but nothing a retry fixes either. The app offers restore and delete. HW_UNAVAILABLE
+            // is transient (Android says retry), so it stays `unavailable` and Home offers Try again.
+            BiometricPrompt.ERROR_NO_BIOMETRICS, BiometricPrompt.ERROR_HW_NOT_PRESENT,
             BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> "nocheck"
             else -> "unavailable"
           }

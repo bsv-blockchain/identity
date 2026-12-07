@@ -333,6 +333,32 @@ describe('checkpoint A findings', () => {
     expect(await v.currentPolicy()).toBe('protected');
   });
 
+  it('after the first unlock, an upgrade waits for the next launch: the held KEK stays', async () => {
+    h.level = 'degraded';
+    let v = await fresh();
+    await v.provision(ROOT);
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    h.level = 'protected';
+    const puts = h.putSecret.mock.calls.length;
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(h.putSecret.mock.calls.length).toBe(puts);
+    await v.sealedSet('didState', 'state');
+    expect(await v.currentPolicy()).toBe('degraded');
+    v = await fresh();
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(await v.currentPolicy()).toBe('protected');
+  });
+
+  it('a wallet just provisioned is not upgraded in the same process', async () => {
+    h.level = 'degraded';
+    const v = await fresh();
+    await v.provision(ROOT);
+    h.level = 'protected';
+    expect(await v.unlock('Unlock')).toBe(ROOT);
+    expect(await v.currentPolicy()).toBe('degraded');
+  });
+
   it('a failed upgrade right after a fresh check leaves no KEK in memory', async () => {
     h.level = 'degraded';
     let v = await fresh();
@@ -475,7 +501,7 @@ describe('review: verified delete', () => {
 });
 
 describe('review: no user check possible', () => {
-  it("a keystore 'nocheck' (no fingerprint left, sensor down) is NoUserCheck, not a transient error", async () => {
+  it("a keystore 'nocheck' (no fingerprint left, no fingerprint hardware) is NoUserCheck, not a transient error", async () => {
     const v = await fresh();
     await v.provision(ROOT);
     v.forgetUnlock();

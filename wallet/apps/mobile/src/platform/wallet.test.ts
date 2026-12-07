@@ -327,12 +327,13 @@ describe('restoreWallet', () => {
     expect(await vaultRoot()).toBe(ROOT);
   });
 
-  it('a vault with no marker counts as a different wallet', async () => {
+  it('a vault with no marker is an interrupted delete or create: restore goes ahead without replace', async () => {
     const w0 = await fresh();
     await w0.loadOrCreateWallet();
     h.store.delete(MARKER);
     const w = await fresh();
-    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DifferentWallet', unknown: true });
+    await w.restoreWallet(PHRASE, { replace: false });
+    expect(await vaultRoot()).toBe(ROOT);
   });
 
   it('a known different wallet is not marked unknown', async () => {
@@ -546,19 +547,63 @@ describe('review fixes', () => {
   const ROOT = '33'.repeat(32);
   const PHRASE = rootKeyToPhrase(ROOT);
 
-  it('a failed upgrade after the wallet opened drops the open wallet, so the next load unlocks again', async () => {
+  it('a flow holding the open wallet keeps its key: a stronger protection the phone gains waits for the next launch', async () => {
     h.level = 'degraded';
     h.store.set(STORAGE, 'local');
     const w = await fresh();
     await w.loadOrCreateWallet();
     h.store.set(CONFIRMED, '1');
     w.forgetBackupPhrase();
+    const v = await import('./keyVault');
     h.level = 'protected';
-    h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
-    await expect(w.revealBackupPhrase()).rejects.toThrow('Unlock was cancelled or did not succeed.');
-    expect(h.destroy).toHaveBeenCalledTimes(1);
-    await w.loadWallet();
-    expect(h.builds).toBe(2);
+    const puts = h.putSecret.mock.calls.length;
+    // Showing the phrase mid-flow, then the flow storing the certifier's payment.
+    await w.revealBackupPhrase();
+    expect(h.putSecret.mock.calls.length).toBe(puts);
+    await v.sealedSet('pendingSponsor', 'payment');
+    expect(await v.sealedGet('pendingSponsor')).toBe('payment');
+    expect(h.builds).toBe(1);
+    expect(await v.currentPolicy()).toBe('degraded');
+    const w2 = await fresh();
+    await w2.loadWallet();
+    const v2 = await import('./keyVault');
+    expect(await v2.currentPolicy()).toBe('protected');
+  });
+
+  it('an interrupted delete (marker gone, sentinel and sealed key left) is no wallet: create makes a new one', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    const old = await vaultRoot();
+    h.store.delete(MARKER);
+    const w = await fresh();
+    expect((await w.loadOrCreateWallet()).isNew).toBe(true);
+    expect(await vaultRoot()).not.toBe(old);
+  });
+
+  it('a plain legacy key that survives its delete on unlock fails the unlock', async () => {
+    const w0 = await fresh();
+    await w0.loadOrCreateWallet();
+    const root = await vaultRoot();
+    h.store.set(LEGACY_KEY, root);
+    h.stuck.set(LEGACY_KEY, 9);
+    const w = await fresh();
+    await expect(w.loadWallet()).rejects.toMatchObject({ name: 'DeleteIncomplete' });
+  });
+
+  it('a plain legacy key that survives its delete after the move fails the move', async () => {
+    h.store.set(LEGACY_KEY, '22'.repeat(32));
+    h.store.set(MARKER, '1');
+    h.stuck.set(LEGACY_KEY, 9);
+    const w = await fresh();
+    await expect(w.loadWallet()).rejects.toMatchObject({ name: 'DeleteIncomplete' });
+  });
+
+  it('a plain legacy key that survives its delete fails the restore', async () => {
+    h.store.set(LEGACY_KEY, ROOT);
+    h.store.set(MARKER, '1');
+    h.stuck.set(LEGACY_KEY, 9);
+    const w = await fresh();
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DeleteIncomplete' });
   });
 
   it('an interrupted delete (sentinel and KEK left, envelope and marker gone) is no wallet, not a lost key', async () => {

@@ -22,9 +22,7 @@ import {
   appLevelCheck,
   deleteVerified,
   destroyVault,
-  hasEnvelope,
   hasVault,
-  onVaultLocked,
   provision,
   recheck,
   sealedDelete,
@@ -62,13 +60,13 @@ function setMarker(rootKeyHex: string): Promise<void> {
 }
 
 /**
- * Whether this phone has a vault. A sentinel with neither the sealed key nor the marker is what
- * an interrupted "Delete everything" leaves (the marker goes before the vault, the sealed key
- * first within it): there is no key to get back, so the delete is finished and there is no wallet.
+ * Whether this phone has a vault. A sentinel without the marker is what an interrupted "Delete
+ * everything" leaves (the marker goes before the vault), or an interrupted create or restore (the
+ * marker comes after it): the delete is finished, and the create or restore runs again.
  */
 async function vaultPresent(): Promise<boolean> {
   if (!(await hasVault())) return false;
-  if ((await markerIdentity()) !== null || (await hasEnvelope())) return true;
+  if ((await markerIdentity()) !== null) return true;
   await destroyVault();
   return false;
 }
@@ -92,9 +90,10 @@ async function checkUserForDestructive(prompt: string): Promise<void> {
 async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boolean }> {
   if (await vaultPresent()) {
     const rootKeyHex = await unlock(UNLOCK_PROMPT);
-    // Self-heal: a legacy marker ('1') or one lost to a crash; a plain key left by an interrupted migration.
+    // Self-heal: a legacy marker ('1'); a plain key left by an interrupted migration (verified: it
+    // is the root key in the clear, and iOS's delete can return without removing anything).
     if ((await markerIdentity()) !== identityOf(rootKeyHex)) await setMarker(rootKeyHex);
-    if ((await getState(LEGACY_ROOT_KEY)) !== null) await deleteState(LEGACY_ROOT_KEY);
+    if ((await getState(LEGACY_ROOT_KEY)) !== null) await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
     return { rootKeyHex, isNew: false };
   }
   const legacy = await getState(LEGACY_ROOT_KEY);
@@ -104,7 +103,7 @@ async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boo
     await provision(legacy, { replace: true });
     if ((await unlock(UNLOCK_PROMPT)) !== legacy) throw new Error('Moving your wallet key failed. Try again.');
     await setMarker(legacy);
-    await deleteState(LEGACY_ROOT_KEY);
+    await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
     return { rootKeyHex: legacy, isNew: false };
   }
   if ((await markerIdentity()) !== null) throw new WalletKeyUnreadable();
@@ -126,14 +125,6 @@ let pending: Promise<Built> | null = null;
  * session and held only until the user confirms the backup.
  */
 let onboardingPhrase: string | null = null;
-
-// An unlock that failed (a required upgrade the user cancelled) took the KEK back: drop the wallet
-// opened with it, so the next loadWallet() unlocks again instead of running without sealed state.
-onVaultLocked(() => {
-  const stale = pending;
-  pending = null;
-  void stale?.then((b) => b.close()).catch(() => undefined);
-});
 
 /**
  * Opens the wallet on `next`, or else on the stored choice: the database on this phone, or a
@@ -282,7 +273,7 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
     await sealedDelete('pendingSponsor');
     await deleteState(BACKUP_CONFIRMED);
   }
-  await deleteState(LEGACY_ROOT_KEY);
+  await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
   await setMarker(rootKeyHex);
   await setBackupConfirmed();
   onboardingPhrase = null;

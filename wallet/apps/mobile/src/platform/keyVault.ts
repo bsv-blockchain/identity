@@ -21,7 +21,8 @@ import { generateKek, generateKekId, openSecret, sealSecret, type SecretName } f
  * single commit point: an upgrade stores the same KEK under a stronger alias, switches the
  * sentinel (naming the old alias as retired), deletes the old alias, then drops the retired
  * name. The envelope and sealed values never change, and an interrupted upgrade finishes on the
- * next unlock, which stays locked until the old alias is gone. Operations run one at a time.
+ * next unlock, which stays locked until the old alias is gone. The upgrade runs on a process's
+ * first unlock only, before any wallet is open. Operations run one at a time.
  *
  * SECURITY: never log what passes through here.
  */
@@ -50,7 +51,7 @@ export class NoScreenLock extends Error {
     this.name = 'NoScreenLock';
   }
 }
-/** The OS can't run the check this key needs (Android 7-10: no fingerprint enrolled, or the sensor is down). */
+/** The OS can't run the check this key needs (Android 7-10: no fingerprint enrolled, or no fingerprint hardware). */
 export class NoUserCheck extends Error {
   constructor() {
     super("This phone can't check your fingerprint, so it can't unlock your wallet key. Add a fingerprint in Settings, or restore your wallet from its recovery phrase.");
@@ -93,12 +94,9 @@ const RANK: Record<VaultPolicy, number> = { 'dev-plain': 0, degraded: 1, protect
 const STATE_ID = 'root';
 
 let held: { kek: number[]; kekId: string; state: number[] } | null = null;
-const lockListeners: (() => void)[] = [];
-
-/** Called when an unlock that failed takes back a KEK already held, so callers drop what they opened with it. */
-export function onVaultLocked(f: () => void): void {
-  lockListeners.push(f);
-}
+// Whether this process's first unlock (or a provision) has run: the upgrade check runs only
+// before it, while no wallet is open, so a flow holding the wallet never loses the KEK to it.
+let upgradeChecked = false;
 
 // One vault operation at a time: two prompts at once cancel each other on Android, and two
 // upgrades at once could leave the sentinel and the keystore disagreeing.
@@ -145,11 +143,6 @@ function writeSentinel(s: Sentinel): Promise<void> {
 /** Whether this phone has a wallet key, readable or not (no prompt). */
 export async function hasVault(): Promise<boolean> {
   return (await SecureStore.getItemAsync(SENTINEL, STORE)) !== null;
-}
-
-/** Whether the sealed root key is there (no prompt). */
-export async function hasEnvelope(): Promise<boolean> {
-  return (await SecureStore.getItemAsync(ENVELOPE, STORE)) !== null;
 }
 
 /** The protection this phone's wallet key has, or null when there is none or it is unreadable (no prompt). */
@@ -226,6 +219,7 @@ export function provision(rootKeyHex: string, opts: { replace?: boolean; prompt?
     await SecureStore.setItemAsync(ENVELOPE, JSON.stringify(sealSecret(kek, kekId, 'rootKey', rootKeyHex)), STORE);
     await writeSentinel({ v: 1, kekId, policy, alias });
     held = { kek, kekId, state: walletStateKey(rootKeyHex) };
+    upgradeChecked = true;
     if (old !== null) await deleteKek(old).catch(() => undefined);
     return policy;
   });
@@ -246,18 +240,18 @@ export function unlock(prompt: string): Promise<string> {
       kek = Utils.toArray(hex, 'hex') as number[];
     }
     const rootKey = await openRootKey(kek, s.kekId);
-    // A required upgrade must finish before the KEK is held (bsv-wallet's rule): a release build
-    // never runs on a KEK a weaker policy guarded. A failure leaves nothing in memory, including a
-    // KEK a recheck just read (and tells whoever opened the wallet with it), and the next unlock
-    // tries again.
-    try {
-      await upgradeIfNeeded(s, kek);
-    } catch (e) {
-      if (held !== null) {
+    // A required upgrade must finish before the first unlock holds the KEK (bsv-wallet's rule): a
+    // release build never opens a wallet on a KEK a weaker policy guarded. A failure leaves nothing
+    // in memory, including a KEK a recheck just read, and the next unlock tries again. Once a
+    // wallet is open, protection the phone gains later waits for the next launch.
+    if (!upgradeChecked) {
+      try {
+        await upgradeIfNeeded(s, kek);
+      } catch (e) {
         held = null;
-        for (const f of lockListeners) f();
+        throw e;
       }
-      throw e;
+      upgradeChecked = true;
     }
     held = { kek, kekId: s.kekId, state: walletStateKey(rootKey) };
     return rootKey;

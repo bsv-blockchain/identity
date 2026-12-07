@@ -10,21 +10,24 @@ const NEW = 'assert-wallet-test-0123456789abcdef.db';
 const ID = '02' + 'aa'.repeat(32);
 
 /**
- * `owner`: whose users row the plain file holds; `others`: users rows of other wallets in it;
- * `newCount`: users rows the encrypted copy reads back; `noUsers`: the file has no users table.
+ * `owner`: whose users row the plain file holds; `others`: users rows of other wallets in it (or
+ * their identity keys); `newCount`: users rows the encrypted copy reads back; `noUsers`: the file
+ * has no users table.
  */
 function deps(
   files: string[],
   failOn?: RegExp,
-  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number; noUsers?: boolean } = {}
+  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number | string[]; noUsers?: boolean } = {}
 ) {
   const sql: string[] = [];
   const migrated = new Set<string>();
   const removed: string[] = [];
   const opened: string[] = [];
   let closed = 0;
+  const others = typeof o.others === 'number' ? Array.from({ length: o.others }, (_, i) => `03${i}`) : (o.others ?? []);
+  const users = [o.owner ?? ID, ...others];
   const d: LegacyDbDeps = {
-    exists: (n) => files.includes(n),
+    exists: (n) => files.includes(n) && !removed.includes(n),
     path: (n) => `/data/SQLite/${n}`,
     open: async (n) => {
       opened.push(n);
@@ -42,10 +45,13 @@ function deps(
           sql.push(q);
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
           if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
-          if (/FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
-          if (/FROM users WHERE identityKey =/.test(q)) return params?.[0] === (o.owner ?? ID) ? { x: 1 } : null;
-          if (/FROM users WHERE identityKey <>/.test(q)) return { n: o.others ?? 0 };
-          if (/count\(\*\)/.test(q)) return { n: isNew ? (o.newCount ?? 1 + (o.others ?? 0)) : 1 + (o.others ?? 0) };
+          if (/^SELECT 1 AS x FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
+          if (/FROM users WHERE identityKey =/.test(q)) return users.includes(params?.[0] as string) ? { x: 1 } : null;
+          if (/FROM users WHERE identityKey <>/.test(q)) {
+            const skipMigrated = /assert_migrated/.test(q);
+            return { n: users.filter((u) => u !== params?.[0] && !(skipMigrated && migrated.has(u))).length };
+          }
+          if (/count\(\*\)/.test(q)) return { n: isNew ? (o.newCount ?? users.length) : users.length };
           return null;
         }) as never,
         closeAsync: async () => void closed++,
@@ -115,6 +121,15 @@ describe('migrateLegacyDatabase', () => {
     expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('none');
     expect(attaches()).toBe(1);
     expect(t.removed).toEqual([]);
+  });
+
+  it('the plain file goes once the last wallet in it has moved', async () => {
+    const OTHER = '03' + 'cc'.repeat(32);
+    const t = deps(['assert-wallet-test.db'], undefined, { others: [OTHER] });
+    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
+    expect(t.removed).toEqual([]);
+    expect(await migrateLegacyDatabase('test', 'assert-wallet-test-other.db', KEY, OTHER, t.d)).toBe('migrated');
+    expect(t.removed).toEqual(['assert-wallet-test.db']);
   });
 
   it('a plain file with no users table (killed before its tables were made) is not an error', async () => {
