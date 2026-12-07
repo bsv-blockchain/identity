@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   store: new Map<string, string>(),
   native: new Map<string, string>(),
+  // Deletes to ignore per key: iOS's delete can return without removing anything.
+  stuck: new Map<string, number>(),
   level: 'protected' as 'protected' | 'degraded' | 'none',
   getSecret: vi.fn(),
   putSecret: vi.fn(),
@@ -14,7 +16,11 @@ vi.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afu',
   getItemAsync: async (k: string) => h.store.get(k) ?? null,
   setItemAsync: async (k: string, v: string) => void h.store.set(k, v),
-  deleteItemAsync: async (k: string) => void h.store.delete(k),
+  deleteItemAsync: async (k: string) => {
+    const n = h.stuck.get(k) ?? 0;
+    if (n > 0) h.stuck.set(k, n - 1);
+    else h.store.delete(k);
+  },
 }));
 
 vi.mock('expo-local-authentication', () => ({ authenticateAsync: h.authenticateAsync }));
@@ -38,6 +44,7 @@ function setDev(dev: boolean) {
 }
 
 beforeEach(() => {
+  h.stuck.clear();
   h.store.clear();
   h.native.clear();
   h.level = 'protected';
@@ -219,6 +226,33 @@ describe('upgrade and destroy', () => {
     expect([...h.store.keys()].filter((k) => k !== 'assert.walletStorage')).toEqual([]);
     expect(h.native.size).toBe(0);
     expect(await v.currentPolicy()).toBeNull();
+  });
+});
+
+describe('verified delete', () => {
+  it('destroyVault deletes again when a delete silently left the item', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    h.stuck.set('assert.rootKeyEnvelope', 1);
+    await v.destroyVault();
+    expect(h.store.has('assert.rootKeyEnvelope')).toBe(false);
+  });
+
+  it('destroyVault fails, and says so, when an item survives every delete', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    h.stuck.set('assert.vault', 9);
+    await expect(v.destroyVault()).rejects.toBeInstanceOf(v.DeleteIncomplete);
+  });
+
+  it("a dev-plain KEK (plain in the keychain) is read back after its delete", async () => {
+    h.level = 'none';
+    setDev(true);
+    const v = await fresh();
+    await v.provision(ROOT);
+    const alias = [...h.store.keys()].find((k) => k.startsWith('assert.kek.'))!;
+    h.stuck.set(alias, 9);
+    await expect(v.destroyVault()).rejects.toBeInstanceOf(v.DeleteIncomplete);
   });
 });
 

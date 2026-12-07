@@ -51,6 +51,13 @@ export class VaultLocked extends Error {
     this.name = 'VaultLocked';
   }
 }
+export class DeleteIncomplete extends Error {
+  constructor() {
+    super('Some wallet data could not be deleted from this phone. Try again.');
+    this.name = 'DeleteIncomplete';
+  }
+}
+
 export class VaultExists extends Error {
   constructor() {
     super('This phone already has a wallet key.');
@@ -300,12 +307,33 @@ export async function sealedDelete(name: SealedName): Promise<void> {
 export function destroyVault(): Promise<void> {
   return serial(async () => {
     const s = await readSentinel().catch(() => null);
-    await SecureStore.deleteItemAsync(ENVELOPE, STORE);
-    for (const name of Object.keys(SEALED) as SealedName[]) await sealedDelete(name);
-    if (s !== null) await deleteKek(s.policy, s.alias);
-    await SecureStore.deleteItemAsync(SENTINEL, STORE);
     held = null;
+    await deleteVerified(ENVELOPE, STORE);
+    for (const name of Object.keys(SEALED) as SealedName[]) {
+      await deleteVerified(SEALED[name].key, STORE);
+      await deleteVerified(SEALED[name].legacy, LEGACY);
+    }
+    if (s !== null) {
+      await deleteKek(s.policy, s.alias);
+      // A dev-plain KEK is plain in the keychain: check it went. A keystore KEK can't be read back
+      // without a prompt (bsv-wallet doesn't either), and its ciphertext is useless without it.
+      if (s.policy === 'dev-plain') await deleteVerified(s.alias, STORE);
+    }
+    await deleteVerified(SENTINEL, STORE);
   });
+}
+
+/**
+ * Deletes a keychain item and reads it back, once more if needed (bsv-wallet's rule: iOS's
+ * delete can return without removing anything). Throws DeleteIncomplete if it is still there,
+ * so "Delete everything" never reports success over a surviving key or ciphertext.
+ */
+export async function deleteVerified(key: string, options: SecureStore.SecureStoreOptions): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await SecureStore.deleteItemAsync(key, options).catch(() => undefined);
+    if ((await SecureStore.getItemAsync(key, options).catch(() => null)) === null) return;
+  }
+  throw new DeleteIncomplete();
 }
 
 /** Drops the KEK held in memory, so the next unlock asks the OS again. */

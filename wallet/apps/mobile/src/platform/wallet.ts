@@ -16,8 +16,8 @@ import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
 import { deleteWalletDatabases } from '../storage/walletFiles';
 import { backupConfirmed, setBackupConfirmed } from './backupGate';
-import { WalletKeyUnreadable, appLevelCheck, destroyVault, hasVault, provision, recheck, sealedDelete, unlock } from './keyVault';
-import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions } from './secureStore';
+import { WalletKeyUnreadable, appLevelCheck, deleteVerified, destroyVault, hasVault, provision, recheck, sealedDelete, unlock } from './keyVault';
+import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, stateOptions } from './secureStore';
 import { loadStorageChoice, saveStorageChoice } from './storageStore';
 
 export { WalletKeyUnreadable } from './keyVault';
@@ -202,7 +202,8 @@ export async function deleteWalletFromDevice(): Promise<void> {
   await deleteWalletDatabases(chain());
   await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
   await destroyVault();
-  await deleteState(LEGACY_ROOT_KEY);
+  // The plain key from builds before the vault: verified, it is the root key in the clear.
+  await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
   onboardingPhrase = null;
 }
 

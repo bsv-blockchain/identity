@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   native: new Map<string, string>(),
   level: 'protected' as 'protected' | 'degraded' | 'none',
   calls: [] as string[],
+  stuck: new Map<string, number>(),
   getSecret: vi.fn(),
   putSecret: vi.fn(),
   authenticateAsync: vi.fn(),
@@ -27,7 +28,9 @@ vi.mock('expo-secure-store', () => ({
   setItemAsync: async (k: string, v: string) => void h.store.set(k, v),
   deleteItemAsync: async (k: string) => {
     h.calls.push(`delete ${k}`);
-    h.store.delete(k);
+    const n = h.stuck.get(k) ?? 0;
+    if (n > 0) h.stuck.set(k, n - 1);
+    else h.store.delete(k);
   },
 }));
 
@@ -109,6 +112,7 @@ beforeEach(() => {
   h.native.clear();
   h.level = 'protected';
   h.calls = [];
+  h.stuck.clear();
   h.builds = 0;
   (globalThis as { __DEV__?: boolean }).__DEV__ = false;
   h.putSecret.mockReset().mockImplementation(async (a: string, hex: string) => void h.native.set(a, hex));
@@ -524,5 +528,16 @@ describe('deleteWalletFromDevice', () => {
     await expect(w.loadWallet()).rejects.toThrow('There is no wallet on this phone yet.');
     await w.loadOrCreateWallet();
     expect(await vaultRoot()).not.toBe(oldRoot);
+  });
+
+  it('fails when the plain legacy key survives its deletes, instead of claiming the wallet is gone', async () => {
+    h.store.set(LEGACY_KEY, '55'.repeat(32));
+    h.store.set(MARKER, '1');
+    const w = await fresh();
+    await w.loadWallet();
+    // The migration's own delete of the plain key silently did nothing.
+    h.store.set(LEGACY_KEY, '55'.repeat(32));
+    h.stuck.set(LEGACY_KEY, 9);
+    await expect(w.deleteWalletFromDevice()).rejects.toThrow('could not be deleted');
   });
 });
