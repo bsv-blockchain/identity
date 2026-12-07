@@ -28,7 +28,9 @@ Read in increasing depth. [CHANGELOG.md](CHANGELOG.md) records historical correc
 
 Supporting engineering documents: the [reuse decision record](docs/adr/0001-private-credential-reuse.md)
 tracks pending component choices; the [evidence plan](docs/identity-evidence-plan.md)
-maps observations, lifecycle tests and benchmarks to the specification. These are
+maps observations, lifecycle tests and benchmarks to the specification; the
+[`did:bsv` post-quantum control proposal](docs/proposals/did-bsv-pq-control.md) drafts the
+method change the specification depends on. These are
 plans, not implementation results. The [Privado/Billions assessment](privado-billions-review-response.md)
 records the source checks and qualifications behind the comparison revision.
 
