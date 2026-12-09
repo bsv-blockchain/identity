@@ -31,7 +31,7 @@ Android: do not put `overflow-hidden` on a rounded view. With NativeWind it hid 
 Settings > Testing > Certificate issuer picks who signs the passport certificate (`src/issuer/mode.ts`, stored as `assert.issuerMode`, default self-signed):
 
 - **Self-signed**: after the chip read, `flow/self-signed` signs the certificate with the wallet's own key (`issueSelfSignedPassportCertificate` in identity-core, `acquireCertificate` with `direct`) and the DID is a local `did:key` for the DID subject key, not on chain. Nothing goes to a verification service and no sats are spent. The certificate's fields say `tier: '0'`, `paResult: 'self-signed'`, and its certifier is the holder's own identity key; the app shows it as Self-signed, never as Level 3.
-- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when a certifier is set (below), the wallet is on a storage server (Wallet storage), and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which it is.
+- **Certifier**: the usual verify, `did:bsv` and certificate steps. Only selectable when a certifier is set (below) and `GET <url>/health` answers `{ ok: true }` (checked whenever Settings is shown, and again when a flow starts). Otherwise the toggle is locked on self-signed and "Why?" says which it is.
 
 ## Certifier (testing and dev phase)
 
@@ -41,14 +41,13 @@ Saving reads the certifier's identity key from `GET <url>/health` and shows it i
 
 Every certifier key used is kept (`assert.knownCertifiers`), so certificates from an earlier certifier still list after switching. A TestFlight build without a certifier works self-signed until the tester sets one.
 
-## Wallet storage (testing and dev phase)
+## Wallet storage
 
-Settings > Testing > Wallet storage picks where the wallet keeps its data (`src/storage/choice.ts`, stored as `assert.walletStorage`). The key stays on the phone either way.
+All of the wallet's data is on the phone: an expo-sqlite database, SQLCipher-encrypted, `assert-wallet-<chain>-<hash>.db` (see Key and data protection; `src/storage/local.ts`, storage in `src/storage/sqlite/`, vendored from bsv-wallet, see its README). That covers the certificates and, in certifier mode, the coins and transactions of the DID step. Certificates are lost if the app is removed: the recovery phrase brings back the key, not them.
 
-- **On this phone** (the default): an expo-sqlite database, SQLCipher-encrypted, `assert-wallet-<chain>-<hash>.db` (see Key and data protection; `src/storage/local.ts`, storage in `src/storage/sqlite/`, vendored from bsv-wallet, see its README). No server needed. Certificates there are lost if the app is removed: the recovery phrase brings back the key, not them.
-- **Storage server**: a wallet-infra storage URL, https, or plain http for `localhost` only (wallet-toolbox's own rule). On the emulator, `adb reverse tcp:8098 tcp:8098` and `http://localhost:8098`. Certifier mode needs this: the DID step spends the certifier's sponsorship from the holder's wallet, and coins and unconfirmed transactions are not kept on the phone yet.
+wallet-toolbox's `Monitor` runs on the phone while the wallet is open (`src/platform/monitor.ts`, after bsv-wallet's `core/walletMonitor.ts`). It broadcasts what is waiting, fetches merkle proofs, fails abandoned transactions so their inputs come back, and follows reorgs, as a wallet-infra server would. Its header poll is slowed to once a minute (the toolbox's polls every 5 seconds); its audit of proven transactions covers only the last 100 eligible heights, at most every 10 minutes (the toolbox's walks from genesis, one Chaintracks request per height); the action-batch cleanup is left out (this storage has no batches). Development builds log each task to the console as `[monitor]`.
 
-With nothing chosen, the build's `EXPO_PUBLIC_WALLET_STORAGE_URL` is used if it is set and valid, otherwise this phone. Saving reopens the wallet on the new storage after the unlock prompt (`switchStorage()` in `src/platform/wallet.ts`) and only then stores the choice, so an unreachable server changes nothing. Certificates stay on the storage they were saved to; switching back shows them again.
+There is no storage-server option: the app never sends wallet data to a server. A choice saved by an earlier build (`assert.walletStorage`) is ignored; certificates kept on that server stay there and no longer show.
 
 ## Dev build
 
@@ -75,11 +74,11 @@ cd apps/mobile
 npx expo prebuild -p android --clean
 cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 && cd ..
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8098 tcp:8098 && adb reverse tcp:8080 tcp:8080
+adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8080 tcp:8080
 npx expo start --dev-client
 ```
 
-`adb reverse` makes Metro and the wallet storage `localhost` on the emulator, which wallet-toolbox's `StorageClient` accepts over plain http; debug builds allow cleartext. `.env` then holds `http://localhost:8098` for `EXPO_PUBLIC_WALLET_STORAGE_URL`. `EXPO_PUBLIC_CERTIFIER_URL` must be an HTTPS tunnel to the certifier (see Config); `EXPO_PUBLIC_*` is inlined at bundle time, so restart Metro with `--clear` after changing it. The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
+`adb reverse` makes Metro `localhost` on the emulator; debug builds allow cleartext. `EXPO_PUBLIC_CERTIFIER_URL` must be an HTTPS tunnel to the certifier (see Config); `EXPO_PUBLIC_*` is inlined at bundle time, so restart Metro with `--clear` after changing it. The emulator needs a screen lock (Settings > Security) or the wallet unlock fails. `android.package` is `org.bsvassociation.assertid.dev` (`ASSERT_ANDROID_PACKAGE`): `assert` is a Java keyword, so the iOS bundle id can't be reused.
 
 ### Dev test passports
 
@@ -113,7 +112,6 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | Var | Meaning |
 | --- | --- |
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
-| `EXPO_PUBLIC_WALLET_STORAGE_URL` | Optional. The storage server used until one is picked in Settings > Testing > Wallet storage; unset, the wallet keeps its data on the phone. wallet-toolbox `StorageClient` only allows plain http for localhost, so a phone on the LAN needs https (e.g. a tunnel). There is never a fallback to a public storage host. |
 | `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): the default for Settings > Certifier; without both, no certifier is set until the tester sets one. Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
 
@@ -123,7 +121,7 @@ The `expo-nfc-passport-reader` config plugin writes `NFCReaderUsageDescription`,
 
 ## TestFlight handoff
 
-`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). `ASSERT_BUNDLE_ID` is `org.bsvblockchain.assert` in the `production` profile of `eas.json`; other profiles fall back to the dev id. Optional: `EXPO_PUBLIC_WALLET_STORAGE_URL` (unset, the wallet keeps its data on the phone), and `EXPO_PUBLIC_CERTIFIER_URL` with `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` (leave both unset for a self-signed-only build). `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile.
+`EXPO_PUBLIC_*` values are inlined into the JS bundle at build time, so they must be set for the build itself: in the EAS environment (or the shell, for `eas build --local`). `ASSERT_BUNDLE_ID` is `org.bsvblockchain.assert` in the `production` profile of `eas.json`; other profiles fall back to the dev id. Optional: `EXPO_PUBLIC_CERTIFIER_URL` with `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` (leave both unset for a self-signed-only build). `EXPO_PUBLIC_CHAIN` defaults to `test` in the `production` profile.
 
 1. Set the optional variables above.
 2. Enable the "NFC Tag Reading" capability on that App ID in the Apple Developer portal, and regenerate the provisioning profile.
@@ -162,11 +160,11 @@ Passport data lives only in `src/flow/useFlowStore.ts`, an in-memory store that 
 After bsv-wallet's secrets scheme (`packages/expo-wallet-toolbox/core/services/secrets`):
 
 - **KEK**: 32 random bytes held by `modules/assert-keystore` (a local Expo module) behind the phone's own user check, enforced by the Secure Enclave / Android Keystore: biometric **or** device PIN/passcode. iOS: keychain item with `.userPresence` (survives re-enrolling Face ID). Android 11+: Keystore key with biometric-strong or device credential, not invalidated by new fingerprints. Every read asks the OS afresh.
-- **Envelope**: the root key, DID progress (`didState`) and a pending sponsorship are sealed under the KEK (HKDF-SHA256 → AES-256-GCM, a separate key per item; `src/secrets/envelope.ts`, `src/platform/keyVault.ts`). The KEK is read once per app session; showing the phrase, switching storage and deleting ask again.
+- **Envelope**: the root key, DID progress (`didState`) and a pending sponsorship are sealed under the KEK (HKDF-SHA256 → AES-256-GCM, a separate key per item; `src/secrets/envelope.ts`, `src/platform/keyVault.ts`). The KEK is read once per app session; showing the phrase and deleting ask again.
 - **Database**: the local wallet database is SQLCipher (`expo-sqlite` `useSQLCipher`), one file per wallet key (`assert-wallet-<chain>-<hash>.db`), keyed with HKDF(root key, `assert-wallet-db-v1`). It is never stored: the recovery phrase brings it back. The app refuses to open it on a build without SQLCipher.
 - **Policies** (`assert.vault`, plain): `protected` as above; `degraded` on Android 7-10 without strong biometrics (the key is device-only and the app's own prompt runs; the create screen and Settings > Privacy say so); `dev-plain` only in dev builds on a device without a screen lock. A weaker vault is upgraded in place (same KEK, stronger alias) when the device can do better.
 - **Restore**: "I already have a wallet" on the create screen, and automatically when the key can't be unlocked any more (`WalletKeyUnreadable`): enter the phrase. A different wallet on the phone is only replaced after confirmation and the same check as deleting; its database file stays, so restoring its phrase later brings its certificates back. A marker (`assert.rootKeyPresent`, the identity key) makes a lost key a restore, never a silent new wallet.
 - **Upgrades**: a plain `assert.rootKey` from earlier builds is sealed into the vault on first unlock; the plain per-chain database is exported into the wallet's SQLCipher file (only the wallet whose data it holds, verified before the plain file is deleted).
-- Plain in the keychain, because the app reads them before unlock: the backup flag and the Testing settings (storage, issuer, certifier, appearance).
+- Plain in the keychain, because the app reads them before unlock: the backup flag and the Testing settings (issuer, certifier, appearance).
 
 Not verified on an iPhone yet (no Mac here); checked on the Android 15 emulator with PIN and fingerprint, including re-enrolment, restore, replace, a lost key and delete.

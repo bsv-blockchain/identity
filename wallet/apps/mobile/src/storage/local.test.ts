@@ -4,6 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { PASSPORT_CERT_TYPE, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { describe, expect, it, vi } from 'vitest';
 import { walletDatabaseName } from '../secrets/dbKey';
+import { createWalletMonitor } from '../platform/monitor';
 import { localDatabaseName, openLocalStorage } from './local';
 import { nodeSqliteDatabase } from './sqlite/nodeSqlite.testing';
 import { StorageExpoSQLite } from './sqlite/StorageExpoSQLite';
@@ -128,5 +129,45 @@ describe('openLocalStorage', () => {
 
     const b = await walletOn(db, PrivateKey.fromRandom());
     expect(await passportCerts(b)).toEqual([]);
+  });
+
+  // The phone's Monitor runs this on the storage every few minutes (src/platform/monitor.ts).
+  it("runs the Monitor's status review on the trimmed schema", async () => {
+    const id = new KeyDeriver(PrivateKey.fromRandom()).identityKey;
+    const storage = await openLocalStorage('test', id, new Services('test'), DB_KEY, onDatabase(nodeSqliteDatabase()));
+    await expect(storage.reviewStatus({ agedLimit: new Date() })).resolves.toEqual({ log: '' });
+  });
+
+  it('runs every default Monitor task on this storage; with no network, only network calls fail', async () => {
+    const offline = <T extends object>(o: T): T =>
+      new Proxy(o, {
+        get(t, k, r) {
+          const v = Reflect.get(t, k, r);
+          return typeof v === 'function' && k !== 'constructor'
+            ? () => {
+                throw new Error('offline');
+              }
+            : v;
+        },
+      });
+    const keyDeriver = new KeyDeriver(PrivateKey.fromRandom());
+    const services = offline(new Services('test'));
+    const storageManager = new WalletStorageManager(keyDeriver.identityKey);
+    await storageManager.addWalletStorageProvider(
+      await openLocalStorage('test', keyDeriver.identityKey, services, DB_KEY, onDatabase(nodeSqliteDatabase()))
+    );
+    const monitor = createWalletMonitor('test', storageManager, services);
+    monitor.chaintracks = offline(monitor.chaintracks);
+    const errors: string[] = [];
+    for (const task of [...monitor._tasks, ...monitor._otherTasks]) {
+      try {
+        await task.asyncSetup();
+        await task.runTask();
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (!/offline/.test(message)) errors.push(`${task.name}: ${message}`);
+      }
+    }
+    expect(errors).toEqual([]);
   });
 });

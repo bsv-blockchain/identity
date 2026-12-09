@@ -46,7 +46,7 @@ export default function SelfSigned() {
     let cancelled = false;
     issue(read).then(
       (r) => !cancelled && setIssued(r),
-      () => !cancelled && setError("We couldn't sign your certificate. Check your connection to the wallet storage and try again.")
+      () => !cancelled && setError("We couldn't sign your certificate. Try again.")
     );
     return () => {
       cancelled = true;

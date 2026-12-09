@@ -2,7 +2,7 @@
 
 ## Device checks
 
-Run on a physical iPhone with a device passcode and Face ID enrolled, using a development build (`apps/mobile/README.md`). For Task 10 (certifier mode), `EXPO_PUBLIC_WALLET_STORAGE_URL` (or Settings > Testing > Wallet storage) must point at the tunnelled local testnet storage; Task 9 and self-signed mode work with the wallet's data on the phone.
+Run on a physical iPhone with a device passcode and Face ID enrolled, using a development build (`apps/mobile/README.md`). The wallet's data stays on the phone in every mode; Task 10 (certifier mode) needs only the certifier (below).
 
 ### Task 9: wallet and recovery phrase gate
 
@@ -18,8 +18,8 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 8. Relaunch and unlock. The identity key is identical to step 6, and the Welcome screen is not shown.
 9. Face ID re-enrol: Settings > Face ID & Passcode > Reset Face ID, enrol again. Relaunch, unlock with the new Face ID (or the passcode). The same wallet loads: the identity key is identical to step 6.
 10. Passcode-only device (no Face ID enrolled, or Face ID turned off for the app): on a fresh install, "Create my wallet" asks for the device passcode, and setup completes through step 6. Relaunch asks for the passcode and shows the same identity key.
-11. Unset `EXPO_PUBLIC_WALLET_STORAGE_URL`, rebuild the bundle, delete everything and set up again (on a phone where Wallet storage was never changed; Delete everything keeps that setting): the wallet keeps its data on the phone (Settings > Testing > Wallet storage says "On this phone"), and no request goes to any storage host.
-12. Settings > Testing > Wallet storage > Storage server with an address that is down: after the unlock prompt it says it couldn't open the wallet there, and Wallet storage still says "On this phone". With `http://192.168.x.x`, it refuses before any prompt (https, or http for localhost only).
+11. Settings > Testing has no Wallet storage row. Through setup and the whole Task 10 flow no request goes to any wallet storage host (only the certifier, the chain services and the header service).
+12. Over a build that had a storage server chosen under Wallet storage: the wallet opens on the phone with the same identity key; certificates kept on that server no longer show.
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
 14. Restore on a fresh install: Welcome, then "I already have a wallet" on the create screen. A misspelled word says "Check the words…" without repeating any word. The right 24 words open the same identity key as before, with no backup check.
 15. Replace (dev build, with a wallet set up: open `assert://restore`): enter a different phrase. It asks "Replace the wallet on this phone?", then a Face ID / passcode check, then opens the other wallet. Restoring the first phrase the same way shows its certificates again when its data was on this phone.
@@ -69,7 +69,6 @@ The uploader builds and uploads under their own Apple Developer account. Interna
    | --- | --- |
    | `EXPO_PUBLIC_CHAIN` | `test` (set in the `production` profile of `eas.json`) |
    | `EXPO_PUBLIC_CERTIFIER_URL` | Certifier reachable from testers' phones over HTTPS on a public hostname (hosted, or a tunnel). `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. A LAN `http://` URL fails at the certificate step. Real passport data through a third-party tunnel needs your sign-off first. Optional: testers can set their own under Settings > Testing > Certifier. |
-   | `EXPO_PUBLIC_WALLET_STORAGE_URL` | HTTPS tunnel to the local wallet-infra storage on port 8098 |
    | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | The certifier's identity key (compressed public key, hex) |
    | `ASSERT_BUNDLE_ID` | Already set in `eas.json` `production` (step 2); set it here only for a different App ID |
 
@@ -87,9 +86,9 @@ The uploader builds and uploads under their own Apple Developer account. Interna
 
 ### Before each test session
 
-Testers' phones need the certifier and the storage tunnel to be up. The builds point at them.
+Testers' phones need the certifier to be up. The builds point at it.
 
-1. Storage: a testnet wallet-infra storage server ([bsv-blockchain/ts-stack](https://github.com/bsv-blockchain/ts-stack/tree/main/infra/wallet-infra), `BSV_NETWORK=test`) published on `http://localhost:8098`, and the HTTPS tunnel to it that `EXPO_PUBLIC_WALLET_STORAGE_URL` points at.
+1. The certifier's storage: a testnet wallet-infra storage server ([bsv-blockchain/ts-stack](https://github.com/bsv-blockchain/ts-stack/tree/main/infra/wallet-infra), `BSV_NETWORK=test`) on `http://localhost:8098`, for the certifier's own wallet (`WALLET_STORAGE_URL`). The phones don't use it.
 2. Certifier funded. The server wallet pays sponsor payments (1000 sats each) and the 1-sat revocation output of each certificate, so it needs testnet sats. It needs at least 1200 sats to run the end-to-end check below. Get a funding address with `pnpm --filter certifier fund:address`, send testnet coins there (a faucet, or any testnet wallet), then run `pnpm --filter certifier fund:sweep <address>` to internalize them.
 3. Certifier running: `pnpm --filter certifier dev`, with `.env` set (`SERVER_PRIVATE_KEY`, `CSCA_PEM_PATH`, `WALLET_STORAGE_URL`, `CHAIN=test`). It exits at startup if storage is unreachable or the PEM is unparseable. Its identity key must equal the `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` baked into the build, or testers set it again under Settings > Testing > Certifier.
 4. Run `services/certifier/scripts/e2e-testnet.ts` once before handing out builds (steps in its header; needs an HTTPS tunnel). It must finish with a certificate serial. It uses a synthetic CSCA, so it checks the server wallet, storage and the on-chain path, not the real master list. The real list is only exercised by a passport read on a device (Task 10 checks above).

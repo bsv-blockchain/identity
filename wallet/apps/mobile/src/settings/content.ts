@@ -22,16 +22,14 @@ export function maskKey(key: string): string {
   return key.length <= 12 ? key : `${key.slice(0, 6)}…${key.slice(-4)}`;
 }
 
-/** The footer under Delete everything: where the data is, for the Settings > Wallet storage choice. */
-export function settingsFooter(storage: 'local' | 'remote'): string {
-  return storage === 'local'
-    ? 'Your wallet key and certificates are on this phone. If the app is removed, your recovery phrase brings back the key, not the certificates.'
-    : 'Your wallet key is on this phone. Wallet data is kept on the wallet storage server, and a did:bsv you create through the certifier is recorded on the BSV blockchain.';
+/** The footer under Delete everything: where the data is. */
+export function settingsFooter(): string {
+  return 'Your wallet key and certificates are on this phone, and a did:bsv you create through the certifier is recorded on the BSV blockchain. If the app is removed, your recovery phrase brings back the key, not the certificates.';
 }
 
 export const DELETE_COPY = {
   title: 'Delete everything?',
-  body: "This removes your wallet key, the certificates kept on this phone and your DID record from this phone. Anything on a storage server or the BSV blockchain stays there, but nobody can use it without the key. Your recovery phrase brings the wallet back later; certificates that were kept on this phone are gone for good.",
+  body: "This removes your wallet key, the certificates kept on this phone and your DID record from this phone. Anything on the BSV blockchain stays there, but nobody can use it without the key. Your recovery phrase brings the wallet back later; certificates that were kept on this phone are gone for good.",
   confirm: 'Delete everything',
   keep: 'Keep my wallet',
 } as const;

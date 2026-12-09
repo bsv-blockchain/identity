@@ -29,23 +29,21 @@ describe('parseAppearance', () => {
 });
 
 describe('settings copy', () => {
-  const all = [settingsFooter('local'), settingsFooter('remote'), DELETE_COPY.title, DELETE_COPY.body, DELETE_COPY.confirm].join('\n');
+  const all = [settingsFooter(), DELETE_COPY.title, DELETE_COPY.body, DELETE_COPY.confirm].join('\n');
 
-  // The prototype's footer says everything is on this phone and nowhere else. 0.1 keeps wallet
-  // data on a storage server, the certifier keeps DIDs and serials, and the DID is on chain.
-  it.each([/nowhere else/i, /only on this phone/i, /handles?/i])('makes no claim matching %s', (re) => {
+  // The prototype's footer says everything is on this phone and nowhere else. The certifier keeps
+  // DIDs and serials, and a did:bsv is on chain.
+  it.each([/nowhere else/i, /only on this phone/i, /handles?/i, /storage server/i])('makes no claim matching %s', (re) => {
     expect(all).not.toMatch(re);
   });
 
   it('says where the data lives', () => {
-    expect(settingsFooter('remote')).toMatch(/storage server/);
-    expect(settingsFooter('remote')).toMatch(/blockchain/);
-    expect(settingsFooter('local')).toMatch(/certificates are on this phone/);
-    expect(settingsFooter('local')).not.toMatch(/storage server/);
+    expect(settingsFooter()).toMatch(/certificates are on this phone/);
+    expect(settingsFooter()).toMatch(/blockchain/);
   });
 
   it('says a reinstall loses certificates kept on this phone', () => {
-    expect(settingsFooter('local')).toMatch(/not the certificates/);
+    expect(settingsFooter()).toMatch(/not the certificates/);
   });
 
   it('says the recovery phrase brings the wallet back, but not certificates kept here', () => {

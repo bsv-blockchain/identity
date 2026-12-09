@@ -7,7 +7,7 @@ import { Page } from './Page';
 
 /**
  * The shared building blocks every screen is made of, in the style the prototype ports set
- * (Settings, Wallet storage, Certifier): Chillax headings, system-font body text, muted
+ * (Settings, Certifier): Chillax headings, system-font body text, muted
  * secondary text, rounded-full buttons in bolt blue, bordered cards. Use these rather than
  * styling text or buttons inline, so the screens stay alike.
  */

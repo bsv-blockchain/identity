@@ -2,7 +2,6 @@ import { KeyDeriver, PrivateKey } from '@bsv/sdk';
 import type { WalletInterface } from '@bsv/sdk';
 import {
   Services,
-  StorageClient,
   Wallet,
   WalletSigner,
   WalletStorageManager,
@@ -10,7 +9,6 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
-import type { StorageChoice } from '../storage/choice';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
@@ -28,8 +26,8 @@ import {
   sealedDelete,
   unlock,
 } from './keyVault';
+import { createWalletMonitor, startMonitor, stopMonitor } from './monitor';
 import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, stateOptions } from './secureStore';
-import { loadStorageChoice, saveStorageChoice } from './storageStore';
 
 export { WalletKeyUnreadable } from './keyVault';
 
@@ -115,8 +113,8 @@ async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boo
   return { rootKeyHex, isNew: true };
 }
 
-type Opened = { wallet: WalletInterface; isNew: boolean; storage: StorageChoice };
-/** What build() opened; `close` releases the local database, if that is where the data is. */
+type Opened = { wallet: WalletInterface; isNew: boolean };
+/** What build() opened; `close` stops its Monitor, then releases the database. */
 type Built = Opened & { close: () => Promise<void> };
 
 let pending: Promise<Built> | null = null;
@@ -127,14 +125,12 @@ let pending: Promise<Built> | null = null;
 let onboardingPhrase: string | null = null;
 
 /**
- * Opens the wallet on `next`, or else on the stored choice: the database on this phone, or a
- * storage server (only the one chosen in Settings or set in this build; no public fallback).
+ * Opens the wallet on its database on this phone, with the Monitor that keeps its transactions
+ * moving (src/platform/monitor.ts). Nothing of the wallet's is kept on a server.
  */
-async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
+async function build(mode: Mode): Promise<Built> {
   const c = chain();
   const { rootKeyHex, isNew } = await openRootKey(mode);
-  // After the unlock, like every other keychain read.
-  const storage = next ?? (await loadStorageChoice());
   // Keep the phrase for the backup screens until it is confirmed, so they need no second prompt.
   if (isNew || !(await backupConfirmed())) onboardingPhrase = rootKeyToPhrase(rootKeyHex);
 
@@ -144,17 +140,19 @@ async function build(mode: Mode, next?: StorageChoice): Promise<Built> {
   const services = new Services(c);
   const wallet = new Wallet(signer, services);
   const dbKey = walletDatabaseKey(rootKeyHex);
-  // On server storage too: the plain file from before encryption must not stay behind.
   await migrateLegacyDatabase(c, walletDatabaseName(c, keyDeriver.identityKey), dbKey, keyDeriver.identityKey);
-  if (storage.kind === 'local') {
-    const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
-    await storageManager.addWalletStorageProvider(local);
-    return { wallet, isNew, storage, close: () => local.destroy() };
-  }
-  const client = new StorageClient(wallet, storage.url);
-  await client.makeAvailable();
-  await storageManager.addWalletStorageProvider(client);
-  return { wallet, isNew, storage, close: async () => {} };
+  const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
+  await storageManager.addWalletStorageProvider(local);
+  const monitor = createWalletMonitor(c, storageManager, services);
+  startMonitor(monitor);
+  return {
+    wallet,
+    isNew,
+    close: async () => {
+      await stopMonitor(monitor);
+      await local.destroy();
+    },
+  };
 }
 
 /** One wallet per app session. A failed attempt is not cached, so the caller can retry. */
@@ -166,8 +164,8 @@ function open(mode: Mode): Promise<Built> {
   return pending;
 }
 
-function opened({ wallet, isNew, storage }: Built): Opened {
-  return { wallet, isNew, storage };
+function opened({ wallet, isNew }: Built): Opened {
+  return { wallet, isNew };
 }
 
 /** Onboarding only: opens the wallet, creating the root key if this phone never had one. */
@@ -178,21 +176,6 @@ export function loadOrCreateWallet(): Promise<Opened> {
 /** Everything after onboarding: opens the existing wallet and throws if there is no key. Never creates one. */
 export function loadWallet(): Promise<Opened> {
   return open('load').then(opened);
-}
-
-/**
- * Settings > Testing: reopens the wallet on other storage, after the user check. The choice is
- * saved only once the wallet opened there, so a server that can't be reached changes nothing.
- * The key stays; certificates saved on the old storage stay there and don't show on the new one.
- */
-export async function switchStorage(next: StorageChoice): Promise<void> {
-  await recheck('Move your wallet to other storage');
-  const previous = pending;
-  const built = await build('load', next);
-  pending = Promise.resolve(built);
-  await saveStorageChoice(next);
-  const old = await previous?.catch(() => null);
-  if (old) await old.close();
 }
 
 /** The 24-word recovery phrase: the onboarding copy if held, else a fresh user check every time. */
@@ -216,8 +199,8 @@ export function forgetBackupPhrase(): void {
  * Settings > Delete everything: after a fresh user check (the app-level prompt when the key can't
  * be read any more), removes the wallet from this phone: wallet state, the database here, the
  * marker, then the vault last. Interrupted before the marker goes, the wallet still opens;
- * after it, what is left of the vault counts as no wallet and is removed (vaultPresent). Nothing
- * leaves the storage server or the chain; without the key nobody can use them.
+ * after it, what is left of the vault counts as no wallet and is removed (vaultPresent). What is
+ * on the chain stays there; without the key nobody can use it.
  */
 export async function deleteWalletFromDevice(): Promise<void> {
   await checkUserForDestructive('Delete your wallet from this phone');
@@ -277,6 +260,6 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   await setMarker(rootKeyHex);
   await setBackupConfirmed();
   onboardingPhrase = null;
-  // Restored once the key and marker are saved. Opening the wallet is Home's job, so a storage
-  // server that is down shows there, with "Try again", instead of failing a finished restore.
+  // Restored once the key and marker are saved. Opening the wallet is Home's job, so a database
+  // that fails to open shows there, with "Try again", instead of failing a finished restore.
 }

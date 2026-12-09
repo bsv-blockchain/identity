@@ -12,12 +12,11 @@ const h = vi.hoisted(() => ({
   getSecret: vi.fn(),
   putSecret: vi.fn(),
   authenticateAsync: vi.fn(),
-  makeAvailable: vi.fn(),
+  monitor: [] as string[],
   openLocalStorage: vi.fn(),
   destroy: vi.fn(),
   deleteDatabaseAsync: vi.fn(),
   migrateLegacyDatabase: vi.fn(),
-  clientUrls: [] as string[],
   builds: 0,
 }));
 
@@ -58,16 +57,14 @@ vi.mock('@bsv/wallet-toolbox-mobile', () => {
       h.builds++;
     }
   }
-  class StorageClient {
-    constructor(_w: unknown, url: string) {
-      h.clientUrls.push(url);
-    }
-    makeAvailable() {
-      return h.makeAvailable();
-    }
-  }
-  return { Wallet, WalletSigner, WalletStorageManager, Services, StorageClient };
+  return { Wallet, WalletSigner, WalletStorageManager, Services };
 });
+
+vi.mock('./monitor', () => ({
+  createWalletMonitor: (_c: string, storage: unknown) => ({ storage }),
+  startMonitor: () => void h.monitor.push('start'),
+  stopMonitor: async () => void h.monitor.push('stop'),
+}));
 
 vi.mock('../storage/local', () => ({
   localDatabaseName: (chain: string) => `assert-wallet-${chain}.db`,
@@ -118,13 +115,11 @@ beforeEach(() => {
   h.putSecret.mockReset().mockImplementation(async (a: string, hex: string) => void h.native.set(a, hex));
   h.getSecret.mockReset().mockImplementation(async (a: string) => h.native.get(a) ?? null);
   h.authenticateAsync.mockReset().mockResolvedValue({ success: true });
-  h.makeAvailable.mockReset().mockResolvedValue({});
-  h.destroy.mockReset().mockResolvedValue(undefined);
+  h.destroy.mockReset().mockImplementation(async () => void h.monitor.push('close db'));
   h.openLocalStorage.mockReset().mockResolvedValue({ destroy: h.destroy });
   h.deleteDatabaseAsync.mockReset().mockResolvedValue(undefined);
   h.migrateLegacyDatabase.mockReset().mockResolvedValue('none');
-  h.clientUrls = [];
-  process.env.EXPO_PUBLIC_WALLET_STORAGE_URL = 'https://storage.test';
+  h.monitor = [];
   delete process.env.EXPO_PUBLIC_CHAIN;
 });
 
@@ -227,7 +222,7 @@ describe('wallet root key', () => {
   });
 
   it('failed build is not cached, and the retry reuses the stored key', async () => {
-    h.makeAvailable.mockRejectedValueOnce(new Error('storage down'));
+    h.openLocalStorage.mockRejectedValueOnce(new Error('storage down'));
     const w = await fresh();
     await expect(w.loadOrCreateWallet()).rejects.toThrow('storage down');
     const { isNew } = await w.loadOrCreateWallet();
@@ -344,7 +339,7 @@ describe('restoreWallet', () => {
   });
 
   it('a restore whose wallet then fails to open still resolves, and Home opens it later', async () => {
-    h.makeAvailable.mockRejectedValueOnce(new Error('storage down'));
+    h.openLocalStorage.mockRejectedValueOnce(new Error('storage down'));
     const w = await fresh();
     await w.restoreWallet(PHRASE, { replace: false });
     expect(await vaultRoot()).toBe(ROOT);
@@ -361,66 +356,36 @@ describe('restoreWallet', () => {
 });
 
 describe('wallet storage', () => {
-  it('uses the build storage URL when nothing is chosen', async () => {
+  it('keeps the data on this phone: the legacy file is migrated, then the per-key encrypted one opened', async () => {
     const w = await fresh();
-    const { storage } = await w.loadOrCreateWallet();
-    expect(storage).toEqual({ kind: 'remote', url: 'https://storage.test' });
-    expect(h.clientUrls).toEqual(['https://storage.test']);
-    expect(h.openLocalStorage).not.toHaveBeenCalled();
-  });
-
-  it('keeps the data on this phone when the build has no storage URL: the legacy file is migrated, then the per-key encrypted one opened', async () => {
-    delete process.env.EXPO_PUBLIC_WALLET_STORAGE_URL;
-    const w = await fresh();
-    const { storage } = await w.loadOrCreateWallet();
-    expect(storage).toEqual({ kind: 'local' });
+    await w.loadOrCreateWallet();
     const root = await vaultRoot();
     const name = walletDatabaseName('test', identityOf(root));
     expect(h.migrateLegacyDatabase).toHaveBeenCalledWith('test', name, walletDatabaseKey(root), identityOf(root));
     expect(h.openLocalStorage).toHaveBeenCalledWith('test', identityOf(root), expect.anything(), walletDatabaseKey(root));
     expect(h.migrateLegacyDatabase.mock.invocationCallOrder[0]).toBeLessThan(h.openLocalStorage.mock.invocationCallOrder[0]!);
-    expect(h.clientUrls).toEqual([]);
   });
 
-  it('a stored choice wins over the build URL', async () => {
-    h.store.set(STORAGE, 'local');
+  it('a storage server chosen in an earlier build is ignored: the data stays on this phone', async () => {
+    h.store.set(STORAGE, 'https://storage.test');
     const w = await fresh();
-    expect((await w.loadOrCreateWallet()).storage).toEqual({ kind: 'local' });
-    expect(h.clientUrls).toEqual([]);
+    await w.loadOrCreateWallet();
+    expect(h.openLocalStorage).toHaveBeenCalledTimes(1);
   });
 
-  it('switching asks again, opens the wallet on the new storage, then saves the choice and closes the old local one', async () => {
-    h.store.set(STORAGE, 'local');
+  it('starts the Monitor once the wallet is open, and stops it before the database closes', async () => {
     const w = await fresh();
-    const before = await w.loadOrCreateWallet();
-    h.getSecret.mockClear();
-
-    await w.switchStorage({ kind: 'remote', url: 'http://localhost:8098' });
-    expect(h.getSecret).toHaveBeenCalledTimes(1);
-    expect(h.store.get(STORAGE)).toBe('http://localhost:8098');
-    expect(h.destroy).toHaveBeenCalledTimes(1);
-    const after = await w.loadWallet();
-    expect(after.storage).toEqual({ kind: 'remote', url: 'http://localhost:8098' });
-    expect(after.wallet).not.toBe(before.wallet);
+    await w.loadOrCreateWallet();
+    expect(h.monitor).toEqual(['start']);
+    await w.deleteWalletFromDevice();
+    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
   });
 
-  it('a switch that cannot reach the new storage keeps the old wallet and choice', async () => {
-    h.store.set(STORAGE, 'local');
+  it('a restore over an open wallet stops its Monitor before closing its database', async () => {
     const w = await fresh();
-    const before = await w.loadOrCreateWallet();
-    h.makeAvailable.mockRejectedValueOnce(new Error('storage down'));
-
-    await expect(w.switchStorage({ kind: 'remote', url: 'https://down.example' })).rejects.toThrow('storage down');
-    expect(h.store.get(STORAGE)).toBe('local');
-    expect(h.destroy).not.toHaveBeenCalled();
-    expect((await w.loadWallet()).wallet).toBe(before.wallet);
-  });
-
-  it('switching never creates a wallet', async () => {
-    const w = await fresh();
-    await expect(w.switchStorage({ kind: 'local' })).rejects.toThrow();
-    expect(h.store.has(STORAGE)).toBe(false);
-    expect(h.putSecret).not.toHaveBeenCalled();
+    await w.loadOrCreateWallet();
+    await w.restoreWallet(rootKeyToPhrase('44'.repeat(32)), { replace: true });
+    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
   });
 });
 
@@ -474,7 +439,6 @@ describe('backup phrase in memory', () => {
 
 describe('deleteWalletFromDevice', () => {
   async function withWallet() {
-    h.store.set(STORAGE, 'local');
     const w = await fresh();
     await w.loadOrCreateWallet();
     h.store.set(CONFIRMED, '1');
@@ -500,7 +464,7 @@ describe('deleteWalletFromDevice', () => {
     expect(at(db)).toBeLessThan(at(`delete ${MARKER}`));
     expect(at(`delete ${MARKER}`)).toBeLessThan(at('delete kek'));
     expect(at('delete kek')).toBeLessThan(at(`delete ${SENTINEL}`));
-    expect([...h.store.keys()]).toEqual([STORAGE]);
+    expect([...h.store.keys()]).toEqual([]);
     expect(h.native.size).toBe(0);
     expect(h.destroy).toHaveBeenCalledTimes(1);
   });
@@ -510,7 +474,7 @@ describe('deleteWalletFromDevice', () => {
     h.native.clear();
     await w.deleteWalletFromDevice();
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
-    expect([...h.store.keys()]).toEqual([STORAGE]);
+    expect([...h.store.keys()]).toEqual([]);
   });
 
   it('a failed check deletes nothing', async () => {
@@ -549,7 +513,6 @@ describe('review fixes', () => {
 
   it('a flow holding the open wallet keeps its key: a stronger protection the phone gains waits for the next launch', async () => {
     h.level = 'degraded';
-    h.store.set(STORAGE, 'local');
     const w = await fresh();
     await w.loadOrCreateWallet();
     h.store.set(CONFIRMED, '1');
@@ -638,7 +601,6 @@ describe('review fixes', () => {
   });
 
   it('delete falls back to the app check when the phone can no longer run the check the key needs', async () => {
-    h.store.set(STORAGE, 'local');
     const w = await fresh();
     await w.loadOrCreateWallet();
     const v = await import('./keyVault');
@@ -646,13 +608,6 @@ describe('review fixes', () => {
     h.getSecret.mockRejectedValueOnce(Object.assign(new Error('no fingerprints'), { code: 'nocheck' }));
     await w.deleteWalletFromDevice();
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
-    expect([...h.store.keys()]).toEqual([STORAGE]);
-  });
-
-  it('the plain legacy database is moved on server storage too', async () => {
-    const w = await fresh();
-    await w.loadOrCreateWallet();
-    expect(h.clientUrls).toEqual(['https://storage.test']);
-    expect(h.migrateLegacyDatabase).toHaveBeenCalledTimes(1);
+    expect([...h.store.keys()]).toEqual([]);
   });
 });
