@@ -4,7 +4,7 @@ import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } 
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
-import { BadgeCheck, ChevronRight, Copy, Database, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
@@ -14,10 +14,8 @@ import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY } from '@/onboarding/restore';
-import { loadStorageChoice } from '@/platform/storageStore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
 import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
-import { storageLabel, type StorageChoice } from '@/storage/choice';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -35,15 +33,13 @@ export default function SettingsScreen() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>('unknown');
-  const [storage, setStorage] = useState<StorageChoice | null>(null);
   const [policy, setPolicy] = useState<VaultPolicy | null>(null);
   // undefined until loaded; null when none is set.
   const [certifier, setCertifier] = useState<Certifier | null | undefined>(undefined);
   const configured = certifier != null;
-  const remote = storage?.kind === 'remote';
-  const toggle = issuerToggle(configured, health, remote);
+  const toggle = issuerToggle(configured, health);
   // Locked means self-signed, whatever was stored: the flow does the same (currentIssuer).
-  const shownIssuer: IssuerMode = toggle.enabled ? effectiveIssuer(issuer, configured, remote) : 'self';
+  const shownIssuer: IssuerMode = toggle.enabled ? effectiveIssuer(issuer, configured) : 'self';
 
   // Tabs stay mounted, so check again every time Settings is shown.
   useFocusEffect(
@@ -52,13 +48,10 @@ export default function SettingsScreen() {
       loadIssuerMode().then((m) => {
         if (live) setIssuer(m);
       });
-      loadStorageChoice().then((c) => {
-        if (live) setStorage(c);
-      });
       currentPolicy().then((p) => {
         if (live) setPolicy(p);
       });
-      // Here rather than at mount: Wallet storage may have just reopened the wallet.
+      // Here rather than at mount: a restore may have just replaced the wallet.
       loadWallet()
         .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
         .then(({ publicKey }) => live && setIdentityKey(publicKey))
@@ -194,18 +187,8 @@ export default function SettingsScreen() {
           <Row icon={PlayCircle} title="Replay the introduction" onPress={() => router.push('/intro')} />
         </Group>
 
-        {/* Testing and dev phase only: where the wallet keeps its data, and who issues the passport certificate. */}
+        {/* Testing and dev phase only: who issues the passport certificate. */}
         <Group title="Testing">
-          <Row
-            icon={Database}
-            title="Wallet storage"
-            onPress={() => router.push('/wallet-storage')}
-            value={
-              <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
-                {storage === null ? '…' : storageLabel(storage)}
-              </Text>
-            }
-          />
           <Row
             icon={ShieldQuestion}
             title="Certifier"
@@ -245,7 +228,7 @@ export default function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer={settingsFooter(remote ? 'remote' : 'local')}>
+        <Group footer={settingsFooter()}>
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 

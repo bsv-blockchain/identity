@@ -71,7 +71,7 @@ export default function Home() {
       if (takeDroppedNotice()) setNotice(true);
       // The Settings > Testing choices may have changed while away.
       currentIssuer().then(setIssuer, () => setIssuer('self'));
-      // On focus too, not only at mount: Settings > Wallet storage can reopen the wallet elsewhere.
+      // On focus too, not only at mount: a restore can replace the wallet.
       open();
     }, [open])
   );
@@ -102,7 +102,7 @@ export default function Home() {
         )}
         {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
 
-        {/* Listing decrypts each certificate through the wallet's storage: seconds on a storage server. */}
+        {/* Listing decrypts each certificate through the wallet's storage. */}
         {!ready && error === null && (
           <View accessibilityLabel="Loading your certificates" className="items-center py-16">
             <Spinner />

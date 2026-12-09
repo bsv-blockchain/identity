@@ -46,7 +46,6 @@ import { listActionsSql } from './methods/listActionsSql'
 import { listOutputsSql } from './methods/listOutputsSql'
 import { findUnprovenTxidsWithoutReq } from './methods/unprovenWithoutReqSql'
 import {
-  LIVE_OFFLINE_SKIP_TXIDS_SQL,
   REVIEW_FAILED_TXS_SQL,
   REVIEW_INVALID_REQ_TXS_SQL,
   REVIEW_OUTPUTS_SQL,
@@ -1683,8 +1682,8 @@ export class StorageExpoSQLite extends StorageProvider {
   async reviewStatus(args: { agedLimit: Date; trx?: TrxToken }): Promise<{ log: string }> {
     return await this.transaction(async trx => {
       const db = this.getDB(trx)
-      const skipRows = (await db.getAllAsync(LIVE_OFFLINE_SKIP_TXIDS_SQL, [])) as { txid: string }[]
-      const skipTxids = new Set(skipRows.map(row => row.txid))
+      // Upstream skips txids held by its offline queue; this copy has no queue (README).
+      const skipTxids = new Set<string>()
       let log = ''
 
       const invalid = (await db.getAllAsync(REVIEW_INVALID_REQ_TXS_SQL, [])) as {

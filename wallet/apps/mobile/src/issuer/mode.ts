@@ -6,9 +6,8 @@ import { isIdentityKey } from './certifierChoice';
  * is used only when one is set (Settings > Testing > Certifier, defaulting to the build's
  * EXPO_PUBLIC_CERTIFIER_URL and _IDENTITY_KEY; src/issuer/certifierChoice.ts) and the user
  * picked it in Settings, where the toggle stays locked until /health answers.
- * Certifier mode also needs the wallet on a storage server: the DID step spends the certifier's
- * sponsorship from the holder's wallet, and coins and unconfirmed transactions are kept off
- * the phone's own database for now (src/storage/choice.ts).
+ * The DID step spends the certifier's sponsorship from the wallet on this phone; its Monitor
+ * (src/platform/monitor.ts) follows those transactions until they are mined.
  */
 
 export type IssuerMode = 'self' | 'certifier';
@@ -19,23 +18,17 @@ export function parseIssuerMode(v: string | null): IssuerMode {
   return v === 'certifier' ? 'certifier' : 'self';
 }
 
-/** The mode the flow runs in: the stored choice, but never the certifier when the build has none or the data is on the phone. */
-export function effectiveIssuer(stored: IssuerMode, configured: boolean, remoteStorage: boolean): IssuerMode {
-  return configured && remoteStorage && stored === 'certifier' ? 'certifier' : 'self';
+/** The mode the flow runs in: the stored choice, but never the certifier when none is set. */
+export function effectiveIssuer(stored: IssuerMode, configured: boolean): IssuerMode {
+  return configured && stored === 'certifier' ? 'certifier' : 'self';
 }
 
 /** Whether the Settings toggle can be changed, and if not, the reason the hint shows. */
-export function issuerToggle(configured: boolean, health: Health, remoteStorage: boolean): { enabled: boolean; hint: string | null } {
+export function issuerToggle(configured: boolean, health: Health): { enabled: boolean; hint: string | null } {
   if (!configured) {
     return {
       enabled: false,
       hint: 'No certifier is set, so certificates are self-signed. To use one you run, set it under Certifier.',
-    };
-  }
-  if (!remoteStorage) {
-    return {
-      enabled: false,
-      hint: 'The certifier needs the wallet on a storage server, and its data is on this phone. Set a storage server under Wallet storage first.',
     };
   }
   if (health === 'up') return { enabled: true, hint: null };

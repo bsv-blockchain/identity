@@ -11,37 +11,30 @@ describe('parseIssuerMode', () => {
 });
 
 describe('effectiveIssuer', () => {
-  it('uses the certifier only when chosen, configured in this build, and the wallet is on a storage server', () => {
-    expect(effectiveIssuer('certifier', true, true)).toBe('certifier');
-    expect(effectiveIssuer('certifier', false, true)).toBe('self');
-    expect(effectiveIssuer('self', true, true)).toBe('self');
-    expect(effectiveIssuer('certifier', true, false)).toBe('self');
+  it('uses the certifier only when chosen and one is set', () => {
+    expect(effectiveIssuer('certifier', true)).toBe('certifier');
+    expect(effectiveIssuer('certifier', false)).toBe('self');
+    expect(effectiveIssuer('self', true)).toBe('self');
   });
 });
 
 describe('issuerToggle', () => {
   it('is locked on self-signed when no certifier is set, and says where to set one', () => {
-    const t = issuerToggle(false, 'unknown', true);
+    const t = issuerToggle(false, 'unknown');
     expect(t.enabled).toBe(false);
     expect(t.hint).toMatch(/self-signed/);
     expect(t.hint).toMatch(/Certifier/);
   });
 
   it('is locked while checking and when the certifier does not answer', () => {
-    expect(issuerToggle(true, 'checking', true)).toMatchObject({ enabled: false });
-    const down = issuerToggle(true, 'down', true);
+    expect(issuerToggle(true, 'checking')).toMatchObject({ enabled: false });
+    const down = issuerToggle(true, 'down');
     expect(down.enabled).toBe(false);
     expect(down.hint).toMatch(/didn't respond/);
   });
 
-  it('is enabled when the configured certifier answers and the wallet is on a storage server', () => {
-    expect(issuerToggle(true, 'up', true)).toEqual({ enabled: true, hint: null });
-  });
-
-  it('is locked while the wallet data is on this phone, and says to set a storage server', () => {
-    const t = issuerToggle(true, 'up', false);
-    expect(t.enabled).toBe(false);
-    expect(t.hint).toMatch(/storage server/);
+  it('is enabled when the configured certifier answers, with the wallet data on this phone', () => {
+    expect(issuerToggle(true, 'up')).toEqual({ enabled: true, hint: null });
   });
 });
 

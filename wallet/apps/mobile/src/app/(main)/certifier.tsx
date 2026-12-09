@@ -107,8 +107,7 @@ export default function CertifierScreen() {
           />
           <Body tone="muted">
             Your passport details are sent to this certifier. Use one you run yourself, on testnet. It needs https on a public hostname: with a real
-            passport, use a tunnel that ends https on your own machine, not one that decrypts traffic on the way. The certifier also needs your wallet on a
-            storage server (Wallet storage).
+            passport, use a tunnel that ends https on your own machine, not one that decrypts traffic on the way.
           </Body>
         </View>
       )}

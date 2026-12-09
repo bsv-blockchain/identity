@@ -56,7 +56,7 @@ the 1-sat revocation output of each certificate.
 
 ### Your own certifier for the app
 
-A tester can point the app at their own certifier (Settings > Testing > Certifier in the app). The app needs https on a public hostname, so put this server behind a tunnel. With a real passport, the tunnel must end TLS on your own machine (for example Tailscale Funnel, or your own domain and certificate), not decrypt it on the way like a quick `cloudflared` tunnel does: BRC-103 signs requests but does not encrypt them, so `/verify` bodies would be readable there. Real passports also need the real CSCA master list at `CSCA_PEM_PATH` (see the app README, Master list); the test CSCA trusts only the Utopia passports. Compare the identity key the app shows with the `server.started` log line. The app also needs its wallet on a storage server it can reach over https.
+A tester can point the app at their own certifier (Settings > Testing > Certifier in the app). The app needs https on a public hostname, so put this server behind a tunnel. With a real passport, the tunnel must end TLS on your own machine (for example Tailscale Funnel, or your own domain and certificate), not decrypt it on the way like a quick `cloudflared` tunnel does: BRC-103 signs requests but does not encrypt them, so `/verify` bodies would be readable there. Real passports also need the real CSCA master list at `CSCA_PEM_PATH` (see the app README, Master list); the test CSCA trusts only the Utopia passports. Compare the identity key the app shows with the `server.started` log line.
 
 ## Test passports (local testing only)
 
