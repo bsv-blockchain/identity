@@ -1,8 +1,10 @@
 node_modules/
 .superpowers/
 .env
-ios/
-android/
+# Generated native projects (Expo CNG). Anchored: modules/*/ios and modules/*/android are source.
+/apps/mobile/ios/
+/apps/mobile/android/
+**/modules/*/android/build/
 dist/
 **/assets/master-list/*.pem
 **/assets/master-list/*.ml

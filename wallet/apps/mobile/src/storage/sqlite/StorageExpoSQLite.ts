@@ -87,6 +87,11 @@ import type {
 export interface StorageExpoSQLiteOptions extends StorageProviderOptions {
   databaseName?: string
   identityKey?: string
+  /**
+   * Assert: the SQLCipher key (32 bytes, hex), applied as the first statement on every
+   * connection, the transaction connections included. Absent: a plain database.
+   */
+  encryptionKeyHex?: string
 }
 
 /** Per-connection wait before a lock contention becomes "database is locked". */
@@ -117,11 +122,15 @@ interface SqliteTrxToken {
 export class StorageExpoSQLite extends StorageProvider {
   dbName: string
   db?: SQLiteDatabase
+  private readonly keyStatement: string | null
 
   constructor(options: StorageExpoSQLiteOptions) {
     super(options)
     const keySuffix = (options.identityKey || 'default').slice(-8)
     this.dbName = options.databaseName || `wallet-${keySuffix}-${this.chain}net.db`
+    const k = options.encryptionKeyHex
+    if (k !== undefined && !/^[0-9a-f]{64}$/.test(k)) throw new Error('encryptionKeyHex must be 32 bytes of lowercase hex')
+    this.keyStatement = k === undefined ? null : `PRAGMA key = "x'${k}'"`
   }
 
   // ============================================================================
@@ -130,6 +139,16 @@ export class StorageExpoSQLite extends StorageProvider {
 
   async migrate(storageName: string, storageIdentityKey: string): Promise<string> {
     this.db = await this.openDatabase()
+    if (this.keyStatement !== null) {
+      // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
+      // would write the wallet in the clear (unreadable once a SQLCipher build opens it), so
+      // refuse. Then one read, so a wrong key fails here.
+      await this.db.execAsync(this.keyStatement)
+      if ((await this.db.getFirstAsync('PRAGMA cipher_version')) === null) {
+        throw new Error('This build has no SQLCipher; refusing to open the wallet database unencrypted.')
+      }
+      await this.db.getFirstAsync('SELECT count(*) AS n FROM sqlite_master')
+    }
     // Two connections share this file whenever a transaction is open (see
     // `transaction()`), and expo-sqlite sets no busy handler, so without these
     // any overlap fails instantly with "database is locked". WAL lets readers
@@ -227,8 +246,9 @@ export class StorageExpoSQLite extends StorageProvider {
     let result!: T
     try {
       await db.withExclusiveTransactionAsync(async txn => {
-        // Fresh connection, so the main connection's busy timeout does not
-        // apply to it.
+        // Fresh connection: it needs the SQLCipher key (first, before it reads a page) and
+        // its own busy timeout.
+        if (this.keyStatement !== null) await txn.execAsync(this.keyStatement)
         await txn.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
         const token: SqliteTrxToken = { _inTrx: true, db: txn as unknown as SQLiteDatabase }
         result = await scope(token as unknown as TrxToken)

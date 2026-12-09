@@ -1,0 +1,8 @@
+{
+  "name": "assert-keystore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One secret per alias behind the OS user check: biometric or device PIN/passcode.",
+  "main": "index.ts",
+  "license": "UNLICENSED"
+}

@@ -9,7 +9,7 @@ Run on a physical iPhone with a device passcode and Face ID enrolled, using a de
 iOS keeps keychain items after the app is deleted, so "fresh install" here means a phone that never had the app with this bundle ID, or one where the `assert.*` keychain items were removed (for example by erasing the device, or by changing `ASSERT_BUNDLE_ID` for the build).
 
 1. Fresh install, launch. The app opens the Welcome screen, not the home screen.
-2. Tap "Create my wallet". One Face ID prompt appears ("Unlock your Assert wallet"); after it succeeds the app continues to "Your recovery phrase". Cancelling it shows an error and stays on Welcome.
+2. Tap "Create my wallet". The app continues to "Your recovery phrase" (on Android after one "Protect your wallet key" prompt; iOS needs no prompt to make a new key). Cancelling the Android prompt shows an error and creates nothing.
 3. The screen shows 24 numbered words and the line "If you lose this phone and this phrase, your DID can never be changed or revoked." Write the words down.
 4. Tap "I've written it down". The check screen asks for 3 words by number. Swiping back from the left edge does nothing; "Show my phrase again" returns to the words with no prompt.
 5. Enter one word wrong and tap Confirm. It says the words don't match and stays on the screen.
@@ -21,6 +21,10 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 11. Unset `EXPO_PUBLIC_WALLET_STORAGE_URL`, rebuild the bundle, delete everything and set up again (on a phone where Wallet storage was never changed; Delete everything keeps that setting): the wallet keeps its data on the phone (Settings > Testing > Wallet storage says "On this phone"), and no request goes to any storage host.
 12. Settings > Testing > Wallet storage > Storage server with an address that is down: after the unlock prompt it says it couldn't open the wallet there, and Wallet storage still says "On this phone". With `http://192.168.x.x`, it refuses before any prompt (https, or http for localhost only).
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
+14. Restore on a fresh install: Welcome, then "I already have a wallet" on the create screen. A misspelled word says "Check the words…" without repeating any word. The right 24 words open the same identity key as before, with no backup check.
+15. Replace (dev build, with a wallet set up: open `assert://restore`): enter a different phrase. It asks "Replace the wallet on this phone?", then a Face ID / passcode check, then opens the other wallet. Restoring the first phrase the same way shows its certificates again when its data was on this phone.
+16. Lost key: on iOS, remove the passcode (iOS deletes the wallet key) and set it again, or on Android remove the screen lock. Relaunch: the app opens "Restore your wallet" with "Your wallet key can't be unlocked on this phone any more", never a new wallet. The phrase brings the same identity key back; "Delete everything instead" removes the wallet and returns to Welcome.
+17. Settings > Recovery phrase asks Face ID / passcode every time it is opened, also right after unlocking. Delete everything asks once more and removes the wallet; Settings > Testing values stay.
 
 ### Task 10: passport to certificate
 

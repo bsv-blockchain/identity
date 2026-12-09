@@ -1,13 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 
 // Keychain keys. Values here are secrets or wallet state: never log them.
-export const ROOT_KEY = 'assert.rootKey';
+/** The root key in the clear, from before the vault (src/platform/keyVault.ts); only read to migrate it. */
+export const LEGACY_ROOT_KEY = 'assert.rootKey';
 /** Set once a root key has been stored, so a vanished root key is not mistaken for a fresh install. */
 export const ROOT_KEY_PRESENT = 'assert.rootKeyPresent';
-export const DID_STATE = 'assert.didState';
 export const BACKUP_CONFIRMED = 'assert.backupConfirmed';
-/** A verified sponsor payment not yet internalized (payment fields only, no passport data). */
-export const PENDING_SPONSOR = 'assert.pendingSponsorPayment';
 
 /**
  * Root key and wallet state: this device only, and only while a passcode is

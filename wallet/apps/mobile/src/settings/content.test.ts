@@ -48,8 +48,10 @@ describe('settings copy', () => {
     expect(settingsFooter('local')).toMatch(/not the certificates/);
   });
 
-  it('says deleting cannot be undone in this version', () => {
-    expect(DELETE_COPY.body).toMatch(/can't restore/);
+  it('says the recovery phrase brings the wallet back, but not certificates kept here', () => {
+    expect(DELETE_COPY.body).not.toMatch(/can't restore/);
+    expect(DELETE_COPY.body).toMatch(/recovery phrase/);
+    expect(DELETE_COPY.body).toMatch(/certificates that were kept on this phone are gone/);
     expect(DELETE_COPY.body).toMatch(/blockchain/);
     expect(DELETE_COPY.body).toMatch(/certificates/);
   });

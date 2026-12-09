@@ -3,6 +3,7 @@ import { Services, Wallet, WalletSigner, WalletStorageManager } from '@bsv/walle
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { PASSPORT_CERT_TYPE, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { describe, expect, it, vi } from 'vitest';
+import { walletDatabaseName } from '../secrets/dbKey';
 import { localDatabaseName, openLocalStorage } from './local';
 import { nodeSqliteDatabase } from './sqlite/nodeSqlite.testing';
 import { StorageExpoSQLite } from './sqlite/StorageExpoSQLite';
@@ -35,7 +36,7 @@ async function walletOn(db: SQLiteDatabase, rootKey: PrivateKey): Promise<Wallet
   const storageManager = new WalletStorageManager(keyDeriver.identityKey);
   const services = new Services('test');
   const wallet = new Wallet(new WalletSigner('test', keyDeriver, storageManager), services);
-  await storageManager.addWalletStorageProvider(await openLocalStorage('test', keyDeriver.identityKey, services, onDatabase(db)));
+  await storageManager.addWalletStorageProvider(await openLocalStorage('test', keyDeriver.identityKey, services, DB_KEY, onDatabase(db)));
   return wallet;
 }
 
@@ -44,10 +45,51 @@ async function passportCerts(wallet: WalletInterface) {
   return (await wallet.listCertificates({ certifiers: [me], types: [PASSPORT_CERT_TYPE] })).certificates;
 }
 
+const DB_KEY = 'ab'.repeat(32);
+
 describe('openLocalStorage', () => {
-  it('names one database per chain', () => {
+  it('names the pre-encryption database one per chain (still needed to migrate it)', () => {
     expect(localDatabaseName('test')).toBe('assert-wallet-test.db');
     expect(localDatabaseName('main')).toBe('assert-wallet-main.db');
+  });
+
+  it('opens the per-key database name', async () => {
+    const names: string[] = [];
+    const key = PrivateKey.fromRandom();
+    const keyDeriver = new KeyDeriver(key);
+    await openLocalStorage('test', keyDeriver.identityKey, new Services('test'), DB_KEY, (o) => {
+      names.push(o.databaseName as string);
+      return onDatabase(nodeSqliteDatabase())(o);
+    });
+    expect(names).toEqual([walletDatabaseName('test', keyDeriver.identityKey)]);
+  });
+
+  it('refuses to open the database on a build without SQLCipher', async () => {
+    await expect(
+      openLocalStorage('test', new KeyDeriver(PrivateKey.fromRandom()).identityKey, new Services('test'), DB_KEY, onDatabase(nodeSqliteDatabase({ sqlcipher: false })))
+    ).rejects.toThrow(/SQLCipher/);
+  });
+
+  it('issues PRAGMA key first, on the main connection and in every transaction', async () => {
+    const db = nodeSqliteDatabase();
+    const sql: string[] = [];
+    const record = <T extends object>(d: T): T =>
+      new Proxy(d, {
+        get(t, k, r) {
+          const v = Reflect.get(t, k, r);
+          if (k === 'execAsync') return (q: string) => (sql.push(q), (v as (q: string) => Promise<void>).call(t, q));
+          if (k === 'withExclusiveTransactionAsync') {
+            return (task: (txn: unknown) => Promise<void>) =>
+              (v as (f: (txn: unknown) => Promise<void>) => Promise<void>).call(t, (txn) => task(record(txn as object)));
+          }
+          return typeof v === 'function' ? v.bind(t) : v;
+        },
+      });
+    const storage = await openLocalStorage('test', new KeyDeriver(PrivateKey.fromRandom()).identityKey, new Services('test'), DB_KEY, onDatabase(record(db)));
+    expect(sql[0]).toBe(`PRAGMA key = "x'${DB_KEY}'"`);
+    sql.length = 0;
+    await storage.transaction(async () => undefined);
+    expect(sql[0]).toBe(`PRAGMA key = "x'${DB_KEY}'"`);
   });
 
   it('holds a self-signed passport certificate the holder can read back', async () => {

@@ -20,6 +20,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...config.android,
     // 'assert' is a Java keyword, so it can't be a package segment as in the iOS bundle id.
     package: process.env.ASSERT_ANDROID_PACKAGE ?? 'org.bsvassociation.assertid.dev',
+    // expo-screen-capture declares these for its screenshot listener, which the app does not use;
+    // FLAG_SECURE (preventScreenCaptureAsync) needs neither. Its DETECT_SCREEN_CAPTURE stays: the
+    // module registers a capture callback on load (Android 14+) and throws without it. It is a
+    // normal permission, granted at install with no prompt.
+    blockedPermissions: ['android.permission.READ_EXTERNAL_STORAGE', 'android.permission.READ_MEDIA_IMAGES'],
   },
   plugins: [
     ...(config.plugins ?? []),
@@ -33,7 +38,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-camera', { cameraPermission: 'Assert scans your passport photo page to read the document.', microphonePermission: false }],
     'expo-secure-store',
     // The wallet's local storage (src/storage/sqlite), the default when no storage server is set.
-    'expo-sqlite',
+    // SQLCipher: the wallet database is encrypted (key derived from the wallet key, src/secrets/dbKey.ts).
+    ['expo-sqlite', { useSQLCipher: true }],
     // App-level unlock before the wallet key is used or the phrase shown (NSFaceIDUsageDescription).
     ['expo-local-authentication', { faceIDPermission: 'Assert uses Face ID to unlock your wallet.' }],
     'expo-dev-client',

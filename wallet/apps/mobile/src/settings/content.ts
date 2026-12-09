@@ -31,7 +31,7 @@ export function settingsFooter(storage: 'local' | 'remote'): string {
 
 export const DELETE_COPY = {
   title: 'Delete everything?',
-  body: "This removes your wallet key, the certificates kept on this phone and your DID record from this phone. Anything on a storage server or the BSV blockchain stays there, but nobody can use it without the key. This version can't restore a wallet from its recovery phrase, so this cannot be undone.",
+  body: "This removes your wallet key, the certificates kept on this phone and your DID record from this phone. Anything on a storage server or the BSV blockchain stays there, but nobody can use it without the key. Your recovery phrase brings the wallet back later; certificates that were kept on this phone are gone for good.",
   confirm: 'Delete everything',
   keep: 'Keep my wallet',
 } as const;

@@ -1,22 +1,12 @@
-import { Redirect, Stack, useSegments } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
-import { useTheme } from '@/components/ui';
-import { shouldCover } from '@/flow/privacyCover';
+import { Redirect, Stack } from 'expo-router';
+import { View } from 'react-native';
+import { PrivacyCover } from '@/components/PrivacyCover';
 import { useBackupGate } from '@/platform/backupGate';
 
 // Every post-onboarding route lives in this group, so none is reachable until
 // the recovery phrase has been confirmed.
 export default function MainLayout() {
-  const t = useTheme();
   const confirmed = useBackupGate();
-  const segments = useSegments();
-  const [appState, setAppState] = useState(AppState.currentState);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', setAppState);
-    return () => sub.remove();
-  }, []);
 
   if (confirmed === null) return null;
   if (!confirmed) return <Redirect href="/(onboarding)/welcome" />;
@@ -25,7 +15,7 @@ export default function MainLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }} />
-      {shouldCover(appState, segments) && <View style={[StyleSheet.absoluteFill, { backgroundColor: t.neutral }]} />}
+      <PrivacyCover />
     </View>
   );
 }

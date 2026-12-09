@@ -20,6 +20,7 @@
     "expo-local-authentication": "~57.0.3",
     "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f5f3aeaf5098024b92cf5a4b7b777028fcbd99d0",
     "expo-router": "~57.0.32",
+    "expo-screen-capture": "~57.0.4",
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.12",
     "expo-sqlite": "~57.0.7",
