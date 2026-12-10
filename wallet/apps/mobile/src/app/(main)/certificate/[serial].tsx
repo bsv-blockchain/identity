@@ -2,27 +2,37 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { CheckRow } from '@/components/CheckRow';
-import { TxLink } from '@/components/TxLink';
-import { Body, Card, Label, Screen, Spinner, Title, Value } from '@/components/ui';
+import { DidDetails } from '@/components/DidDetails';
+import { DocumentGrid } from '@/components/DocumentGrid';
+import { Group } from '@/components/Group';
+import { LevelMeter } from '@/components/home/IdentityCard';
+import { BadgeCheck, IdCard } from '@/components/icons';
+import { Section } from '@/components/Section';
+import { StatusBadge, StatusCard } from '@/components/StatusCard';
+import { Card, Screen, Title } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
-import { CHECK_ROWS, SELF_CHECK_ROWS, fieldRows, type FieldRow } from '@/certificate/display';
-import { chain } from '@/config';
-import { TESTNET_LABEL } from '@/flow/explorer';
+import { documentCells, documentChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
+import { cardFromFields, isSelfSigned } from '@/identity/card';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
 type Loaded = {
   /** Signed by the holder's own wallet (Settings > Testing): the DID is a local did:key from the certificate. */
   selfSigned: boolean;
+  title: string;
   did: string | null;
   issuanceTxid: string | null;
   documentTxid: string | null;
-  rows: FieldRow[];
+  summary: LevelSummary;
+  cells: DocCell[];
+  checks: { optical: DocCheck[]; chip: DocCheck[] };
 };
 
 /**
- * Result screen. The certificate fields are encrypted for the holder: they are decrypted here,
- * held in component state only, and dropped when the screen unmounts. Nothing is stored or logged.
+ * One passport certificate, laid out after the prototype's documents/[id] screen
+ * (components/result/assertion-result.tsx): what it is worth, the document's details, every
+ * check with what it means, then the DID and serial. The fields are encrypted for the holder:
+ * decrypted here, held in component state only, and dropped when the screen unmounts.
  */
 export default function CertificateScreen() {
   const params = useLocalSearchParams<{ serial: string }>();
@@ -35,19 +45,22 @@ export default function CertificateScreen() {
     (async () => {
       try {
         const { wallet } = await loadWallet();
-        const cert = (await listPassportCertificates(wallet)).find(c => c.serialNumber === serial);
+        const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
         if (cert === undefined) throw new Error('missing');
-        const decrypted = await decryptOwnFields(wallet, cert);
-        const selfSigned = decrypted.paResult === 'self-signed';
+        const fields = await decryptOwnFields(wallet, cert);
+        const selfSigned = isSelfSigned(fields);
         const state = selfSigned ? null : await didStore.load();
         const done = state?.stage === 'done' ? state : null;
         if (!cancelled) {
           setData({
             selfSigned,
-            did: selfSigned ? (decrypted.holderDid ?? null) : (done?.did ?? null),
+            title: cardFromFields(fields).document,
+            did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
             issuanceTxid: done?.issuanceTxid ?? null,
             documentTxid: done?.documentTxid ?? null,
-            rows: fieldRows(decrypted),
+            summary: levelSummary(fields),
+            cells: documentCells(fields),
+            checks: documentChecks(fields, new Date()),
           });
         }
       } catch {
@@ -62,49 +75,70 @@ export default function CertificateScreen() {
   return (
     <Screen back>
       <Stack.Screen options={{ headerShown: false }} />
-      <Title>Passport certificate</Title>
-      {data === null && error === null && <Spinner />}
-      {error !== null && <Body tone="error">{error}</Body>}
+      <Title>{data?.title ?? 'Passport certificate'}</Title>
+      {data === null && error === null && <StatusCard status="working" title="Opening your certificate" />}
+      {error !== null && <StatusCard status="fail" title="Certificate not opened" text={error} />}
       {data !== null && (
-        <>
-          <View className="gap-1.5">
-            <Label>Your DID</Label>
-            {data.did === null ? (
-              <Body tone="muted">Not available on this phone.</Body>
-            ) : (
-              <Value>{data.did}</Value>
-            )}
-            {data.selfSigned ? (
-              <Body tone="muted">Self-signed: a local did:key, not on the blockchain</Body>
-            ) : (
-              chain() === 'test' && <Body tone="muted">{TESTNET_LABEL}</Body>
-            )}
-            {data.issuanceTxid !== null && <TxLink label="Created" txid={data.issuanceTxid} />}
-            {data.documentTxid !== null && <TxLink label="Published" txid={data.documentTxid} />}
-          </View>
+        <View className="gap-7">
+          <Summary summary={data.summary} />
 
-          {data.rows.length > 0 && (
-            <Card>
-              <Label>Only you can read these details</Label>
-              {data.rows.map(r => (
-                <View key={r.label} className="gap-0.5">
-                  <Text className="text-[12px] text-muted-foreground">{r.label}</Text>
-                  <Text className="text-[16px] text-foreground">{r.value}</Text>
-                </View>
+          <Section icon={IdCard} title="Document">
+            <DocumentGrid cells={data.cells} />
+            <Text className="px-1 text-[12px] text-muted-foreground">Only you can read these details.</Text>
+          </Section>
+
+          <Section icon={IdCard} title="Document verification">
+            <Group title="Optical">
+              {data.checks.optical.map((c) => (
+                <CheckRow key={c.label} check={c} />
               ))}
-            </Card>
-          )}
+            </Group>
+            <Group title="RFID chip">
+              <ChipSummary checks={data.checks.chip} />
+              {data.checks.chip.map((c) => (
+                <CheckRow key={c.label} check={c} />
+              ))}
+            </Group>
+          </Section>
 
-          <View>
-            {(data.selfSigned ? SELF_CHECK_ROWS : CHECK_ROWS).map(c => (
-              <CheckRow key={c.label} check={c} />
-            ))}
-          </View>
-
-          <Value small>Serial number: {serial}</Value>
-        </>
+          <Section icon={BadgeCheck} title="Certificate">
+            <DidDetails
+              did={data.did}
+              local={data.selfSigned}
+              issuanceTxid={data.issuanceTxid}
+              documentTxid={data.documentTxid}
+              serial={serial}
+            />
+          </Section>
+        </View>
       )}
     </Screen>
   );
 }
 
+/** What the certificate is worth and what it rests on. A self-signed one has no level, so no meter, and a dashed edge as on Home. */
+function Summary({ summary: s }: { summary: LevelSummary }) {
+  return (
+    <Card dashed={s.level === null}>
+      <Text className="font-heading text-lg font-semibold text-foreground">{s.title}</Text>
+      {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
+      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.meaning}</Text>
+      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.evidence}</Text>
+      {s.goodUntil !== null && <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.goodUntil}</Text>}
+    </Card>
+  );
+}
+
+/** The chip protocols at a glance, as on the prototype. The rows below carry what each one means. */
+function ChipSummary({ checks }: { checks: DocCheck[] }) {
+  return (
+    <View className="flex-row flex-wrap justify-between gap-y-3 p-4" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {checks.map((c) => (
+        <View key={c.code} className="items-center gap-1.5">
+          <StatusBadge status={c.status} />
+          <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}

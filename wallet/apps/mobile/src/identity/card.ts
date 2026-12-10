@@ -4,8 +4,10 @@
  *
  * The prototype's four-level meter stays, but 0.1 reaches one level only: a passport chip
  * checked with Passive Authentication. Its wording is narrower than the prototype's level 3,
- * because without Active Authentication the chip could be a copy (see CHECK_ROWS).
+ * because without Active Authentication the chip could be a copy (see certificate/detail.ts).
  */
+
+import { country } from '../certificate/country';
 
 export const CHIP_LEVEL = {
   level: 3,
@@ -29,6 +31,13 @@ export const UNPROVED = {
 export const SCAN_NOTE =
   'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
 
+/** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
+export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
+
+/** Asked once, before the first chip read (identity/photoChoice.ts). */
+export const PHOTO_QUESTION =
+  "Assert can read the photo from your passport's chip and keep it on this phone, to show on your card. It isn't sent anywhere. You can change this later in Settings.";
+
 /** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
 export const SCAN_NOTE_SELF =
   'Your passport is read on this phone and your certificate is signed here too. Its details are not sent to a verification service.';
@@ -43,6 +52,12 @@ export type IdentityCardData = {
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The local date as YYYY-MM-DD, the form the passport's dates take. */
+export function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 
 /** A document date as the reader and the certificate give it (YYYY-MM-DD), for display. */
 export function formatDocDate(iso: string): string | null {
@@ -63,6 +78,11 @@ function titleCase(s: string): string {
     .join(' ');
 }
 
+/** Signed by the holder's own wallet (Settings > Testing), not by a certifier. */
+export function isSelfSigned(fields: Record<string, string | undefined>): boolean {
+  return fields.paResult === 'self-signed';
+}
+
 /** The card for one certificate, from its decrypted fields. The birth date is never used. */
 export function cardFromFields(fields: Record<string, string | undefined>): IdentityCardData {
   const given = titleCase(fields.givenNames ?? '');
@@ -75,8 +95,8 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
   return {
     name: name || 'Passport holder',
     initials: initials || '?',
-    document: fields.issuingState ? `${fields.issuingState} passport` : 'Passport',
+    document: fields.issuingState ? `${country(fields.issuingState).name} passport` : 'Passport',
     goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
-    selfSigned: fields.paResult === 'self-signed',
+    selfSigned: isSelfSigned(fields),
   };
 }

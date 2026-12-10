@@ -1,11 +1,16 @@
 import { AuthFetch } from '@bsv/sdk';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
+import { IdentityCard } from '@/components/home/IdentityCard';
+import { DidDetails } from '@/components/DidDetails';
+import { StatusCard } from '@/components/StatusCard';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { cardFromFields } from '@/identity/card';
+import { keepPortrait } from '@/identity/photoChoice';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -13,16 +18,22 @@ import { loadWallet } from '@/platform/wallet';
  * Acquires the passport certificate (BRC-53 issuance). The certifier consumes its
  * stored claims on every attempt, so a retry runs /verify again first (flow/steps.ts),
  * holding and settling any sponsor payment that verify returns.
+ *
+ * Dev only: `?preview=1` (the test passport sheet's screen preview) shows the issued state for
+ * the flow's test read without a certifier: no network, no wallet, nothing saved.
  */
 export default function Certificate() {
   const { read, did } = useFlowStore();
-  const [serial, setSerial] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ preview?: string }>();
+  const preview = __DEV__ && params.preview === '1';
+  const [issuedSerial, setSerial] = useState<string | null>(null);
+  const serial = preview ? PREVIEW_SERIAL : issuedSerial;
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const { read, did } = getFlow();
-    if (read === null || did === null) return;
+    if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
     (async () => {
@@ -36,6 +47,9 @@ export default function Certificate() {
             (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
               .serialNumber,
         });
+        // The certificate is in the wallet: keep the photo for the home card. Best effort, the card
+        // falls back to initials.
+        if (r.ok) await keepPortrait(r.serial, read.originalFacePhoto).catch(() => undefined);
         if (cancelled) return;
         if (r.ok) setSerial(r.serial);
         else setError(r.title);
@@ -46,6 +60,8 @@ export default function Certificate() {
     return () => {
       cancelled = true;
     };
+    // `preview` is fixed for the screen's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
   if (read === null || did === null) {
@@ -63,14 +79,11 @@ export default function Certificate() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Passport certificate</Title>
       {serial === null && error === null && (
-        <>
-          <Body>Requesting your certificate…</Body>
-          <Spinner />
-        </>
+        <StatusCard status="working" title="Requesting your certificate" text="The verification service is issuing your passport certificate." />
       )}
       {error !== null && (
         <>
-          <Body tone="error">{error}</Body>
+          <StatusCard status="fail" title="Your certificate wasn't issued" text={error} />
           <Button
             label="Try again"
             onPress={() => {
@@ -83,11 +96,22 @@ export default function Certificate() {
       )}
       {serial !== null && (
         <>
-          <Body tone="success">Your passport certificate is in your wallet.</Body>
-          <Value small>Serial number: {serial}</Value>
+          <StatusCard
+            status="pass"
+            title="In your wallet"
+            text="Your passport certificate is in your wallet. The verification service checked your chip's signature before issuing it."
+          />
+
+          {/* The card as Home will show it. */}
+          <IdentityCard card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null} />
+
+          <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} serial={serial} />
           <Button label="Done" onPress={exitFlow} />
         </>
       )}
     </Screen>
   );
 }
+
+/** The serial the dev preview shows. Not a real certificate. */
+const PREVIEW_SERIAL = 'preview-not-a-real-certificate';

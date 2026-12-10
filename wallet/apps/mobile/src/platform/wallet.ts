@@ -9,6 +9,8 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
+import { forgetPhotoChoice } from '../identity/photoChoice';
+import { deletePortrait } from '../identity/portrait';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
@@ -197,7 +199,7 @@ export function forgetBackupPhrase(): void {
 
 /**
  * Settings > Delete everything: after a fresh user check (the app-level prompt when the key can't
- * be read any more), removes the wallet from this phone: wallet state, the database here, the
+ * be read any more), removes the wallet from this phone: wallet state, the card photo, the database here, the
  * marker, then the vault last. Interrupted before the marker goes, the wallet still opens;
  * after it, what is left of the vault counts as no wallet and is removed (vaultPresent). What is
  * on the chain stays there; without the key nobody can use it.
@@ -207,6 +209,8 @@ export async function deleteWalletFromDevice(): Promise<void> {
   await deleteState(BACKUP_CONFIRMED);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
+  await deletePortrait();
+  await forgetPhotoChoice();
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
@@ -236,8 +240,8 @@ async function currentIdentity(): Promise<string | 'unknown' | null> {
 /**
  * Restores the wallet from its 24-word phrase. When this phone has a different (or unknown)
  * wallet, only with `replace` (the user confirmed) and after the same user check as deleting it.
- * The new key is sealed first; only then, for a different wallet, do its sealed state and backup
- * flag go. The same wallet keeps its sealed state (DID progress, a pending sponsor payment): it is
+ * The new key is sealed first; only then, for a different wallet, do its sealed state, card photo and
+ * backup flag go. The same wallet keeps its sealed state (DID progress, a pending sponsor payment): it is
  * sealed under a key derived from the root key. A different wallet's database file stays:
  * restoring its phrase brings its certificates back.
  */
@@ -254,6 +258,8 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   if (different) {
     await sealedDelete('didState');
     await sealedDelete('pendingSponsor');
+    await deletePortrait();
+    await forgetPhotoChoice();
     await deleteState(BACKUP_CONFIRMED);
   }
   await deleteVerified(LEGACY_ROOT_KEY, stateOptions);

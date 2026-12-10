@@ -4,9 +4,12 @@ import { File } from 'expo-file-system';
 import { findMrz } from 'expo-nfc-passport-reader';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Accelerometer } from 'expo-sensors';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, Card, Screen, TextButton, Title } from '@/components/ui';
+import { chooseCaptureSize } from '@/flow/captureSize';
+import { fromSensor, guideRotation, guideSize, type Rotation } from '@/flow/guideRotation';
 import { exitFlow } from '@/flow/exitFlow';
 import { setFlow } from '@/flow/useFlowStore';
 
@@ -25,12 +28,29 @@ function discard(uri: string | undefined): void {
  * capture the whole page from a comfortable distance in a loop until the MRZ
  * check digits verify. No crop: `findMrz` locates the rows in the full text.
  * Neither the image nor the recognised text is kept or logged.
+ *
+ * Focus and distance, from tester reports (it wouldn't focus, hard to fit the page in the frame):
+ * - `autofocus="off"` is expo-camera's continuous autofocus on iOS; `"on"` focuses once and locks,
+ *   so a page brought in after the camera opened stayed blurred. Android focuses continuously anyway.
+ * - The guide covers ~80% of the width, not the whole screen: phone cameras can't focus closer than
+ *   about 10cm, and a guide that has to be filled pulls the page too close.
+ * - Captures use a modest size (captureSize.ts) instead of the full sensor, so the loop keeps up.
  */
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
-  const [message, setMessage] = useState('Lay your passport flat, photo page up, about 20 cm away.');
+  const [pictureSize, setPictureSize] = useState<string | undefined>();
+  const [message, setMessage] = useState('Fit the document in the frame, about 20 cm away');
+  // Which way the guide is turned (the app stays portrait; see guideRotation.ts), and the camera area's size.
+  const [rotation, setRotation] = useState<Rotation>(0);
+  const [area, setArea] = useState<{ width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    Accelerometer.setUpdateInterval(250);
+    const sub = Accelerometer.addListener((r) => setRotation((current) => guideRotation(fromSensor(r, Platform.OS), current)));
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (!ready || !permission?.granted) return;
@@ -54,7 +74,7 @@ export default function Scan() {
             }
             setMessage(
               mrz === null
-                ? 'Looking for the two code lines at the bottom of the photo page…'
+                ? 'Looking for the code lines below the photo…'
                 : 'Almost there. Hold still and avoid glare.'
             );
           }
@@ -77,7 +97,7 @@ export default function Scan() {
     return (
       <Screen>
         <Title>Scan your passport</Title>
-        <Body>Assert needs the camera to read the code lines on your passport photo page. Nothing is saved.</Body>
+        <Body>Assert needs the camera to read the code lines on your document. Nothing is saved.</Body>
         <Button label="Allow camera" onPress={requestPermission} />
         <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
         <TextButton label="Cancel" onPress={exitFlow} />
@@ -89,29 +109,63 @@ export default function Scan() {
     <Page
       scroll={false}
       footer={
-        <View className="gap-1 px-4 pb-4 pt-5">
-          <Body>{ready ? message : 'Starting camera…'}</Body>
+        <View className="gap-3 px-4 pb-4 pt-4">
+          {/* What can be scanned, as on the prototype's scan screen. Passports only for now. */}
+          <Card row>
+            <View className="mt-2 size-1.5 rounded-full bg-muted-foreground" />
+            <View className="min-w-0 flex-1">
+              <Text className="text-[15px] font-medium text-foreground">Passport</Text>
+              <Text className="text-[13px] text-muted-foreground">Open at your photo. The two code lines below it are read</Text>
+            </View>
+          </Card>
+          <Text className="text-center text-[16px] font-semibold text-foreground">{ready ? message : 'Starting camera…'}</Text>
           <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
           <TextButton label="Cancel" onPress={exitFlow} />
         </View>
       }
     >
-      <View style={{ flex: 1, overflow: 'hidden' }}>
+      <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setArea(e.nativeEvent.layout)}>
         <CameraView
           ref={camera}
           style={StyleSheet.absoluteFill}
           facing="back"
-          autofocus="on"
+          autofocus="off"
           animateShutter={false}
-          onCameraReady={() => setReady(true)}
+          pictureSize={pictureSize}
+          onCameraReady={async () => {
+            try {
+              setPictureSize(chooseCaptureSize((await camera.current?.getAvailablePictureSizesAsync()) ?? []));
+            } catch {
+              // The device default: slower frames, still works.
+            }
+            setReady(true);
+          }}
         />
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 16 }]}
-        >
-          <View style={{ width: '94%', aspectRatio: 1.42, borderWidth: 2, borderColor: '#ffffff', borderRadius: 8 }} />
-        </View>
+        {area !== null && (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            {/* Corner brackets in the document's shape (TD3, 125 x 88 mm), after the prototype's scan
+                screen; turned a quarter when the phone is on its side, so it keeps the document's shape. */}
+            <View style={{ ...guideSize(area, rotation), transform: [{ rotate: `${rotation}deg` }] }}>
+              <Corner at="top-left" />
+              <Corner at="top-right" />
+              <Corner at="bottom-left" />
+              <Corner at="bottom-right" />
+            </View>
+          </View>
+        )}
       </View>
     </Page>
   );
+}
+
+const CORNER: Record<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right', object> = {
+  'top-left': { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 12 },
+  'top-right': { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 12 },
+  'bottom-left': { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 12 },
+  'bottom-right': { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 12 },
+};
+
+/** One corner bracket of the scan frame. White on the camera image, whatever the theme. */
+function Corner({ at }: { at: keyof typeof CORNER }) {
+  return <View style={[{ position: 'absolute', width: 28, height: 28, borderColor: '#ffffff' }, CORNER[at]]} />;
 }

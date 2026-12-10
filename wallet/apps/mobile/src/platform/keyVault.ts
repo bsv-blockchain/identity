@@ -28,7 +28,9 @@ import { generateKek, generateKekId, openSecret, sealSecret, type SecretName } f
  */
 
 export type VaultPolicy = 'protected' | 'degraded' | 'dev-plain';
-type SealedName = Exclude<SecretName, 'rootKey'>;
+type SealedName = Exclude<SecretName, 'rootKey' | BlobName>;
+/** Sealed values kept in files rather than the keychain (too large for it). */
+type BlobName = 'portrait';
 type KekRef = { policy: VaultPolicy; alias: string };
 /** `retired`: the weaker alias an upgrade replaced, until its delete is confirmed. */
 type Sentinel = { v: 1; kekId: string; policy: VaultPolicy; alias: string; retired?: KekRef };
@@ -345,6 +347,22 @@ export async function sealedGet(name: SealedName): Promise<string | null> {
 export async function sealedSet(name: SealedName, value: string): Promise<void> {
   if (held === null) throw new VaultLocked();
   await SecureStore.setItemAsync(SEALED[name].key, JSON.stringify(sealSecret(held.state, STATE_ID, name, value)), STORE);
+}
+
+/** Seals a value under the wallet state key, for a file the caller keeps (the card photo). */
+export function sealBlob(name: BlobName, value: string): string {
+  if (held === null) throw new VaultLocked();
+  return JSON.stringify(sealSecret(held.state, STATE_ID, name, value));
+}
+
+/** Opens what sealBlob wrote; null when it never will (another wallet's, or corrupt). */
+export function openBlob(name: BlobName, raw: string): string | null {
+  if (held === null) throw new VaultLocked();
+  try {
+    return openSecret(held.state, STATE_ID, name, JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }
 
 export async function sealedDelete(name: SealedName): Promise<void> {

@@ -1,23 +1,32 @@
 import { Stack } from 'expo-router';
-import { issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
+import { certifierClaims, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { Body, Button, Label, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
+import { DidDetails } from '@/components/DidDetails';
+import { StatusCard } from '@/components/StatusCard';
+import { IdentityCard } from '@/components/home/IdentityCard';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { cardFromFields } from '@/identity/card';
+import { keepPortrait } from '@/identity/photoChoice';
 import { loadWallet } from '@/platform/wallet';
 
 type Issued = { did: string; serial: string };
 
 // One issuance per passport read, however often the screen mounts.
-let pending: { read: PassportRead; result: Promise<Issued> } | null = null;
+// The flow's read: the certificate's fields plus the photo kept for the home card.
+type Read = PassportRead & { originalFacePhoto?: string };
 
-function issue(read: PassportRead): Promise<Issued> {
+let pending: { read: Read; result: Promise<Issued> } | null = null;
+
+function issue(read: Read): Promise<Issued> {
   if (pending?.read !== read) {
     const result = (async () => {
       const { wallet } = await loadWallet();
       const did = await localDid(wallet);
       const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
+      // Kept for the home card once the certificate exists. Best effort: initials otherwise.
+      await keepPortrait(serial, read.originalFacePhoto).catch(() => undefined);
       return { did, serial };
     })();
     pending = { read, result };
@@ -68,14 +77,11 @@ export default function SelfSigned() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Self-signed certificate</Title>
       {issued === null && error === null && (
-        <>
-          <Body>Signing your certificate on this phone…</Body>
-          <Spinner />
-        </>
+        <StatusCard status="working" title="Signing your certificate" text="Your wallet is signing the certificate on this phone." />
       )}
       {error !== null && (
         <>
-          <Body tone="error">{error}</Body>
+          <StatusCard status="fail" title="Your certificate wasn't signed" text={error} />
           <Button
             label="Try again"
             onPress={() => {
@@ -87,12 +93,16 @@ export default function SelfSigned() {
       )}
       {issued !== null && (
         <>
-          <Body>Your self-signed passport certificate is in your wallet. No verification service has checked it.</Body>
-          <View className="gap-1.5">
-            <Label>Your local DID (not on the blockchain)</Label>
-            <Value>{issued.did}</Value>
-          </View>
-          <Value small>Serial number: {issued.serial}</Value>
+          <StatusCard
+            status="pass"
+            title="In your wallet"
+            text="Your self-signed passport certificate is in your wallet. No verification service has checked it."
+          />
+
+          {/* The card as Home will show it. */}
+          <IdentityCard card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null} />
+
+          <DidDetails did={issued.did} local serial={issued.serial} />
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

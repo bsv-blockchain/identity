@@ -43,23 +43,22 @@ export function Title({ children }: { children: ReactNode }) {
   return <Text className="font-heading text-[28px] font-semibold text-foreground">{children}</Text>;
 }
 
-export type Tone = 'default' | 'muted' | 'success' | 'error';
+export type Tone = 'default' | 'muted' | 'error';
 
 const TONE: Record<Tone, string> = {
   default: 'text-foreground',
   muted: 'text-muted-foreground',
-  success: 'text-positive',
   error: 'text-destructive',
 };
 
-/** A paragraph. `muted` for explanations, `success` / `error` for outcomes. */
+/** A paragraph. `muted` for explanations, `error` for a failure that isn't in a status card. */
 export function Body({ children, tone = 'default' }: { children: ReactNode; tone?: Tone }) {
   return <Text className={`text-[15px] leading-relaxed ${TONE[tone]}`}>{children}</Text>;
 }
 
-/** A small muted label above a value, or a footnote. */
+/** The small uppercase label above a value or a card's contents (TYPE, YOUR DID, WHAT HAPPENS NEXT). */
 export function Label({ children }: { children: ReactNode }) {
-  return <Text className="text-[13px] font-semibold text-muted-foreground">{children}</Text>;
+  return <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</Text>;
 }
 
 /** A value the user may want to copy (a DID, a serial number). */
@@ -182,25 +181,37 @@ export function Field({ label, ...input }: TextInputProps & { label?: string }) 
   );
 }
 
-/** A bordered surface grouping related content. */
-export function Card({ children, dashed }: { children: ReactNode; dashed?: boolean }) {
-  return (
-    <View className={dashed === true ? 'gap-3 rounded-2xl border border-dashed border-border p-4' : 'gap-3 rounded-2xl border border-border bg-card p-4'}>
-      {children}
-    </View>
-  );
+/**
+ * A bordered surface grouping related content. `dashed` for something nobody else checked
+ * (self-signed); `row` lays the children side by side (a badge or photo beside text).
+ */
+export function Card({ children, dashed, row }: { children: ReactNode; dashed?: boolean; row?: boolean }) {
+  const layout = row === true ? 'flex-row items-start gap-3' : 'gap-3';
+  const surface = dashed === true ? 'border-dashed' : 'bg-card';
+  return <View className={`${layout} rounded-2xl border border-border p-4 ${surface}`}>{children}</View>;
 }
 
 /** The 24 recovery words, numbered, three to a row. */
 export function PhraseGrid({ words }: { words: string[] }) {
   return (
-    <View className="flex-row flex-wrap gap-2">
-      {words.map((w, i) => (
-        <View key={i} className="w-[31%] rounded-lg border border-border bg-card px-2.5 py-2">
-          <Text className="text-[15px] text-foreground">
-            <Text className="text-muted-foreground">{i + 1}. </Text>
-            {w}
-          </Text>
+    // Rows of three equal columns, so the grid's edges line up with the buttons below it.
+    <View className="gap-2">
+      {Array.from({ length: Math.ceil(words.length / 3) }, (_, r) => (
+        <View key={r} className="flex-row gap-2">
+          {[0, 1, 2].map((c) => {
+            const i = r * 3 + c;
+            return i < words.length ? (
+              <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
+                {/* Wraps rather than truncates: a cut-off word written down is a lost wallet. */}
+                <Text className="text-[15px] text-foreground">
+                  <Text className="text-muted-foreground">{i + 1}. </Text>
+                  {words[i]}
+                </Text>
+              </View>
+            ) : (
+              <View key={c} className="flex-1" />
+            );
+          })}
         </View>
       ))}
     </View>

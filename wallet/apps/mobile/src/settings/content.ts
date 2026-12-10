@@ -27,6 +27,16 @@ export function settingsFooter(): string {
   return 'Your wallet key and certificates are on this phone, and a did:bsv you create through the certifier is recorded on the BSV blockchain. If the app is removed, your recovery phrase brings back the key, not the certificates.';
 }
 
+export const PHOTO_OFF_COPY = {
+  title: 'Turn off your passport photo?',
+  body: "The photo is removed from this phone now, your card shows your initials, and future scans won't read it.",
+} as const;
+
+export const PHOTO_ON_COPY = {
+  title: 'Passport photo on',
+  body: "Your photo is read from the chip with your next scan and kept on this phone for your card. It isn't sent anywhere.",
+} as const;
+
 export const DELETE_COPY = {
   title: 'Delete everything?',
   body: "This removes your wallet key, the certificates kept on this phone and your DID record from this phone. Anything on the BSV blockchain stays there, but nobody can use it without the key. Your recovery phrase brings the wallet back later; certificates that were kept on this phone are gone for good.",

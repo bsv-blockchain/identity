@@ -1,11 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
-import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
+import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
 import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
@@ -15,7 +17,7 @@ import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY } from '@/onboarding/restore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -23,7 +25,11 @@ import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } fr
  * sharing) are left out rather than shown dead.
  */
 export default function SettingsScreen() {
-  const held = useHeldCertificates();
+  // Bumped after the photo is removed, so the card here updates without leaving the screen.
+  const [photoRemoved, setPhotoRemoved] = useState(0);
+  const held = useHeldCertificates(photoRemoved);
+  // Whether the photo is read and kept for the card (asked before the first chip read).
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice | null>(null);
   const current = currentOf(held);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
@@ -45,6 +51,7 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      loadPhotoChoice().then((c) => live && setPhotoChoice(c), () => undefined);
       loadIssuerMode().then((m) => {
         if (live) setIssuer(m);
       });
@@ -78,6 +85,31 @@ export default function SettingsScreen() {
   useEffect(() => {
     loadAppearance().then(setAppearance);
   }, []);
+
+  // On: read and kept from the next scan. Off: never read, and the kept photo goes now.
+  const togglePhoto = () =>
+    photoChoice === 'keep'
+      ? Alert.alert(PHOTO_OFF_COPY.title, PHOTO_OFF_COPY.body, [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Turn off',
+            style: 'destructive',
+            onPress: () => {
+              // The photo goes first; Off is recorded only once it is gone, so a failure leaves On to try again.
+              turnPhotoOff().then(
+                () => {
+                  setPhotoChoice('skip');
+                  setPhotoRemoved((n) => n + 1);
+                },
+                (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
+              );
+            },
+          },
+        ])
+      : void savePhotoChoice('keep').then(() => {
+          setPhotoChoice('keep');
+          Alert.alert(PHOTO_ON_COPY.title, PHOTO_ON_COPY.body);
+        });
 
   const deleteEverything = async () => {
     setDeleteError(null);
@@ -167,6 +199,12 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           )}
+          <Row
+            icon={ImageOff}
+            title="Passport photo"
+            onPress={togglePhoto}
+            value={<Text className="text-[13px] text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
+          />
         </Group>
 
         <Group title="App">
@@ -248,25 +286,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
     </Page>
-  );
-}
-
-function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
-  return (
-    <View className="gap-1.5">
-      {title !== undefined && <Text className="px-4 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</Text>}
-      {/* No overflow-hidden: on Android it hides the children of a rounded view (see IdentityCard). */}
-      <View className="rounded-2xl border border-border bg-card">
-        {/* The prototype's divide-y: a hairline between rows. */}
-        {Children.toArray(children).map((child, i) => (
-          <Fragment key={i}>
-            {i > 0 && <View className="ml-4 h-px bg-border" />}
-            {child}
-          </Fragment>
-        ))}
-      </View>
-      {footer !== undefined && <Text className="px-4 text-[12px] leading-relaxed text-muted-foreground">{footer}</Text>}
-    </View>
   );
 }
 

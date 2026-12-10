@@ -1,7 +1,7 @@
 import { certifierClaims } from 'identity-core';
 import { describe, expect, it } from 'vitest';
 import { chipVerdict } from '../flow/chipVerdict';
-import { TEST_PASSPORTS, testPassportFlow } from './testPassport';
+import { TEST_PASSPORTS, TEST_PORTRAIT, testPassportFlow } from './testPassport';
 import fixtures from './testPassports.json';
 
 describe('testPassportFlow', () => {
@@ -16,6 +16,7 @@ describe('testPassportFlow', () => {
     // No master list on the phone for Utopia: the certifier establishes the issuer.
     expect(chipVerdict(read.verification)).toEqual({ kind: 'issuer-unknown', canContinue: true });
     expect(read.verification.securityObject?.sod).toBe(f.sod);
+    expect(read.originalFacePhoto).toBe(TEST_PORTRAIT);
     expect(certifierClaims(read)).toMatchObject({ surname: f.lastName, birthDate: f.birthDate, nationality: 'UTO' });
   });
 });

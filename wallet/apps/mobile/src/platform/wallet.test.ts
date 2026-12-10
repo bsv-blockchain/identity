@@ -77,6 +77,10 @@ vi.mock('../storage/walletFiles', () => ({
   deleteWalletDatabases: async (chain: string) => void h.calls.push(`delete dbs ${chain}`),
 }));
 
+vi.mock('../identity/portrait', () => ({
+  deletePortrait: async () => void h.calls.push('delete portrait'),
+}));
+
 vi.mock('expo-sqlite', () => ({
   deleteDatabaseAsync: async (name: string) => {
     h.calls.push(`delete db ${name}`);
@@ -256,6 +260,7 @@ describe('restoreWallet', () => {
     const w = await fresh();
     await expect(w.loadWallet()).rejects.toBeInstanceOf(w.WalletKeyUnreadable);
     await w.restoreWallet(PHRASE, { replace: false });
+    expect(h.calls).not.toContain('delete portrait');
     expect(await vaultRoot()).toBe(ROOT);
   });
 
@@ -273,10 +278,13 @@ describe('restoreWallet', () => {
     h.store.set(CONFIRMED, '1');
     h.store.set('assert.didState.sealed', 'old');
     h.store.set('assert.pendingSponsor.sealed', 'old');
+    h.store.set('assert.photoChoice', 'keep');
     const w = await fresh();
     await w.restoreWallet(PHRASE, { replace: true });
+    expect(h.store.has('assert.photoChoice')).toBe(false);
     expect(h.store.has('assert.didState.sealed')).toBe(false);
     expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
+    expect(h.calls).toContain('delete portrait');
     expect(h.deleteDatabaseAsync).not.toHaveBeenCalled();
     expect(await vaultRoot()).toBe(ROOT);
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
@@ -483,6 +491,24 @@ describe('deleteWalletFromDevice', () => {
     const before = new Map(h.store);
     await expect(w.deleteWalletFromDevice()).rejects.toThrow();
     expect(h.store).toEqual(before);
+    expect(h.calls).not.toContain('delete portrait');
+  });
+
+  it('forgets the photo choice, so a new wallet asks again', async () => {
+    const w = await withWallet();
+    h.store.set('assert.photoChoice', 'keep');
+    await w.deleteWalletFromDevice();
+    expect(h.store.has('assert.photoChoice')).toBe(false);
+  });
+
+  it('removes the card photo before the marker and the vault go', async () => {
+    const w = await withWallet();
+    h.calls = [];
+    await w.deleteWalletFromDevice();
+    const at = (c: string) => h.calls.findIndex((x) => x.startsWith(c));
+    expect(at('delete portrait')).toBeGreaterThanOrEqual(0);
+    expect(at('delete portrait')).toBeLessThan(at(`delete ${MARKER}`));
+    expect(at('delete portrait')).toBeLessThan(at('delete kek'));
   });
 
   it('drops the open wallet and the held phrase, so the next load finds no wallet and create makes a new key', async () => {

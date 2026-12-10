@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight, IdCard, ScanLine, X } from '@/components/icons';
+import { BadgeCheck, ChevronRight, IdCard, ScanLine, X } from '@/components/icons';
 import { setFlow } from '@/flow/useFlowStore';
+import { loadPhotoChoice } from '@/identity/photoChoice';
 import { TEST_PASSPORTS, testPassportFlow } from './testPassport';
 
 /**
@@ -51,9 +52,12 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
               <Pressable
                 key={p.documentNo}
                 accessibilityRole="button"
-                onPress={() => {
+                onPress={async () => {
                   onClose();
-                  setFlow({ ...testPassportFlow(p), sponsored: null, did: null });
+                  // Like a chip read: the photo comes along only if the holder chose to keep it.
+                  const flow = testPassportFlow(p);
+                  if ((await loadPhotoChoice()) !== 'keep') delete flow.read.originalFacePhoto;
+                  setFlow({ ...flow, sponsored: null, did: null });
                   router.push('/flow/chip');
                 }}
                 className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:bg-secondary"
@@ -72,9 +76,32 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
                 <ChevronRight className="text-muted-foreground" size={16} />
               </Pressable>
             ))}
+            <Text className="mt-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Screen previews</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                // The first test passport and a placeholder DID; the screen skips the certifier and the wallet.
+                setFlow({ ...testPassportFlow(TEST_PASSPORTS[0]!), sponsored: true, did: PREVIEW_DID });
+                router.push({ pathname: '/flow/certificate', params: { preview: '1' } });
+              }}
+              className="flex-row items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-3 active:bg-secondary"
+            >
+              <View className="size-8 items-center justify-center rounded-lg bg-secondary">
+                <BadgeCheck className="text-foreground" size={16} />
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text className="text-sm font-medium text-foreground">Certifier certificate issued</Text>
+                <Text className="text-[12px] text-muted-foreground">The last flow step, without a certifier. Nothing is saved.</Text>
+              </View>
+              <ChevronRight className="text-muted-foreground" size={16} />
+            </Pressable>
           </View>
         </View>
       </SafeAreaView>
     </Modal>
   );
 }
+
+/** Placeholder DID state for the screen preview: not on any chain. */
+const PREVIEW_DID = { did: 'did:bsv:preview-not-a-real-did', issuanceTxid: '0'.repeat(64), documentTxid: '0'.repeat(64) };
