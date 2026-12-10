@@ -76,10 +76,6 @@ function parse(plain: string | null): PhotoRecord | null {
   }
 }
 
-export function hasPortrait(deps: PortraitDeps = nativeDeps()): boolean {
-  return deps.exists();
-}
-
 /** Removes the photo, and throws if the file is still there afterwards. */
 export async function deletePortrait(deps: PortraitDeps = nativeDeps()): Promise<void> {
   deps.remove();

@@ -7,6 +7,8 @@
  * because without Active Authentication the chip could be a copy (see certificate/detail.ts).
  */
 
+import { country } from '../certificate/country';
+
 export const CHIP_LEVEL = {
   level: 3,
   name: 'Chip verified',
@@ -66,6 +68,11 @@ function titleCase(s: string): string {
     .join(' ');
 }
 
+/** Signed by the holder's own wallet (Settings > Testing), not by a certifier. */
+export function isSelfSigned(fields: Record<string, string | undefined>): boolean {
+  return fields.paResult === 'self-signed';
+}
+
 /** The card for one certificate, from its decrypted fields. The birth date is never used. */
 export function cardFromFields(fields: Record<string, string | undefined>): IdentityCardData {
   const given = titleCase(fields.givenNames ?? '');
@@ -78,8 +85,8 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
   return {
     name: name || 'Passport holder',
     initials: initials || '?',
-    document: fields.issuingState ? `${fields.issuingState} passport` : 'Passport',
+    document: fields.issuingState ? `${country(fields.issuingState).name} passport` : 'Passport',
     goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
-    selfSigned: fields.paResult === 'self-signed',
+    selfSigned: isSelfSigned(fields),
   };
 }

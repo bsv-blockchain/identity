@@ -1,12 +1,9 @@
 import { Stack, router } from 'expo-router';
 import { createDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { TxLink } from '@/components/TxLink';
-import { Text, View } from 'react-native';
+import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
-import { Body, Button, Screen, TextButton, Title, Value } from '@/components/ui';
-import { chain } from '@/config';
-import { TESTNET_LABEL } from '@/flow/explorer';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -93,13 +90,7 @@ export default function Did() {
       {did !== null && (
         <>
           <StatusCard status="pass" title="Your DID is ready" text="It is on the blockchain. Next, the verification service issues your passport certificate." />
-          <View className="gap-0.5 rounded-2xl border border-border bg-card p-4">
-            <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Your DID</Text>
-            <Value>{did.did}</Value>
-            {chain() === 'test' && <Text className="text-[12px] text-muted-foreground">{TESTNET_LABEL}</Text>}
-            <TxLink label="Created" txid={did.issuanceTxid} />
-            <TxLink label="Published" txid={did.documentTxid} />
-          </View>
+          <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} />
           <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />
         </>
       )}

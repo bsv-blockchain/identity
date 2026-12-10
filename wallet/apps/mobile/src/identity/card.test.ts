@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIP_LEVEL, SCAN_NOTE, SCAN_NOTE_SELF, SELF_SIGNED, UNPROVED, cardFromFields, formatDocDate } from './card';
+import { CHIP_LEVEL, SCAN_NOTE, SCAN_NOTE_SELF, SELF_SIGNED, UNPROVED, cardFromFields, formatDocDate, isSelfSigned } from './card';
 
 describe('formatDocDate', () => {
   // The reader (fromMrzDate) and so the certificate's documentExpiry give YYYY-MM-DD.
@@ -35,9 +35,16 @@ describe('cardFromFields', () => {
     });
   });
 
+  it('names the issuing state as the document screens do, keeping an unknown code as it is', () => {
+    expect(cardFromFields({ ...fields, issuingState: 'NLD' }).document).toBe('Netherlands passport');
+    expect(cardFromFields({ ...fields, issuingState: 'D<<' }).document).toBe('Germany passport');
+  });
+
   it('marks a certificate the wallet signed itself', () => {
     expect(cardFromFields({ ...fields, paResult: 'self-signed' }).selfSigned).toBe(true);
     expect(cardFromFields({ ...fields, paResult: 'passive-authentication-passed' }).selfSigned).toBe(false);
+    expect(isSelfSigned({ paResult: 'self-signed' })).toBe(true);
+    expect(isSelfSigned({})).toBe(false);
   });
 
   it('copes with missing fields', () => {

@@ -2,13 +2,10 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
 import { IdentityCard } from '@/components/home/IdentityCard';
+import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
-import { TxLink } from '@/components/TxLink';
-import { Body, Button, Screen, TextButton, Title, Value } from '@/components/ui';
-import { chain } from '@/config';
-import { TESTNET_LABEL } from '@/flow/explorer';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -108,19 +105,7 @@ export default function Certificate() {
           {/* The card as Home will show it. */}
           <IdentityCard card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null} />
 
-          <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-            <View className="gap-0.5">
-              <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Your DID</Text>
-              <Value>{did.did}</Value>
-              {chain() === 'test' && <Text className="text-[12px] text-muted-foreground">{TESTNET_LABEL}</Text>}
-              <TxLink label="Created" txid={did.issuanceTxid} />
-              <TxLink label="Published" txid={did.documentTxid} />
-            </View>
-            <View className="gap-0.5">
-              <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Serial number</Text>
-              <Value small>{serial}</Value>
-            </View>
-          </View>
+          <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} serial={serial} />
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

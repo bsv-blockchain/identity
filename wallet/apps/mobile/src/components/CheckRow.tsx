@@ -14,12 +14,12 @@ export function StatusGlyph({ status, size = 18 }: { status: CheckStatus; size?:
 
 /**
  * One check, after the prototype's components/result/check-row.tsx: tap to open the line on what
- * it is and what its result means here. Sits in a card of rows; the last row has no divider.
+ * it is and what its result means here. A row of a Group, which draws the dividers.
  */
-export function CheckRow({ check, last }: { check: DocCheck; last?: boolean }) {
+export function CheckRow({ check }: { check: DocCheck }) {
   const [open, setOpen] = useState(false);
   return (
-    <View className={last === true ? '' : 'border-b border-border'}>
+    <View className="px-4">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}

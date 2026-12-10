@@ -1,17 +1,18 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { CheckRow, StatusGlyph } from '@/components/CheckRow';
+import { CheckRow } from '@/components/CheckRow';
+import { DidDetails } from '@/components/DidDetails';
 import { DocumentGrid } from '@/components/DocumentGrid';
+import { Group } from '@/components/Group';
 import { LevelMeter } from '@/components/home/IdentityCard';
-import { BadgeCheck, IdCard, type ShieldCheck } from '@/components/icons';
-import { TxLink } from '@/components/TxLink';
-import { Body, Screen, Spinner, Title, Value } from '@/components/ui';
-import { country } from '@/certificate/country';
+import { BadgeCheck, IdCard } from '@/components/icons';
+import { Section } from '@/components/Section';
+import { StatusBadge, StatusCard } from '@/components/StatusCard';
+import { Card, Screen, Title } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { documentCells, documentChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
-import { chain } from '@/config';
-import { TESTNET_LABEL } from '@/flow/explorer';
+import { cardFromFields, isSelfSigned } from '@/identity/card';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -47,13 +48,13 @@ export default function CertificateScreen() {
         const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
         if (cert === undefined) throw new Error('missing');
         const fields = await decryptOwnFields(wallet, cert);
-        const selfSigned = fields.paResult === 'self-signed';
+        const selfSigned = isSelfSigned(fields);
         const state = selfSigned ? null : await didStore.load();
         const done = state?.stage === 'done' ? state : null;
         if (!cancelled) {
           setData({
             selfSigned,
-            title: fields.issuingState ? `${country(fields.issuingState).name} passport` : 'Passport',
+            title: cardFromFields(fields).document,
             did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
             issuanceTxid: done?.issuanceTxid ?? null,
             documentTxid: done?.documentTxid ?? null,
@@ -75,8 +76,8 @@ export default function CertificateScreen() {
     <Screen back>
       <Stack.Screen options={{ headerShown: false }} />
       <Title>{data?.title ?? 'Passport certificate'}</Title>
-      {data === null && error === null && <Spinner />}
-      {error !== null && <Body tone="error">{error}</Body>}
+      {data === null && error === null && <StatusCard status="working" title="Opening your certificate" />}
+      {error !== null && <StatusCard status="fail" title="Certificate not opened" text={error} />}
       {data !== null && (
         <View className="gap-7">
           <Summary summary={data.summary} />
@@ -87,30 +88,27 @@ export default function CertificateScreen() {
           </Section>
 
           <Section icon={IdCard} title="Document verification">
-            <Group label="Optical">
-              <Rows checks={data.checks.optical} />
+            <Group title="Optical">
+              {data.checks.optical.map((c) => (
+                <CheckRow key={c.label} check={c} />
+              ))}
             </Group>
-            <Group label="RFID chip">
+            <Group title="RFID chip">
               <ChipSummary checks={data.checks.chip} />
-              <View className="-mx-4 mt-4 border-t border-border px-4">
-                <Rows checks={data.checks.chip} />
-              </View>
+              {data.checks.chip.map((c) => (
+                <CheckRow key={c.label} check={c} />
+              ))}
             </Group>
           </Section>
 
           <Section icon={BadgeCheck} title="Certificate">
-            <View className="gap-1.5 rounded-2xl border border-border bg-card p-4">
-              <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Your DID</Text>
-              {data.did === null ? <Body tone="muted">Not available on this phone.</Body> : <Value>{data.did}</Value>}
-              {data.selfSigned ? (
-                <Body tone="muted">Self-signed: a local did:key, not on the blockchain</Body>
-              ) : (
-                chain() === 'test' && <Body tone="muted">{TESTNET_LABEL}</Body>
-              )}
-              {data.issuanceTxid !== null && <TxLink label="Created" txid={data.issuanceTxid} />}
-              {data.documentTxid !== null && <TxLink label="Published" txid={data.documentTxid} />}
-            </View>
-            <Value small>Serial number: {serial}</Value>
+            <DidDetails
+              did={data.did}
+              local={data.selfSigned}
+              issuanceTxid={data.issuanceTxid}
+              documentTxid={data.documentTxid}
+              serial={serial}
+            />
           </Section>
         </View>
       )}
@@ -121,60 +119,23 @@ export default function CertificateScreen() {
 /** What the certificate is worth and what it rests on. A self-signed one has no level, so no meter, and a dashed edge as on Home. */
 function Summary({ summary: s }: { summary: LevelSummary }) {
   return (
-    <View className={s.level === null ? 'gap-3 rounded-2xl border border-dashed border-border p-4' : 'gap-3 rounded-2xl border border-border bg-card p-4'}>
+    <Card dashed={s.level === null}>
       <Text className="font-heading text-lg font-semibold text-foreground">{s.title}</Text>
       {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
       <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.meaning}</Text>
       <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.evidence}</Text>
       {s.goodUntil !== null && <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.goodUntil}</Text>}
-    </View>
-  );
-}
-
-function Section({ icon: Icon, title, children }: { icon: typeof ShieldCheck; title: string; children: ReactNode }) {
-  return (
-    <View className="gap-2">
-      <View className="flex-row items-center gap-2">
-        <Icon className="text-muted-foreground" size={16} />
-        <Text className="font-heading text-lg font-semibold text-foreground">{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View className="gap-1.5">
-      <Text className="text-[13px] font-medium text-muted-foreground">{label}</Text>
-      <View className="rounded-2xl border border-border bg-card px-4 pt-1">{children}</View>
-    </View>
-  );
-}
-
-function Rows({ checks }: { checks: DocCheck[] }) {
-  return (
-    <>
-      {checks.map((c, i) => (
-        <CheckRow key={c.label} check={c} last={i === checks.length - 1} />
-      ))}
-    </>
+    </Card>
   );
 }
 
 /** The chip protocols at a glance, as on the prototype. The rows below carry what each one means. */
 function ChipSummary({ checks }: { checks: DocCheck[] }) {
   return (
-    <View className="flex-row flex-wrap justify-between gap-y-3 pt-3" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View className="flex-row flex-wrap justify-between gap-y-3 p-4" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {checks.map((c) => (
         <View key={c.code} className="items-center gap-1.5">
-          <View
-            className={`size-9 items-center justify-center rounded-full ${
-              c.status === 'pass' ? 'bg-positive/15' : c.status === 'fail' ? 'bg-destructive/15' : 'bg-secondary'
-            }`}
-          >
-            <StatusGlyph status={c.status} size={16} />
-          </View>
+          <StatusBadge status={c.status} />
           <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
         </View>
       ))}

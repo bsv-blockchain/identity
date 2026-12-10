@@ -98,7 +98,7 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
 }
 
 /** The passport photo (base64 JPEG). An Image rounds itself, so no overflow-hidden is needed. */
-function Portrait({ photo, className }: { photo: string; className: string }) {
+export function Portrait({ photo, className }: { photo: string; className: string }) {
   return (
     <Image
       source={{ uri: `data:image/jpeg;base64,${photo}` }}

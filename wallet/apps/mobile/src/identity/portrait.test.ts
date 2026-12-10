@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletePortrait, hasPortrait, loadPortrait, savePortrait, type PortraitDeps } from './portrait';
+import { deletePortrait, loadPortrait, savePortrait, type PortraitDeps } from './portrait';
 
 vi.mock('expo-file-system', () => ({}));
 vi.mock('../platform/keyVault', () => ({}));
@@ -43,7 +43,7 @@ describe('card photo', () => {
     expect(await loadPortrait('serial-1', d)).toBeNull();
     expect(await loadPortrait('serial-2', d)).toBe('NEW');
     await savePortrait('serial-3', undefined, d);
-    expect(hasPortrait(d)).toBe(false);
+    expect(d.exists()).toBe(false);
   });
 
   it("a file that won't open (another wallet's, corrupt) reads as none and is removed", async () => {
@@ -59,7 +59,7 @@ describe('card photo', () => {
   it('none stored reads as none', async () => {
     const { d } = deps();
     expect(await loadPortrait('serial-1', d)).toBeNull();
-    expect(hasPortrait(d)).toBe(false);
+    expect(d.exists()).toBe(false);
   });
 
   it('a locked vault reads as none without deleting the photo', async () => {
@@ -74,7 +74,7 @@ describe('card photo', () => {
     const ok = deps();
     await savePortrait('serial-1', 'JPEG', ok.d);
     await deletePortrait(ok.d);
-    expect(hasPortrait(ok.d)).toBe(false);
+    expect(ok.d.exists()).toBe(false);
     const stuck = deps({ stuck: true });
     await savePortrait('serial-1', 'JPEG', stuck.d);
     await expect(deletePortrait(stuck.d)).rejects.toThrow();

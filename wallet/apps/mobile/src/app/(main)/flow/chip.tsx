@@ -2,19 +2,20 @@ import { NfcPassportReaderErrorCode, readPassport } from 'expo-nfc-passport-read
 import { Redirect, router } from 'expo-router';
 import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
-import { Button, Screen, TextButton, Title } from '@/components/ui';
-import { country } from '@/certificate/country';
+import { Text, View } from 'react-native';
+import { Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
 import { documentCells, type CheckStatus } from '@/certificate/detail';
 import { StatusCard } from '@/components/StatusCard';
 import { Steps } from '@/components/Steps';
 import { DocumentGrid } from '@/components/DocumentGrid';
+import { Portrait } from '@/components/home/IdentityCard';
+import { Section } from '@/components/Section';
 import { IdCard } from '@/components/icons';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { PHOTO_NOTE, formatDocDate } from '@/identity/card';
+import { PHOTO_NOTE, cardFromFields } from '@/identity/card';
 import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
@@ -73,53 +74,42 @@ export default function Chip() {
     const verdict = chipVerdict(read.verification);
     // What the certificate will hold: names from the MRZ, as both issuers take them.
     const claims = certifierClaims(read);
-    const name = [claims.givenNames, claims.surname].filter(Boolean).join(' ');
-    const expiry = formatDocDate(claims.documentExpiry);
-    const place = claims.issuingState ? `${country(claims.issuingState).name} passport` : 'Passport';
+    const card = cardFromFields(claims);
     return (
       <Screen>
         <Title>Passport read</Title>
 
         {/* who, after the prototype's assertion-result.tsx header */}
-        <View className="flex-row items-start gap-4 rounded-2xl border border-border bg-card p-4">
+        <Card row>
           <View className="min-w-0 flex-1">
-            <Text className="font-heading text-[22px] font-semibold uppercase leading-tight text-foreground">{name || 'Passport holder'}</Text>
+            <Text className="font-heading text-[22px] font-semibold uppercase leading-tight text-foreground">{card.name}</Text>
             <Text className="mt-1 text-[13px] text-muted-foreground">
-              {expiry === null ? place : `${place}, good until ${expiry}`}
+              {card.goodUntil === null ? card.document : `${card.document}, good until ${card.goodUntil}`}
             </Text>
           </View>
           {read.originalFacePhoto !== undefined ? (
-            <Image
-              source={{ uri: `data:image/jpeg;base64,${read.originalFacePhoto}` }}
-              className="aspect-[3/4] w-24 rounded-xl border border-border"
-              resizeMode="cover"
-              accessibilityLabel="Passport portrait"
-            />
+            <Portrait photo={read.originalFacePhoto} className="aspect-[3/4] w-24 rounded-xl border border-border" />
           ) : (
             <View className="aspect-[3/4] w-24 items-center justify-center rounded-xl bg-secondary">
-              <Text className="font-heading text-2xl font-semibold text-muted-foreground">{initials(claims.givenNames, claims.surname)}</Text>
+              <Text className="font-heading text-2xl font-semibold text-muted-foreground">{card.initials}</Text>
             </View>
           )}
-        </View>
+        </Card>
 
         <VerdictCard verdict={verdict} issuer={issuer} />
 
-        <View className="gap-2">
-          <View className="flex-row items-center gap-2">
-            <IdCard className="text-muted-foreground" size={16} />
-            <Text className="font-heading text-lg font-semibold text-foreground">Document</Text>
-          </View>
+        <Section icon={IdCard} title="Document">
           <DocumentGrid cells={documentCells(claims)} />
-        </View>
+        </Section>
 
         {verdict.canContinue ? (
           issuer !== null && (
             <>
-              <View className="gap-2 rounded-2xl border border-border bg-card p-4">
-                <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">When you continue</Text>
+              <Card>
+                <Label>When you continue</Label>
                 <Text className="text-[13px] leading-relaxed text-muted-foreground">{disclosure(issuer, host)}</Text>
                 {read.originalFacePhoto !== undefined && <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_NOTE}</Text>}
-              </View>
+              </Card>
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
@@ -148,10 +138,6 @@ export default function Chip() {
       <TextButton label="Cancel" onPress={exitFlow} disabled={reading} />
     </Screen>
   );
-}
-
-function initials(given: string, surname: string): string {
-  return [given, surname].map((p) => p.trim()[0] ?? '').join('') || '?';
 }
 
 /** The phone's own Passive Authentication verdict, as one status line. */

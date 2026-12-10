@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
@@ -267,25 +268,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
     </Page>
-  );
-}
-
-function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
-  return (
-    <View className="gap-1.5">
-      {title !== undefined && <Text className="px-4 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</Text>}
-      {/* No overflow-hidden: on Android it hides the children of a rounded view (see IdentityCard). */}
-      <View className="rounded-2xl border border-border bg-card">
-        {/* The prototype's divide-y: a hairline between rows. */}
-        {Children.toArray(children).map((child, i) => (
-          <Fragment key={i}>
-            {i > 0 && <View className="ml-4 h-px bg-border" />}
-            {child}
-          </Fragment>
-        ))}
-      </View>
-      {footer !== undefined && <Text className="px-4 text-[12px] leading-relaxed text-muted-foreground">{footer}</Text>}
-    </View>
   );
 }
 

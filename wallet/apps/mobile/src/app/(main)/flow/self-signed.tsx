@@ -1,10 +1,10 @@
 import { Stack } from 'expo-router';
 import { certifierClaims, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
 import { IdentityCard } from '@/components/home/IdentityCard';
-import { Body, Button, Screen, TextButton, Title, Value } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
@@ -102,17 +102,7 @@ export default function SelfSigned() {
           {/* The card as Home will show it. */}
           <IdentityCard card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null} />
 
-          <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-            <View className="gap-0.5">
-              <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Your local DID</Text>
-              <Value>{issued.did}</Value>
-              <Text className="text-[12px] text-muted-foreground">A did:key made on this phone, not on the blockchain.</Text>
-            </View>
-            <View className="gap-0.5">
-              <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Serial number</Text>
-              <Value small>{issued.serial}</Value>
-            </View>
-          </View>
+          <DidDetails did={issued.did} local serial={issued.serial} />
           <Button label="Done" onPress={exitFlow} />
         </>
       )}
