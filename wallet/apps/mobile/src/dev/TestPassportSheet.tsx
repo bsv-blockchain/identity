@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BadgeCheck, ChevronRight, IdCard, ScanLine, X } from '@/components/icons';
 import { setFlow } from '@/flow/useFlowStore';
+import { loadPhotoChoice } from '@/identity/photoChoice';
 import { TEST_PASSPORTS, testPassportFlow } from './testPassport';
 
 /**
@@ -51,9 +52,12 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
               <Pressable
                 key={p.documentNo}
                 accessibilityRole="button"
-                onPress={() => {
+                onPress={async () => {
                   onClose();
-                  setFlow({ ...testPassportFlow(p), sponsored: null, did: null });
+                  // Like a chip read: the photo comes along only if the holder chose to keep it.
+                  const flow = testPassportFlow(p);
+                  if ((await loadPhotoChoice()) !== 'keep') delete flow.read.originalFacePhoto;
+                  setFlow({ ...flow, sponsored: null, did: null });
                   router.push('/flow/chip');
                 }}
                 className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:bg-secondary"

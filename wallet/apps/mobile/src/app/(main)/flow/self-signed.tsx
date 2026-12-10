@@ -8,7 +8,7 @@ import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { savePortrait } from '@/identity/portrait';
+import { keepPortrait } from '@/identity/photoChoice';
 import { loadWallet } from '@/platform/wallet';
 
 type Issued = { did: string; serial: string };
@@ -26,7 +26,7 @@ function issue(read: Read): Promise<Issued> {
       const did = await localDid(wallet);
       const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
       // Kept for the home card once the certificate exists. Best effort: initials otherwise.
-      await savePortrait(serial, read.originalFacePhoto).catch(() => undefined);
+      await keepPortrait(serial, read.originalFacePhoto).catch(() => undefined);
       return { did, serial };
     })();
     pending = { read, result };

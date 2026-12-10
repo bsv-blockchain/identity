@@ -32,7 +32,11 @@ export const SCAN_NOTE =
   'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
-export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can remove it in Settings.';
+export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
+
+/** Asked once, before the first chip read (identity/photoChoice.ts). */
+export const PHOTO_QUESTION =
+  "Assert can read the photo from your passport's chip and keep it on this phone, to show on your card. It isn't sent anywhere. You can change this later in Settings.";
 
 /** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
 export const SCAN_NOTE_SELF =

@@ -26,7 +26,7 @@ export default function Backup() {
     <Screen>
       <View className="gap-2">
         <Title>Your recovery phrase</Title>
-        <Body tone="muted">Write these 24 words down, in order, on paper. Do not take a screenshot.</Body>
+        <Body tone="muted">Write these 24 words down, in order, on paper.</Body>
       </View>
       <StatusCard
         status="warning"

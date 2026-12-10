@@ -278,8 +278,10 @@ describe('restoreWallet', () => {
     h.store.set(CONFIRMED, '1');
     h.store.set('assert.didState.sealed', 'old');
     h.store.set('assert.pendingSponsor.sealed', 'old');
+    h.store.set('assert.photoChoice', 'keep');
     const w = await fresh();
     await w.restoreWallet(PHRASE, { replace: true });
+    expect(h.store.has('assert.photoChoice')).toBe(false);
     expect(h.store.has('assert.didState.sealed')).toBe(false);
     expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
     expect(h.calls).toContain('delete portrait');
@@ -490,6 +492,13 @@ describe('deleteWalletFromDevice', () => {
     await expect(w.deleteWalletFromDevice()).rejects.toThrow();
     expect(h.store).toEqual(before);
     expect(h.calls).not.toContain('delete portrait');
+  });
+
+  it('forgets the photo choice, so a new wallet asks again', async () => {
+    const w = await withWallet();
+    h.store.set('assert.photoChoice', 'keep');
+    await w.deleteWalletFromDevice();
+    expect(h.store.has('assert.photoChoice')).toBe(false);
   });
 
   it('removes the card photo before the marker and the vault go', async () => {

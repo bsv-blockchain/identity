@@ -202,7 +202,8 @@ export function PhraseGrid({ words }: { words: string[] }) {
             const i = r * 3 + c;
             return i < words.length ? (
               <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
-                <Text className="text-[15px] text-foreground" numberOfLines={1}>
+                {/* Wraps rather than truncates: a cut-off word written down is a lost wallet. */}
+                <Text className="text-[15px] text-foreground">
                   <Text className="text-muted-foreground">{i + 1}. </Text>
                   {words[i]}
                 </Text>

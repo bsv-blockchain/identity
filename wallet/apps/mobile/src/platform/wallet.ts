@@ -9,6 +9,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
+import { forgetPhotoChoice } from '../identity/photoChoice';
 import { deletePortrait } from '../identity/portrait';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { migrateLegacyDatabase } from '../storage/legacyDb';
@@ -209,6 +210,7 @@ export async function deleteWalletFromDevice(): Promise<void> {
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
   await deletePortrait();
+  await forgetPhotoChoice();
   const open = await pending?.catch(() => null);
   pending = null;
   if (open) await open.close();
@@ -257,6 +259,7 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
     await sealedDelete('didState');
     await sealedDelete('pendingSponsor');
     await deletePortrait();
+    await forgetPhotoChoice();
     await deleteState(BACKUP_CONFIRMED);
   }
   await deleteVerified(LEGACY_ROOT_KEY, stateOptions);

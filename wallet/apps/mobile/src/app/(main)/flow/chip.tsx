@@ -15,7 +15,8 @@ import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { PHOTO_NOTE, cardFromFields } from '@/identity/card';
+import { PHOTO_NOTE, PHOTO_QUESTION, cardFromFields } from '@/identity/card';
+import { loadPhotoChoice, savePhotoChoice, type PhotoChoice } from '@/identity/photoChoice';
 import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
@@ -43,8 +44,11 @@ export default function Chip() {
   // Settings > Testing decides who issues the certificate; read once when the screen opens.
   const [issuer, setIssuer] = useState<IssuerMode | null>(null);
   const [host, setHost] = useState<string | null>(null);
+  // Whether to read the photo for the card (asked once; undefined while loading, null if not asked yet).
+  const [photo, setPhoto] = useState<PhotoChoice | null | undefined>(undefined);
 
   useEffect(() => {
+    loadPhotoChoice().then(setPhoto, () => setPhoto(null));
     currentIssuer().then(setIssuer, () => setIssuer('self'));
     loadCertifier().then((c) => setHost(c === null ? null : certifierLabel(c)));
   }, []);
@@ -59,7 +63,8 @@ export default function Chip() {
       const path = await masterListPath();
       const result = await readPassport({
         bacKey,
-        includeImages: true,
+        // The photo is read only if the holder chose to keep it on their card.
+        includeImages: photo === 'keep',
         ...(path !== undefined ? { masterListPath: path } : {}),
       });
       setFlow({ read: result, sponsored: null });
@@ -128,9 +133,17 @@ export default function Chip() {
         title="How to read it"
         steps={['Close your passport.', 'Hold the top of your phone flat against the front cover.', 'Keep it still until reading finishes.']}
       />
+      {photo === null && (
+        <Card>
+          <Label>Your passport photo</Label>
+          <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_QUESTION}</Text>
+          <Button label="Keep my photo on this phone" onPress={() => void savePhotoChoice('keep').then(() => setPhoto('keep'))} />
+          <Button label="Don't read my photo" variant="secondary" onPress={() => void savePhotoChoice('skip').then(() => setPhoto('skip'))} />
+        </Card>
+      )}
       {reading && <StatusCard status="working" title="Reading the chip" text="Keep your phone still against the cover." />}
       {error !== null && <StatusCard status="fail" title="The chip wasn't read" text={error.title} />}
-      {error === null || error.retry === 'chip' ? (
+      {photo == null ? null : error === null || error.retry === 'chip' ? (
         <Button label={reading ? 'Reading…' : error === null ? 'Start reading' : 'Try again'} onPress={start} disabled={reading} />
       ) : error.retry === 'scan' ? (
         <Button label="Scan your document again" onPress={() => router.replace('/flow/scan')} />

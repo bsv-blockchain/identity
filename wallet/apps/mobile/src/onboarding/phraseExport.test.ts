@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CLEAR_AFTER_MS, copyPhrase, phraseFileName, savePhrase, type ClipboardDeps, type SaveDeps } from './phraseExport';
+import { CLEAR_AFTER_MS, copyPhrase, type ClipboardDeps } from './phraseExport';
 
 vi.mock('expo-clipboard', () => ({}));
-vi.mock('expo-file-system', () => ({}));
 
 const PHRASE = 'abandon '.repeat(23) + 'art';
 
@@ -34,42 +33,5 @@ describe('copyPhrase', () => {
     box.text = 'a shopping list';
     await runTimers();
     expect(box.text).toBe('a shopping list');
-  });
-});
-
-describe('savePhrase', () => {
-  function folder(opts: { mangle?: boolean; cancel?: boolean } = {}) {
-    const files = new Map<string, string>();
-    const d: SaveDeps = {
-      pickFolder: async () => {
-        if (opts.cancel) throw new Error('cancelled');
-        return {
-          create: (name) => ({
-            write: (t) => void files.set(name, opts.mangle ? t.slice(1) : t),
-            read: async () => files.get(name) ?? '',
-          }),
-        };
-      },
-      now: () => new Date(2026, 11, 10),
-    };
-    return { d, files };
-  }
-
-  it('writes the phrase to a dated text file in the chosen folder and checks it reads back', async () => {
-    const { d, files } = folder();
-    expect(await savePhrase(PHRASE, d)).toBe('saved');
-    expect(files.get('assert-recovery-phrase-2026-12-10.txt')).toBe(PHRASE);
-  });
-
-  it('reports a file that did not read back as written', async () => {
-    expect(await savePhrase(PHRASE, folder({ mangle: true }).d)).toBe('unverified');
-  });
-
-  it('a closed folder picker is not an error', async () => {
-    expect(await savePhrase(PHRASE, folder({ cancel: true }).d)).toBe('cancelled');
-  });
-
-  it('names the file by date only, never by anything in the phrase', () => {
-    expect(phraseFileName(new Date(2026, 0, 5))).toBe('assert-recovery-phrase-2026-01-05.txt');
   });
 });

@@ -7,6 +7,7 @@ import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
+import { loadPhotoChoice, savePhotoChoice, type PhotoChoice } from '@/identity/photoChoice';
 import { deletePortrait } from '@/identity/portrait';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
@@ -17,7 +18,7 @@ import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY } from '@/onboarding/restore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, REMOVE_PHOTO_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -25,9 +26,11 @@ import { APPEARANCES, DELETE_COPY, REMOVE_PHOTO_COPY, maskKey, settingsFooter, t
  * sharing) are left out rather than shown dead.
  */
 export default function SettingsScreen() {
-  // Bumped after the photo is removed, so the row goes without leaving the screen.
+  // Bumped after the photo is removed, so the card here updates without leaving the screen.
   const [photoRemoved, setPhotoRemoved] = useState(0);
   const held = useHeldCertificates(photoRemoved);
+  // Whether the photo is read and kept for the card (asked before the first chip read).
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice | null>(null);
   const current = currentOf(held);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
@@ -49,6 +52,7 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      loadPhotoChoice().then((c) => live && setPhotoChoice(c), () => undefined);
       loadIssuerMode().then((m) => {
         if (live) setIssuer(m);
       });
@@ -83,20 +87,29 @@ export default function SettingsScreen() {
     loadAppearance().then(setAppearance);
   }, []);
 
-  const removePhoto = () =>
-    Alert.alert(REMOVE_PHOTO_COPY.title, REMOVE_PHOTO_COPY.body, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          deletePortrait().then(
-            () => setPhotoRemoved((n) => n + 1),
-            (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
-          );
-        },
-      },
-    ]);
+  // On: read and kept from the next scan. Off: never read, and the kept photo goes now.
+  const togglePhoto = () =>
+    photoChoice === 'keep'
+      ? Alert.alert(PHOTO_OFF_COPY.title, PHOTO_OFF_COPY.body, [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Turn off',
+            style: 'destructive',
+            onPress: () => {
+              savePhotoChoice('skip')
+                .then(() => setPhotoChoice('skip'))
+                .then(() => deletePortrait())
+                .then(
+                  () => setPhotoRemoved((n) => n + 1),
+                  (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
+                );
+            },
+          },
+        ])
+      : void savePhotoChoice('keep').then(() => {
+          setPhotoChoice('keep');
+          Alert.alert(PHOTO_ON_COPY.title, PHOTO_ON_COPY.body);
+        });
 
   const deleteEverything = async () => {
     setDeleteError(null);
@@ -186,7 +199,12 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           )}
-          {current?.photo != null && <Row icon={ImageOff} title="Remove passport photo" onPress={removePhoto} />}
+          <Row
+            icon={ImageOff}
+            title="Passport photo"
+            onPress={togglePhoto}
+            value={<Text className="text-[13px] text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
+          />
         </Group>
 
         <Group title="App">

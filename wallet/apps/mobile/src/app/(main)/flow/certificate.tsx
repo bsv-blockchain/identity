@@ -10,7 +10,7 @@ import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { savePortrait } from '@/identity/portrait';
+import { keepPortrait } from '@/identity/photoChoice';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -49,7 +49,7 @@ export default function Certificate() {
         });
         // The certificate is in the wallet: keep the photo for the home card. Best effort, the card
         // falls back to initials.
-        if (r.ok) await savePortrait(r.serial, read.originalFacePhoto).catch(() => undefined);
+        if (r.ok) await keepPortrait(r.serial, read.originalFacePhoto).catch(() => undefined);
         if (cancelled) return;
         if (r.ok) setSerial(r.serial);
         else setError(r.title);

@@ -31,7 +31,7 @@ export default function RecoveryPhrase() {
     <Screen back>
         <View className="gap-2">
           <Title>Recovery phrase</Title>
-          <Body tone="muted">These 24 words are your wallet key. Anyone who has them controls your DID. Do not take a screenshot.</Body>
+          <Body tone="muted">These 24 words are your wallet key. Anyone who has them controls your DID. Keep them on paper, somewhere safe.</Body>
         </View>
         {error !== null && <Body tone="error">{error}</Body>}
         {words !== null && <PhraseGrid words={words} />}
