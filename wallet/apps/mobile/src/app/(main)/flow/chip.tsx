@@ -3,10 +3,11 @@ import { Redirect, router } from 'expo-router';
 import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { Button, Screen, TextButton, Title } from '@/components/ui';
 import { country } from '@/certificate/country';
 import { documentCells, type CheckStatus } from '@/certificate/detail';
 import { StatusCard } from '@/components/StatusCard';
+import { Steps } from '@/components/Steps';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { IdCard } from '@/components/icons';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
@@ -133,8 +134,12 @@ export default function Chip() {
   return (
     <Screen>
       <Title>Read the chip</Title>
-      <Body>Close your passport and hold the top of your phone flat against the front cover. Keep it still until reading finishes.</Body>
-      {error !== null && <Body tone="error">{error.title}</Body>}
+      <Steps
+        title="How to read it"
+        steps={['Close your passport.', 'Hold the top of your phone flat against the front cover.', 'Keep it still until reading finishes.']}
+      />
+      {reading && <StatusCard status="working" title="Reading the chip" text="Keep your phone still against the cover." />}
+      {error !== null && <StatusCard status="fail" title="The chip wasn't read" text={error.title} />}
       {error === null || error.retry === 'chip' ? (
         <Button label={reading ? 'Reading…' : error === null ? 'Start reading' : 'Try again'} onPress={start} disabled={reading} />
       ) : error.retry === 'scan' ? (

@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { StatusCard } from '@/components/StatusCard';
+import { Steps } from '@/components/Steps';
 import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { DEGRADED_COPY, lostKeyReason } from '@/onboarding/restore';
 import { capability } from '../../../modules/assert-keystore';
@@ -38,9 +40,16 @@ export default function CreateWallet() {
         <Title>Create your wallet</Title>
         <Body tone="muted">Assert keeps a private wallet on this phone. It holds the keys for your digital identity.</Body>
       </View>
-      <Body>Next you will write down a 24-word recovery phrase. Keep it somewhere safe and offline.</Body>
-      {degraded && <Body tone="muted">{DEGRADED_COPY}</Body>}
-      {error !== null && <Body tone="error">{error}</Body>}
+      <Steps
+        title="What happens next"
+        steps={[
+          'Assert makes your wallet key here, on this phone.',
+          'You write down a 24-word recovery phrase. Keep it somewhere safe and offline.',
+          'You type back three of the words, to check you have them.',
+        ]}
+      />
+      {degraded && <StatusCard status="warning" title="Protected by your screen lock only" text={DEGRADED_COPY} />}
+      {error !== null && <StatusCard status="fail" title="Your wallet wasn't created" text={error} />}
       <Button label="Create my wallet" onPress={start} busy={busy} />
       <TextButton label="I already have a wallet" onPress={() => router.push('/(onboarding)/restore')} disabled={busy} />
     </Screen>

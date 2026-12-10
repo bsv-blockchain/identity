@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { StatusCard } from '@/components/StatusCard';
 import { TxLink } from '@/components/TxLink';
-import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title, Value } from '@/components/ui';
 import { chain } from '@/config';
 import { TESTNET_LABEL } from '@/flow/explorer';
 import { exitFlow } from '@/flow/exitFlow';
@@ -82,14 +82,11 @@ export default function Certificate() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Passport certificate</Title>
       {serial === null && error === null && (
-        <>
-          <Body>Requesting your certificate…</Body>
-          <Spinner />
-        </>
+        <StatusCard status="working" title="Requesting your certificate" text="The verification service is issuing your passport certificate." />
       )}
       {error !== null && (
         <>
-          <Body tone="error">{error}</Body>
+          <StatusCard status="fail" title="Your certificate wasn't issued" text={error} />
           <Button
             label="Try again"
             onPress={() => {

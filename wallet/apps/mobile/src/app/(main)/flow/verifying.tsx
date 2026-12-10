@@ -2,7 +2,8 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack, router } from 'expo-router';
 import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type VerifyRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Body, Button, Screen, Spinner, TextButton, Title } from '@/components/ui';
+import { StatusCard } from '@/components/StatusCard';
+import { Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -72,12 +73,11 @@ export default function Verifying() {
       <Title>Checking your passport</Title>
       {failure === null ? (
         <>
-          <Body>The verification service is checking your passport&apos;s digital signature.</Body>
-          <Spinner />
+          <StatusCard status="working" title="Checking your passport" text="The verification service is checking your passport's digital signature." />
         </>
       ) : (
         <>
-          <Body tone="error">{failure.title}</Body>
+          <StatusCard status="fail" title="Your passport wasn't checked" text={failure.title} />
           {failure.retry === 'verify' && (
             <Button
               label="Try again"

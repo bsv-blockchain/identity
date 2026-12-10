@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { StatusCard } from '@/components/StatusCard';
 import { IdentityCard } from '@/components/home/IdentityCard';
-import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title, Value } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
@@ -77,14 +77,11 @@ export default function SelfSigned() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Self-signed certificate</Title>
       {issued === null && error === null && (
-        <>
-          <Body>Signing your certificate on this phone…</Body>
-          <Spinner />
-        </>
+        <StatusCard status="working" title="Signing your certificate" text="Your wallet is signing the certificate on this phone." />
       )}
       {error !== null && (
         <>
-          <Body tone="error">{error}</Body>
+          <StatusCard status="fail" title="Your certificate wasn't signed" text={error} />
           <Button
             label="Try again"
             onPress={() => {

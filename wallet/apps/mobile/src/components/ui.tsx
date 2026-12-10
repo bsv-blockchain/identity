@@ -194,13 +194,23 @@ export function Card({ children, dashed }: { children: ReactNode; dashed?: boole
 /** The 24 recovery words, numbered, three to a row. */
 export function PhraseGrid({ words }: { words: string[] }) {
   return (
-    <View className="flex-row flex-wrap gap-2">
-      {words.map((w, i) => (
-        <View key={i} className="w-[31%] rounded-lg border border-border bg-card px-2.5 py-2">
-          <Text className="text-[15px] text-foreground">
-            <Text className="text-muted-foreground">{i + 1}. </Text>
-            {w}
-          </Text>
+    // Rows of three equal columns, so the grid's edges line up with the buttons below it.
+    <View className="gap-2">
+      {Array.from({ length: Math.ceil(words.length / 3) }, (_, r) => (
+        <View key={r} className="flex-row gap-2">
+          {[0, 1, 2].map((c) => {
+            const i = r * 3 + c;
+            return i < words.length ? (
+              <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
+                <Text className="text-[15px] text-foreground" numberOfLines={1}>
+                  <Text className="text-muted-foreground">{i + 1}. </Text>
+                  {words[i]}
+                </Text>
+              </View>
+            ) : (
+              <View key={c} className="flex-1" />
+            );
+          })}
         </View>
       ))}
     </View>

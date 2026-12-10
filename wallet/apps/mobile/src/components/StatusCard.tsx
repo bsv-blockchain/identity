@@ -1,19 +1,38 @@
 import { Text, View } from 'react-native';
 import type { CheckStatus } from '@/certificate/detail';
 import { StatusGlyph } from './CheckRow';
+import { TriangleAlert } from './icons';
+import { Spinner } from './ui';
 
-const TINT: Record<CheckStatus, string> = { pass: 'bg-positive/15', fail: 'bg-destructive/15', notChecked: 'bg-secondary' };
+/** A check's outcome, plus `working` (a spinner while a step runs) and `warning` (something to heed, not a failure). */
+export type CardStatus = CheckStatus | 'working' | 'warning';
 
-/** One outcome as a card: a status glyph, a short title and the sentence that explains it. */
-export function StatusCard({ status, title, text }: { status: CheckStatus; title: string; text: string }) {
+const TINT: Record<CardStatus, string> = {
+  pass: 'bg-positive/15',
+  fail: 'bg-destructive/15',
+  notChecked: 'bg-secondary',
+  working: 'bg-secondary',
+  warning: 'bg-warning/15',
+};
+
+/** One outcome as a card: a status glyph, a short title and, if needed, the sentence that explains it. */
+export function StatusCard({ status, title, text }: { status: CardStatus; title: string; text?: string }) {
   return (
     <View className="flex-row items-start gap-3 rounded-2xl border border-border bg-card p-4">
       <View className={`size-9 items-center justify-center rounded-full ${TINT[status]}`}>
-        <StatusGlyph status={status} size={16} />
+        {status === 'working' ? (
+          <Spinner />
+        ) : status === 'warning' ? (
+          <TriangleAlert className="text-warning" size={16} strokeWidth={2.4} />
+        ) : (
+          <StatusGlyph status={status} size={16} />
+        )}
       </View>
-      <View className="min-w-0 flex-1 gap-0.5">
+      <View className="min-w-0 flex-1 gap-0.5 self-center">
         <Text className="text-[15px] font-medium text-foreground">{title}</Text>
-        <Text className={`text-[13px] leading-relaxed ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
+        {text !== undefined && (
+          <Text className={`text-[13px] leading-relaxed ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
+        )}
       </View>
     </View>
   );
