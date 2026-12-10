@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { certifierClaims, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { StatusGlyph } from '@/components/CheckRow';
+import { StatusCard } from '@/components/StatusCard';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
@@ -96,17 +96,11 @@ export default function SelfSigned() {
       )}
       {issued !== null && (
         <>
-          <View className="flex-row items-start gap-3 rounded-2xl border border-border bg-card p-4">
-            <View className="size-9 items-center justify-center rounded-full bg-positive/15">
-              <StatusGlyph status="pass" size={16} />
-            </View>
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text className="text-[15px] font-medium text-foreground">In your wallet</Text>
-              <Text className="text-[13px] leading-relaxed text-muted-foreground">
-                Your self-signed passport certificate is in your wallet. No verification service has checked it.
-              </Text>
-            </View>
-          </View>
+          <StatusCard
+            status="pass"
+            title="In your wallet"
+            text="Your self-signed passport certificate is in your wallet. No verification service has checked it."
+          />
 
           {/* The card as Home will show it. */}
           <IdentityCard card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null} />

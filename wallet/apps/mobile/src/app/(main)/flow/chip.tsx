@@ -6,7 +6,7 @@ import { Image, Text, View } from 'react-native';
 import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { country } from '@/certificate/country';
 import { documentCells, type CheckStatus } from '@/certificate/detail';
-import { StatusGlyph } from '@/components/CheckRow';
+import { StatusCard } from '@/components/StatusCard';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { IdCard } from '@/components/icons';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
@@ -162,16 +162,5 @@ function VerdictCard({ verdict, issuer }: { verdict: ChipVerdict; issuer: Issuer
               : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read.",
           ]
         : ['fail', "The chip's data doesn't match its signature."];
-  const tint = status === 'pass' ? 'bg-positive/15' : status === 'fail' ? 'bg-destructive/15' : 'bg-secondary';
-  return (
-    <View className="flex-row items-start gap-3 rounded-2xl border border-border bg-card p-4">
-      <View className={`size-9 items-center justify-center rounded-full ${tint}`}>
-        <StatusGlyph status={status} size={16} />
-      </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-[15px] font-medium text-foreground">Chip signature</Text>
-        <Text className={`text-[13px] leading-relaxed ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
-      </View>
-    </View>
-  );
+  return <StatusCard status={status} title="Chip signature" text={text} />;
 }
