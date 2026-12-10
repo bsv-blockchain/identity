@@ -102,7 +102,7 @@ export default function Chip() {
           <DocumentGrid cells={documentCells(claims)} />
         </Section>
 
-        {verdict.canContinue ? (
+        {verdict.canContinue && !(verdict.kind === 'not-checked' && issuer === 'self') ? (
           issuer !== null && (
             <>
               <Card>
@@ -133,7 +133,7 @@ export default function Chip() {
       {error === null || error.retry === 'chip' ? (
         <Button label={reading ? 'Reading…' : error === null ? 'Start reading' : 'Try again'} onPress={start} disabled={reading} />
       ) : error.retry === 'scan' ? (
-        <Button label="Scan the photo page again" onPress={() => router.replace('/flow/scan')} />
+        <Button label="Scan your document again" onPress={() => router.replace('/flow/scan')} />
       ) : null}
       <TextButton label="Cancel" onPress={exitFlow} disabled={reading} />
     </Screen>
@@ -152,6 +152,18 @@ function VerdictCard({ verdict, issuer }: { verdict: ChipVerdict; issuer: Issuer
               ? "This phone couldn't establish who issued your passport. The verification service will check it next."
               : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read.",
           ]
-        : ['fail', "The chip's data doesn't match its signature."];
-  return <StatusCard status={status} title="Chip signature" text={text} />;
+        : verdict.kind === 'not-checked'
+          ? [
+              'notChecked',
+              issuer === 'certifier'
+                ? "This phone couldn't check your chip's signature. The verification service will check it next."
+                : "This phone couldn't check your chip's signature, so a self-signed certificate can't be made from this read.",
+            ]
+          : verdict.reread
+            ? ['fail', "Part of the chip's data doesn't match its signature. This can happen when the read is interrupted: read the chip again."]
+            : ['fail', "The chip's data doesn't match its signature."];
+  // The reader's own reason, so a report can say what happened. Technical text about the chip's
+  // signed data, nothing personal.
+  const reason = 'reason' in verdict && verdict.reason !== '' ? `Reader: ${verdict.reason}` : undefined;
+  return <StatusCard status={status} title="Chip signature" text={text} detail={reason} />;
 }
