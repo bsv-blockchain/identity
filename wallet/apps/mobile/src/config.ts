@@ -11,3 +11,14 @@ export function chain(): Chain {
 
 // The certifier (EXPO_PUBLIC_CERTIFIER_URL / _IDENTITY_KEY) is only the default for the
 // Settings > Testing choice: see src/platform/certifierStore.ts.
+
+/**
+ * Where to fetch a newer signed CSCA master list after install (src/flow/masterListRefresh.ts),
+ * or null to rely on the list bundled at build time. https only. Unset until hosting is decided.
+ */
+export function masterListUrl(): string | null {
+  const u = process.env.EXPO_PUBLIC_MASTER_LIST_URL;
+  if (u === undefined || u === '') return null;
+  if (!u.startsWith('https://')) throw new Error('EXPO_PUBLIC_MASTER_LIST_URL must be an https URL');
+  return u;
+}
