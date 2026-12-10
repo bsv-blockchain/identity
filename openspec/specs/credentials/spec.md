@@ -105,7 +105,10 @@ between them), and the verifier recomputes each group's digest over the
 supplied bytes against the SOD before trusting the value. This is a property
 of the ICAO evidence mode, not a general weakening of selective disclosure:
 claim-level SD-JWT presentation stays individually addressable, and a
-predicate request satisfied without DG bytes discloses no neighbours;
+predicate request satisfied without DG bytes discloses no neighbours. A
+claim-level disclosure from a self-issued VC that carries neither DG bytes the
+verifier revalidates nor a zero-knowledge proof over the evidence is
+self-asserted, and verifiers MUST NOT treat it as attested;
 because DG bytes expose every field in their group, the consent sheet MUST
 show the full neighbour set before sharing (Spec §11.3).
 
@@ -119,7 +122,8 @@ show the full neighbour set before sharing (Spec §11.3).
   trusting the date, and the consent sheet has shown the holder that the
   whole DG11 neighbour set goes with them; a digest-only bundle in this mode
   is rejected as `evidence-incomplete`, while the same request answered by
-  claim-level selective disclosure ships no DG bytes at all.
+  claim-level selective disclosure ships no DG bytes at all and is therefore
+  self-asserted, which the verifier MUST NOT treat as attested (Spec §11.3).
 
 ### Requirement: Encoding matrix
 
@@ -148,13 +152,20 @@ request (Spec §11.4, C.2).
 Cross-format availability SHALL be achieved by multi-format issuance (each
 encoding signed in its own right) or issuer-mediated re-issuance; the wallet
 MUST NOT present a re-encoded credential under the original signature's
-authority (Spec §19.1).
+authority. Issuance-linking (G.R2) applies only to BBS targets: an SD-JWT
+encoding is issued over the claims alone, and `s`, `n` and `holderBinding`
+never reach its issuer (Spec §11.3, §19.1).
 
 #### Scenario: BBS → SD-JWT conversion attempted
 
-- **WHEN** a flow would convert a BBS credential to SD-JWT client-side
-- **THEN** the app instead performs issuance-linking re-issuance with the
-  issuer over the same hidden `s`/`n`/`holderBinding` (G.R2).
+- **WHEN** a flow would convert a BBS credential to SD-JWT client-side, and
+  separately for a Tier-1-only holder whose BBS credential comes from the
+  registry with no claims-holding issuer
+- **THEN** the app instead requests §19.1 multi-format issuance of the SD-JWT
+  encoding from the issuer over the claims only: `s`, `n` and `holderBinding`
+  never go to the SD-JWT issuer, and G.R2 is not used for an SD-JWT target;
+  for the Tier-1-only holder the conversion is unavailable, since the
+  registry never receives the claims (Spec §11.3), and the wallet says so.
 
 ### Requirement: Status handling
 
@@ -210,3 +221,20 @@ against the new registry credential plus old-credential revocation (Spec G.2).
 - **WHEN** a request needs registry + issuer credentials joined but the issuer
   credential still carries the old `s`
 - **THEN** the app declines building the doomed proof and offers re-issuance.
+
+### Requirement: OPEN — Registry/issuer split and eviction install path
+
+The registry/issuer credential split and the G.2 eviction install path,
+including the issuer-signed (`tag`, evidence reference) binding, are open
+(G.7) and need review with G.R2. Until they are pinned with vectors, the
+wallet MUST mark the `tier1-registry`/`tier23-issuer` split and
+eviction-installed credentials unavailable for interoperable use (Spec G.2,
+G.7).
+
+#### Scenario: Eviction path not claimed before the pin
+
+- **WHEN** a build ships before the split and the eviction install path are
+  pinned
+- **THEN** the capability declaration marks the
+  `tier1-registry`/`tier23-issuer` split and eviction-installed credentials
+  unavailable for interoperable use.

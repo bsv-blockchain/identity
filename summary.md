@@ -76,6 +76,8 @@ Anonymous proofs do not replace legally required customer identification and rec
 
 Cryptographic unlinkability does not hide IP addresses or device information. Network privacy requires separate measures.
 
+The design is not yet quantum-safe. Encrypted data comes first, because recorded ciphertext could otherwise be decrypted later: the specification now requires a post-quantum key exchange alongside the classical one on its own encryption paths, though the exact construction is not yet pinned. Pseudonyms, DID control and passport signatures still rely on classical cryptography; their replacements are tracked as research and external dependencies.
+
 Performance remains unmeasured for the complete design. Passport enrolment, device-authorization proofs, signature verification, recovery, and the retrieval of fresh registry evidence all need mobile latency and memory measurements and independent audit.
 
 The baseline phone design encrypts software secrets using available hardware protections. Those secrets enter application memory during proving. Keeping them entirely inside hardware, or proving without reconstructing shared secrets, requires separately demonstrated implementations. A passkey or hardware wrapping alone does not establish EUDI certification.

@@ -134,7 +134,8 @@ acceptable alternative when held (Spec §13.2, G.R4).
   and the consent sheet states that proof size/latency grow with the statement.
 
 Age predicates additionally MUST: take the **reference date from the verifier's
-request** (never device clock); compare at day resolution (offset day-count
+request** (never device clock), subject to the admissible reference-date
+policy below; compare at day resolution (offset day-count
 `enc(D)` per the derivation table, spec 3 — comparisons straddle the Unix
 epoch without wraparound inside the supported interval; the reference date is
 encoded the same way and MUST itself fall in the interval or the request is
@@ -155,6 +156,63 @@ endpoints) is a declared extension gated on the pinned G.R4 construction.
   threshold age that day per the verifier's reference date
 - **THEN** the built proof reflects the verifier's date, and a device-clock-only
   build path fails its unit test.
+
+### Requirement: Admissible birth-date predicate form
+
+Birth-date predicates SHALL be only integer-year `age_over_k` or
+`age_under_k` against the request's `refDate`. The wallet MUST refuse a range
+or comparison predicate on the birth-date attribute with an explicit date
+bound, and MUST refuse a `refDate` that differs from its clock (server-offset
+corrected, app-architecture) by more than the declared deployment tolerance
+(Spec §10.1, §10.8).
+
+#### Scenario: Far-off reference date refused
+
+- **WHEN** an RP sends `age_over_18` with a `refDate` further from the
+  corrected clock than the declared tolerance
+- **THEN** the wallet refuses before consent with a named reason and builds
+  no proof.
+
+#### Scenario: Date-bound range predicate refused
+
+- **WHEN** an RP asks for a G.R4 range or comparison predicate on the
+  birth-date attribute with an explicit date bound (for example
+  `birthdate ≤ 1990-06-15`)
+- **THEN** the wallet refuses it with a named reason, whatever `refDate` the
+  request carries.
+
+### Requirement: Admissible reference-date policy
+
+Per `pid` and attribute, every date predicate in one window SHALL use one
+`refDate`: the wallet records the first `refDate` requested in the window,
+whether or not a proof was delivered, as a local record and never an
+RP-facing denial identifier (§15.8), and MUST refuse a later request in that
+window with a different `refDate`. The tolerance and window length are
+declared deployment parameters; the window MUST be at least twice the
+tolerance (Spec §10.1, §10.8).
+
+#### Scenario: Second refDate refused even after a failed proof
+
+- **WHEN** an RP asks for `age_over_18` under a `pid`, the proof fails or the
+  holder declines, and the RP asks again in the same window with a different
+  `refDate`
+- **THEN** the wallet refuses the second request; the recorded `refDate`
+  stays on the device, is never sent to the RP, and is dropped when the
+  window ends.
+
+#### Scenario: Thresholds vary against one refDate
+
+- **WHEN** an RP asks for `age_over_18` and then `age_over_21` under the same
+  `pid` with the same `refDate` in one window
+- **THEN** the wallet allows both.
+
+#### Scenario: Residual disclosure is the integer-year bracket
+
+- **WHEN** an RP uses every request this policy allows, window after window
+- **THEN** within a window it learns at most the holder's integer-year age
+  bracket at that `refDate`, and across windows the `refDate` moves only with
+  real time, because each window's `refDate` must lie within the tolerance of
+  the wallet's clock.
 
 ### Requirement: State freshness at proving time
 

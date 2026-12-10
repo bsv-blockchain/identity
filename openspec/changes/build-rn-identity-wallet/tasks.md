@@ -6,6 +6,7 @@ services), and the observable exit condition where it differs from the task
 text (review finding 2). Optional CDD has its own acceptance decision and
 never rides on Phase-1 enablement. Dependency order respects the wire-contract
 first rule: contracts land before acceptance cases, acceptance before claims.
+Post-quantum key agreement tasks live in change `add-pq-hybrid-key-agreement` (they extend 4.1, 5.2, 5.5 and 6.5, and touch 3.8, 4.3, 4.12 and 5.1).
 
 ## M1 — Scaffold
 
@@ -101,8 +102,10 @@ first rule: contracts land before acceptance cases, acceptance before claims.
       finding 14)
 - [ ] 3.3 **P0/P1/wallet** Split by circuit availability (round 4 M2): **P0**
       SOD-byte determinism across two reads (no `n`); **P1 (circuit-gated)**
-      `n` = `H_n(LP(docNo)‖LP(mrzNormalized)‖LP(SHA-256(sodBytes)))` with
-      `mrzNormalized` the pinned parsed-field encoding of the passport spec
+      `n` per the circuit bundle; the passport spec's
+      `H_n(LP(docNo)‖LP(mrzNormalized)‖LP(SHA-256(sodBytes)))` is a proposal
+      until the circuit pin (OPEN, G.7/G.R8), with
+      `mrzNormalized` the proposed parsed-field encoding of the passport spec
       (never a platform-rendered string), no raw DG2 added (its issuer-fixed
       digest reaches `n` via the SOD hash), uniqueness claim enabled only
       here
@@ -148,8 +151,10 @@ first rule: contracts land before acceptance cases, acceptance before claims.
       authRequest** (endpoint/nonce/expiry/purpose bound, verified against
       the resolved did:bsv method; handshake extended to reference the
       authRequest digest), isolated contexts, `identityKey=Q_RP`, RP
-      controller cross-check per method §4; full positive HTTP transcript
-      fixture with a compatible peer (`presentation-brc103`, round 2)
+      controller cross-check per method §4; RP session key bound to the
+      authenticating DID key; full positive HTTP transcript fixture with a
+      compatible peer once the extension encoding is pinned (OPEN; not
+      interoperable until then) (`presentation-brc103`, round 2, round 16)
 - [ ] 4.2 **P0/wallet** Consent engine + sheet (identity, accreditation,
       purpose, retention, known-links incl. visible issuer key), pre-consent
       exchange enumeration, C.5 receipts + anchoring (`consent-and-privacy`)
@@ -192,7 +197,8 @@ first rule: contracts land before acceptance cases, acceptance before claims.
 - [ ] 4.12 **P1/wallet+verifier** BRC-103-over-NFC proximity transport:
       framing, peer roles, cached offline RP-identity trust with fresh/expired
       outcomes; two-device network-disabled E2E; capability declared only when
-      landed (finding 18) (`presentation-brc103`)
+      landed, and not interoperable until the handshake-binding encoding is
+      pinned (finding 18) (`presentation-brc103`)
 
 - [ ] 4.13 **P0/wallet** Crash-consistent disclosure history: persist
       approved intent (request id + byte digest) pre-send,
@@ -219,7 +225,7 @@ first rule: contracts land before acceptance cases, acceptance before claims.
 - [ ] 5.3 **P1/wallet** `s`-migration (self-service AA gate + accountable
       fallback) + transition receipt custody (`recovery-and-migration`)
 - [ ] 5.4 **P1/wallet** pid-handover proof builder + pre-flight verifier +
-      concurrent double-submit → one transition test
+      concurrent double-submit → one transition, second rejected as replay
       (`recovery-and-migration`)
 - [ ] 5.5 **P2/wallet+services** CDD profile: freeze-body→sign→digest order,
       canonical-byte fixtures, wallet relay limits (≤1 share), grant VC
@@ -242,7 +248,9 @@ condition; published as one release matrix — round 2)
       reference); pass/fail/missing/skipped/unsupported tallied separately
       (finding 3) (`conformance-and-benchmarks`)
 - [ ] 6.2 **P0+/QA Gate** Full-transcript privacy pooling incl. failures +
-      declined QR capture (`conformance-and-benchmarks`, `presentation-brc103`)
+      declined QR capture; BRC-103 transcripts not interoperable until the
+      handshake-binding encoding is pinned (`conformance-and-benchmarks`,
+      `presentation-brc103`)
 - [ ] 6.3 **P0+/QA+reader Gate** NFC device-farm suite — at P0: supported-
       mode + attempted-policy recording (per-session attempt history and
       negotiated results join with reader task 3.6; builds pre-3.6 publish

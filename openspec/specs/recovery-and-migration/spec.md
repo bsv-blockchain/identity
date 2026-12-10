@@ -27,7 +27,7 @@ sequenceDiagram
   W->>W: DID 2-of-2 control-key rotation (incumbent signs successor in), confirmed document = successor keys authoritative
   W->>W: linked tier23-issuer / CDD credentials now STALE → re-issue via G.R2
   W->>RP: pid-handover proof: old s ↔ stored pid · s′ ↔ pid′ · same hidden n (non-sentinel)<br/>· finalized receipt naming exact old+new serials · new cred active + device authorized<br/>· binds scope, old pid, pid′, destination key, receipt epoch, fresh nonce
-  RP->>RP: refuse mismatched old account · occupied pid′ · second durable effect - a second identical submission gets the deployment-pinned answer (replay rejection OR idempotent completed result), never a second move
+  RP->>RP: refuse mismatched old account · occupied pid′ · replay - a second identical submission is rejected, never a second move, and a client that lost the reply reads status separately
 ```
 
 ## Requirements
@@ -267,10 +267,12 @@ stay hidden; membership-only or same-tag-without-transition proofs are rejected
   nonce, challenge) is submitted twice — sequentially and, in a parallel
   variant, concurrently delivered to the RP
 - **THEN** exactly one submission effects the durable account transition; the
-  other receives the deployment's pinned replay behavior — `replay`
-  rejection, or the already-completed transition returned idempotently with
-  no second effect — the account is never double-moved, and a stateless
-  verifier that merely parses well-formed messages fails this test
+  other is rejected as `replay` — the account is never double-moved, and a
+  stateless verifier that merely parses well-formed messages fails this
+  test; a client that lost the first reply learns the outcome through a
+  separate status read — a read-only query by the handover's operation id,
+  authenticated by the holder's relationship key, that returns the
+  transition status and accepts no proof — never by resubmitting the proof
   (Spec §8.10).
 
 #### Scenario: Handover disabled without prerequisites
@@ -294,3 +296,18 @@ or DoS (Spec §8.10, §10.7, §20.8).
 - **WHEN** the holder cannot present because the old `s` was lost
 - **THEN** the app explains per-RP recovery (support code derived from scope,
   never the root DID) instead of offering a broken automated flow.
+
+### Requirement: OPEN — Registry/issuer split and eviction install path
+
+The registry/issuer credential split and the G.2 eviction install path,
+including the issuer-signed (`tag`, evidence reference) binding, are open
+(G.7) and need review with G.R2. Until they are pinned with vectors, the
+wallet MUST mark the accountable `EvictAndInstall` re-proofing path
+unavailable for interoperable use (Spec G.2, G.7).
+
+#### Scenario: Eviction path not claimed before the pin
+
+- **WHEN** a build ships before the split and the eviction install path are
+  pinned
+- **THEN** the capability declaration marks the accountable `EvictAndInstall`
+  re-proofing path unavailable for interoperable use.
