@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
+import { PhraseActions } from '@/components/PhraseActions';
 import { Body, PhraseGrid, Screen, Title } from '@/components/ui';
 import { revealBackupPhrase } from '@/platform/wallet';
 
@@ -34,6 +35,7 @@ export default function RecoveryPhrase() {
         </View>
         {error !== null && <Body tone="error">{error}</Body>}
         {words !== null && <PhraseGrid words={words} />}
+        {words !== null && <PhraseActions phrase={words.join(' ')} />}
     </Screen>
   );
 }

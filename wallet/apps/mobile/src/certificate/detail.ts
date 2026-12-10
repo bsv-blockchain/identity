@@ -7,7 +7,7 @@
  * not run shows a dash and says why, so a partial result never looks complete. Statuses come
  * from what the certificate records (paResult, chipFreshness) and its expiry date, nothing else.
  */
-import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned } from '../identity/card';
+import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned, isoDate } from '../identity/card';
 import { country } from './country';
 
 export type CheckStatus = 'pass' | 'fail' | 'notChecked';
@@ -23,12 +23,6 @@ export type DocCheck = {
 
 type Fields = Record<string, string | undefined>;
 
-/** The local date as YYYY-MM-DD, to compare with the document's dates. */
-function isoDay(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 function expiryCheck(f: Fields, today: Date): DocCheck {
   const label = 'Not expired';
   const shown = f.documentExpiry ? formatDocDate(f.documentExpiry) : null;
@@ -36,7 +30,7 @@ function expiryCheck(f: Fields, today: Date): DocCheck {
     return { label, status: 'notChecked', detail: 'The certificate has no date of expiry to check.' };
   }
   // A passport is valid through its date of expiry.
-  return f.documentExpiry >= isoDay(today)
+  return f.documentExpiry >= isoDate(today)
     ? { label, status: 'pass', detail: `The date of expiry, ${shown}, is still to come.` }
     : { label, status: 'fail', detail: `The passport expired on ${shown}. Scan a current passport for a new certificate.` };
 }

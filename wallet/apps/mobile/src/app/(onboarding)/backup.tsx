@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
+import { PhraseActions } from '@/components/PhraseActions';
 import { StatusCard } from '@/components/StatusCard';
 import { Body, Button, PhraseGrid, Screen, Title } from '@/components/ui';
 import { heldBackupPhrase } from '@/platform/wallet';
@@ -34,6 +35,7 @@ export default function Backup() {
       />
       {error !== null && <StatusCard status="fail" title="Phrase not available" text={error} />}
       {words !== null && <PhraseGrid words={words} />}
+      {words !== null && <PhraseActions phrase={words.join(' ')} />}
       <Button
         label="I've written it down"
         onPress={() => router.push('/(onboarding)/confirm-backup')}
