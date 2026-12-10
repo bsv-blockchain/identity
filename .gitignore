@@ -9,3 +9,6 @@ glyph-coverage.png
 
 # OS / editor cruft
 .DS_Store
+
+# App Store Connect API keys (upload with wallet/apps/mobile/scripts/set-asc-api-key.sh)
+*.p8
