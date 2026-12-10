@@ -3,13 +3,15 @@ import { useCallback, useState } from 'react';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { loadWallet } from '@/platform/wallet';
 import { cardFromFields, type IdentityCardData } from './card';
+import { loadPortrait } from './portrait';
 
-export type Held = { serial: string; card: IdentityCardData };
+/** `photo`: the passport photo kept for the card, on the newest certificate only (see portrait.ts). */
+export type Held = { serial: string; card: IdentityCardData; photo: string | null };
 
 /**
  * The holder's passport certificates, with each one's card data. Listed again whenever the
  * screen regains focus, so one issued by the flow shows without a relaunch. Decrypted fields
- * live in component state only. `null` while loading or if the wallet could not be opened.
+ * live in component state only, as does the card photo. `null` while loading or if the wallet could not be opened.
  * A new `attempt` lists them again (Home's "Try again" after a failed unlock).
  */
 export function useHeldCertificates(attempt = 0): Held[] | null {
@@ -22,8 +24,10 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
         const out: Held[] = [];
         for (const c of await listPassportCertificates(wallet)) {
           const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
-          out.push({ serial: c.serialNumber, card: cardFromFields(fields) });
+          out.push({ serial: c.serialNumber, card: cardFromFields(fields), photo: null });
         }
+        const last = out[out.length - 1];
+        if (last !== undefined) last.photo = await loadPortrait(last.serial).catch(() => null);
         if (!cancelled) setHeld(out);
       })().catch(() => {
         // The screen shows the wallet error, if any, from its own loadWallet().

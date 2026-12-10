@@ -29,6 +29,9 @@ export const UNPROVED = {
 export const SCAN_NOTE =
   'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
 
+/** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
+export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can remove it in Settings.';
+
 /** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
 export const SCAN_NOTE_SELF =
   'Your passport is read on this phone and your certificate is signed here too. Its details are not sent to a verification service.';

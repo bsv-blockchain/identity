@@ -8,6 +8,7 @@ import { chipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
+import { PHOTO_NOTE } from '@/identity/card';
 import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
@@ -92,6 +93,7 @@ export default function Chip() {
           issuer !== null && (
             <>
               <Body tone="muted">{disclosure(issuer, host)}</Body>
+              {read.originalFacePhoto !== undefined && <Body tone="muted">{PHOTO_NOTE}</Body>}
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )

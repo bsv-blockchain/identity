@@ -6,6 +6,7 @@ import { Body, Button, Screen, Spinner, TextButton, Title, Value } from '@/compo
 import { exitFlow } from '@/flow/exitFlow';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { savePortrait } from '@/identity/portrait';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -36,6 +37,9 @@ export default function Certificate() {
             (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
               .serialNumber,
         });
+        // The certificate is in the wallet: keep the photo for the home card. Best effort, the card
+        // falls back to initials.
+        if (r.ok) await savePortrait(r.serial, read.originalFacePhoto).catch(() => undefined);
         if (cancelled) return;
         if (r.ok) setSerial(r.serial);
         else setError(r.title);

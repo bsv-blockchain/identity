@@ -5,19 +5,25 @@ import { View } from 'react-native';
 import { Body, Button, Label, Screen, Spinner, TextButton, Title, Value } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
+import { savePortrait } from '@/identity/portrait';
 import { loadWallet } from '@/platform/wallet';
 
 type Issued = { did: string; serial: string };
 
 // One issuance per passport read, however often the screen mounts.
-let pending: { read: PassportRead; result: Promise<Issued> } | null = null;
+// The flow's read: the certificate's fields plus the photo kept for the home card.
+type Read = PassportRead & { originalFacePhoto?: string };
 
-function issue(read: PassportRead): Promise<Issued> {
+let pending: { read: Read; result: Promise<Issued> } | null = null;
+
+function issue(read: Read): Promise<Issued> {
   if (pending?.read !== read) {
     const result = (async () => {
       const { wallet } = await loadWallet();
       const did = await localDid(wallet);
       const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
+      // Kept for the home card once the certificate exists. Best effort: initials otherwise.
+      await savePortrait(serial, read.originalFacePhoto).catch(() => undefined);
       return { did, serial };
     })();
     pending = { read, result };

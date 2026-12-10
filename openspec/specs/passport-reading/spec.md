@@ -125,7 +125,7 @@ table across all persisted stores, not only the handle directory (round 4).
 
 | Terminal outcome | raw/base64 SOD | DG bytes | DG2 portrait | parsed verdict record | credential-owned revalidation bundle |
 |---|---|---|---|---|---|
-| Registry success + consented credential | session copy deleted | deleted except disclosed-group bytes inside the bundle | deleted unless face-check consented it | retained (verdict booleans/codes only — NOT the `tag`: C.4 records the tag ONCE, in the registry-side registration record; the wallet keeps no durable copy, plaintext or encrypted) | **retained** — removed only with the credential itself |
+| Registry success + consented credential | session copy deleted | deleted except disclosed-group bytes inside the bundle | deleted unless face-check consented it or it is kept as the card photo (Requirement: Card photo on the device) | retained (verdict booleans/codes only — NOT the `tag`: C.4 records the tag ONCE, in the registry-side registration record; the wallet keeps no durable copy, plaintext or encrypted) | **retained** — removed only with the credential itself |
 | User cancelled / abandoned read | session copies deleted in all stores; the credential-owned bundle copy of an EARLIER completed read survives its own deletion rule | deleted (same exemption) | deleted | retained (booleans + codes only) | untouched — belongs to the completed credential |
 | Registry refusal | deleted | deleted | deleted | retained with refusal code | n/a |
 | Orphaned past boot deadline | deleted on boot | deleted | deleted | **parsed verdict record survives** (booleans + codes); raw-evidence deadline fields cleared | untouched |
@@ -319,9 +319,10 @@ contains `dataGroupHashes` for every data group the issuer wrote — DG2
 included — the portrait's **raw bytes are never added** to `n`, while its
 issuer-fixed digest inside the SOD does reach `n` through the SOD hash; this
 is intended, since the SOD bytes are identical on every reader regardless of
-which groups a phone actually decodes, so `n` stays stable while
-`includeImages` MUST stay off unless the optional face check is opted in
-(Spec §8.4).
+which groups a phone actually decodes, so `n` stays stable whether or not
+the portrait is read. `includeImages` MUST stay off unless the optional face
+check is opted in or the card photo is kept (Requirement: Card photo on the
+device) (Spec §8.4).
 
 #### Scenario: Portrait consent does not shift the nullifier
 
@@ -519,5 +520,33 @@ and MUST NOT alter `n`, the verdicts, or any RP-facing assurance claim
 #### Scenario: Face check off by default
 
 - **WHEN** enrolment runs with defaults
-- **THEN** `includeImages` is false, no portrait is read, and the flow is
-  unchanged from a pure-data enrolment.
+- **THEN** no face check runs and no portrait is used for matching; the
+  portrait is read only for the card photo (Requirement: Card photo on the
+  device), and the flow is otherwise unchanged from a pure-data enrolment.
+
+### Requirement: Card photo on the device
+
+Once a credential is issued from a read that included DG2, the wallet SHALL
+keep the portrait to show on the holder's identity card, and only for that:
+on the device only, sealed under the wallet state key, bound to that
+credential's serial number, never transmitted, never logged, and never an
+input to matching, `n`, the verdicts or any assurance claim. The read screen
+SHALL tell the holder the photo is kept on the phone and can be removed in
+Settings. One photo is kept at a time: a newer credential's replaces it, and
+a newer credential read without a portrait removes it. It SHALL be removed by
+the holder's Settings action, by deleting the wallet from the device, and by
+replacing the wallet with a different one. A cancelled, abandoned, refused or
+failed enrolment keeps no portrait (terminal-outcome table).
+
+#### Scenario: Kept only once the credential exists
+
+- **WHEN** a read with a portrait is abandoned before issuance, and another
+  read of the same passport completes with an issued credential
+- **THEN** no portrait from the abandoned read persists, and the completed
+  one is stored sealed and shows on the card for that credential only.
+
+#### Scenario: Holder removes it
+
+- **WHEN** the holder removes the photo in Settings
+- **THEN** the sealed file is gone (checked after the delete), the card shows
+  initials, and only a new read and issuance bring a photo back.

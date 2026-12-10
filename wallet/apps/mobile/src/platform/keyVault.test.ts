@@ -210,6 +210,34 @@ describe('sealed values', () => {
   });
 });
 
+describe('sealed blobs (files outside the keychain)', () => {
+  it('round-trip under the wallet state key, with no plaintext in the blob', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    const raw = v.sealBlob('portrait', 'PHOTO-BYTES');
+    expect(raw).not.toContain('PHOTO-BYTES');
+    expect(v.openBlob('portrait', raw)).toBe('PHOTO-BYTES');
+  });
+
+  it("another wallet's blob, or a corrupt one, opens as null", async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    const raw = v.sealBlob('portrait', 'PHOTO-BYTES');
+    expect(v.openBlob('portrait', 'not json')).toBeNull();
+    await v.provision('22'.repeat(32), { replace: true });
+    expect(v.openBlob('portrait', raw)).toBeNull();
+  });
+
+  it('need an unlocked vault', async () => {
+    const v = await fresh();
+    await v.provision(ROOT);
+    const raw = v.sealBlob('portrait', 'PHOTO-BYTES');
+    v.forgetUnlock();
+    expect(() => v.sealBlob('portrait', 'x')).toThrow(v.VaultLocked);
+    expect(() => v.openBlob('portrait', raw)).toThrow(v.VaultLocked);
+  });
+});
+
 describe('upgrade and destroy', () => {
   it('a release build reseals a dev-plain vault under a protected key when the device can do it', async () => {
     h.level = 'none';

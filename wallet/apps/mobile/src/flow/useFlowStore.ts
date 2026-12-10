@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 /**
  * Passport flow state. In memory only, by design: the read (names, dates, SOD,
  * portrait) must never reach AsyncStorage, the keychain, a file or a log.
+ * The one exception is the portrait, sealed for the home card once the
+ * certificate is issued (src/identity/portrait.ts).
  * Cleared when the flow finishes and whenever home is shown (flow abandoned).
  */
 export type FlowState = {

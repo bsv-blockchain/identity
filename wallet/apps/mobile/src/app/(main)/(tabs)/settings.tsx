@@ -4,8 +4,9 @@ import { Children, Fragment, useCallback, useEffect, useState, type ReactNode } 
 import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
-import { BadgeCheck, ChevronRight, Copy, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
+import { deletePortrait } from '@/identity/portrait';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
 import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
@@ -15,7 +16,7 @@ import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY } from '@/onboarding/restore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { APPEARANCES, DELETE_COPY, REMOVE_PHOTO_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -23,7 +24,9 @@ import { APPEARANCES, DELETE_COPY, maskKey, settingsFooter, type Appearance } fr
  * sharing) are left out rather than shown dead.
  */
 export default function SettingsScreen() {
-  const held = useHeldCertificates();
+  // Bumped after the photo is removed, so the row goes without leaving the screen.
+  const [photoRemoved, setPhotoRemoved] = useState(0);
+  const held = useHeldCertificates(photoRemoved);
   const current = currentOf(held);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
@@ -78,6 +81,21 @@ export default function SettingsScreen() {
   useEffect(() => {
     loadAppearance().then(setAppearance);
   }, []);
+
+  const removePhoto = () =>
+    Alert.alert(REMOVE_PHOTO_COPY.title, REMOVE_PHOTO_COPY.body, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          deletePortrait().then(
+            () => setPhotoRemoved((n) => n + 1),
+            (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
+          );
+        },
+      },
+    ]);
 
   const deleteEverything = async () => {
     setDeleteError(null);
@@ -167,6 +185,7 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           )}
+          {current?.photo != null && <Row icon={ImageOff} title="Remove passport photo" onPress={removePhoto} />}
         </Group>
 
         <Group title="App">

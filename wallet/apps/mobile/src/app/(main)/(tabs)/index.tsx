@@ -109,7 +109,7 @@ export default function Home() {
           </View>
         )}
 
-        {ready && <IdentityCard card={current?.card ?? null} />}
+        {ready && <IdentityCard card={current?.card ?? null} photo={current?.photo ?? null} />}
 
         {ready && (
           <View className="gap-2">

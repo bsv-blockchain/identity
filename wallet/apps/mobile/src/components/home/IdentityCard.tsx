@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Image, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, type IdentityCardData } from '@/identity/card';
 import { ShieldQuestion } from '../icons';
@@ -6,9 +6,10 @@ import { ShieldQuestion } from '../icons';
 /**
  * The home screen's hero card, ported from prototype/components/identity/identity-card.tsx.
  * Before a certificate it says nothing is proved; after, it is the one gradient surface in the
- * app, at the single level 0.1 reaches. Initials stand in for the portrait, which 0.1 does not keep.
+ * app, at the single level 0.1 reaches. The passport photo kept on this phone (identity/portrait.ts)
+ * shows when there is one; initials stand in for it otherwise.
  */
-export function IdentityCard({ card }: { card: IdentityCardData | null }) {
+export function IdentityCard({ card, photo = null }: { card: IdentityCardData | null; photo?: string | null }) {
   if (card === null) {
     return (
       <View className="gap-4 rounded-3xl border border-border bg-card p-5">
@@ -24,16 +25,20 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
     );
   }
 
-  if (card.selfSigned) return <SelfSignedCard card={card} />;
+  if (card.selfSigned) return <SelfSignedCard card={card} photo={photo} />;
 
   return (
     <View className="rounded-3xl bg-bolt p-5">
       {/* No overflow-hidden here: on Android it hid every child of this card. The gradient rounds itself. */}
       <CardGradient />
       <View className="flex-row items-start gap-4">
-        <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
-          <Text className="font-heading text-2xl font-semibold text-white">{card.initials}</Text>
-        </View>
+        {photo !== null ? (
+          <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" />
+        ) : (
+          <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
+            <Text className="font-heading text-2xl font-semibold text-white">{card.initials}</Text>
+          </View>
+        )}
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
             <View className="rounded-full bg-white/20 px-2 py-0.5">
@@ -61,13 +66,17 @@ export function IdentityCard({ card }: { card: IdentityCardData | null }) {
  * A certificate the wallet signed itself (Settings > Testing). Deliberately not the gradient hero:
  * that surface means a check by someone else, and nobody else checked this one.
  */
-function SelfSignedCard({ card }: { card: IdentityCardData }) {
+function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string | null }) {
   return (
     <View className="rounded-3xl border border-dashed border-border bg-card p-5">
       <View className="flex-row items-start gap-4">
-        <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl bg-secondary">
-          <Text className="font-heading text-2xl font-semibold text-foreground">{card.initials}</Text>
-        </View>
+        {photo !== null ? (
+          <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl" />
+        ) : (
+          <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl bg-secondary">
+            <Text className="font-heading text-2xl font-semibold text-foreground">{card.initials}</Text>
+          </View>
+        )}
         <View className="min-w-0 flex-1">
           <View className="flex-row">
             <View className="rounded-full bg-secondary px-2 py-0.5">
@@ -85,6 +94,18 @@ function SelfSignedCard({ card }: { card: IdentityCardData }) {
         {card.goodUntil !== null && <Text className="text-[11px] text-muted-foreground">Good until {card.goodUntil}</Text>}
       </View>
     </View>
+  );
+}
+
+/** The passport photo (base64 JPEG). An Image rounds itself, so no overflow-hidden is needed. */
+function Portrait({ photo, className }: { photo: string; className: string }) {
+  return (
+    <Image
+      source={{ uri: `data:image/jpeg;base64,${photo}` }}
+      className={className}
+      resizeMode="cover"
+      accessibilityLabel="Your passport photo"
+    />
   );
 }
 
