@@ -134,7 +134,7 @@ function CardGradient() {
 }
 
 /** Four segments, not a bar: a level is a rung, never a percentage. 0.1 fills three at most. */
-export function LevelMeter({ level }: { level: 0 | 3 }) {
+export function LevelMeter({ level, showLabel = true }: { level: 0 | 3; showLabel?: boolean }) {
   return (
     <View className="gap-1.5" accessibilityLabel={level === 0 ? 'No assurance level yet' : `Assurance level ${level} of 4, ${CHIP_LEVEL.name}`}>
       <View className="flex-row items-center gap-1">
@@ -142,7 +142,9 @@ export function LevelMeter({ level }: { level: 0 | 3 }) {
           <View key={l} className={l > level ? 'h-1.5 flex-1 rounded-full bg-border' : 'h-1.5 flex-1 rounded-full bg-bolt'} />
         ))}
       </View>
-      <Text className="text-xs text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
+      {showLabel && (
+        <Text className="text-xs text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
+      )}
     </View>
   );
 }

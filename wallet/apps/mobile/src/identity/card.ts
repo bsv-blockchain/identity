@@ -4,7 +4,7 @@
  *
  * The prototype's four-level meter stays, but 0.1 reaches one level only: a passport chip
  * checked with Passive Authentication. Its wording is narrower than the prototype's level 3,
- * because without Active Authentication the chip could be a copy (see CHECK_ROWS).
+ * because without Active Authentication the chip could be a copy (see certificate/detail.ts).
  */
 
 export const CHIP_LEVEL = {
