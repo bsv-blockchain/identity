@@ -1,14 +1,19 @@
 import { NfcPassportReaderErrorCode, readPassport } from 'expo-nfc-passport-reader';
 import { Redirect, router } from 'expo-router';
-import { readerErrorMessage, type ReaderRetry } from 'identity-core';
+import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { Image } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
-import { chipVerdict } from '@/flow/chipVerdict';
+import { country } from '@/certificate/country';
+import { documentCells, type CheckStatus } from '@/certificate/detail';
+import { StatusGlyph } from '@/components/CheckRow';
+import { DocumentGrid } from '@/components/DocumentGrid';
+import { IdCard } from '@/components/icons';
+import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
 import { setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { PHOTO_NOTE } from '@/identity/card';
+import { PHOTO_NOTE, formatDocDate } from '@/identity/card';
 import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
@@ -65,35 +70,55 @@ export default function Chip() {
 
   if (read !== null) {
     const verdict = chipVerdict(read.verification);
+    // What the certificate will hold: names from the MRZ, as both issuers take them.
+    const claims = certifierClaims(read);
+    const name = [claims.givenNames, claims.surname].filter(Boolean).join(' ');
+    const expiry = formatDocDate(claims.documentExpiry);
+    const place = claims.issuingState ? `${country(claims.issuingState).name} passport` : 'Passport';
     return (
       <Screen>
         <Title>Passport read</Title>
-        {read.originalFacePhoto !== undefined && (
-          <Image
-            source={{ uri: `data:image/jpeg;base64,${read.originalFacePhoto}` }}
-            className="h-40 w-[120px] self-center rounded-lg"
-            accessibilityLabel="Passport portrait"
-          />
-        )}
-        <Body>
-          {read.firstName} {read.lastName}
-        </Body>
-        {verdict.kind === 'issuer-confirmed' && (
-          <Body tone="success">This phone confirmed the country that issued your passport.</Body>
-        )}
-        {verdict.kind === 'issuer-unknown' && (
-          <Body tone="muted">
-            {issuer === 'certifier'
-              ? "This phone couldn't establish who issued your passport. The verification service will check it next."
-              : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read."}
-          </Body>
-        )}
-        {verdict.kind === 'signature-mismatch' && <Body tone="error">The chip&apos;s data doesn&apos;t match its signature.</Body>}
+
+        {/* who, after the prototype's assertion-result.tsx header */}
+        <View className="flex-row items-start gap-4 rounded-2xl border border-border bg-card p-4">
+          <View className="min-w-0 flex-1">
+            <Text className="font-heading text-[22px] font-semibold uppercase leading-tight text-foreground">{name || 'Passport holder'}</Text>
+            <Text className="mt-1 text-[13px] text-muted-foreground">
+              {expiry === null ? place : `${place}, good until ${expiry}`}
+            </Text>
+          </View>
+          {read.originalFacePhoto !== undefined ? (
+            <Image
+              source={{ uri: `data:image/jpeg;base64,${read.originalFacePhoto}` }}
+              className="aspect-[3/4] w-24 rounded-xl border border-border"
+              resizeMode="cover"
+              accessibilityLabel="Passport portrait"
+            />
+          ) : (
+            <View className="aspect-[3/4] w-24 items-center justify-center rounded-xl bg-secondary">
+              <Text className="font-heading text-2xl font-semibold text-muted-foreground">{initials(claims.givenNames, claims.surname)}</Text>
+            </View>
+          )}
+        </View>
+
+        <VerdictCard verdict={verdict} issuer={issuer} />
+
+        <View className="gap-2">
+          <View className="flex-row items-center gap-2">
+            <IdCard className="text-muted-foreground" size={16} />
+            <Text className="font-heading text-lg font-semibold text-foreground">Document</Text>
+          </View>
+          <DocumentGrid cells={documentCells(claims)} />
+        </View>
+
         {verdict.canContinue ? (
           issuer !== null && (
             <>
-              <Body tone="muted">{disclosure(issuer, host)}</Body>
-              {read.originalFacePhoto !== undefined && <Body tone="muted">{PHOTO_NOTE}</Body>}
+              <View className="gap-2 rounded-2xl border border-border bg-card p-4">
+                <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">When you continue</Text>
+                <Text className="text-[13px] leading-relaxed text-muted-foreground">{disclosure(issuer, host)}</Text>
+                {read.originalFacePhoto !== undefined && <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_NOTE}</Text>}
+              </View>
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
@@ -117,5 +142,36 @@ export default function Chip() {
       ) : null}
       <TextButton label="Cancel" onPress={exitFlow} disabled={reading} />
     </Screen>
+  );
+}
+
+function initials(given: string, surname: string): string {
+  return [given, surname].map((p) => p.trim()[0] ?? '').join('') || '?';
+}
+
+/** The phone's own Passive Authentication verdict, as one status line. */
+function VerdictCard({ verdict, issuer }: { verdict: ChipVerdict; issuer: IssuerMode | null }) {
+  const [status, text]: [CheckStatus, string] =
+    verdict.kind === 'issuer-confirmed'
+      ? ['pass', 'This phone confirmed the country that issued your passport.']
+      : verdict.kind === 'issuer-unknown'
+        ? [
+            'notChecked',
+            issuer === 'certifier'
+              ? "This phone couldn't establish who issued your passport. The verification service will check it next."
+              : "This phone couldn't establish who issued your passport. A self-signed certificate records only what was read.",
+          ]
+        : ['fail', "The chip's data doesn't match its signature."];
+  const tint = status === 'pass' ? 'bg-positive/15' : status === 'fail' ? 'bg-destructive/15' : 'bg-secondary';
+  return (
+    <View className="flex-row items-start gap-3 rounded-2xl border border-border bg-card p-4">
+      <View className={`size-9 items-center justify-center rounded-full ${tint}`}>
+        <StatusGlyph status={status} size={16} />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-[15px] font-medium text-foreground">Chip signature</Text>
+        <Text className={`text-[13px] leading-relaxed ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
+      </View>
+    </View>
   );
 }

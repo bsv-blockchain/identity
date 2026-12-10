@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { CheckRow, StatusGlyph } from '@/components/CheckRow';
+import { DocumentGrid } from '@/components/DocumentGrid';
 import { LevelMeter } from '@/components/home/IdentityCard';
 import { BadgeCheck, IdCard, type ShieldCheck } from '@/components/icons';
 import { TxLink } from '@/components/TxLink';
@@ -81,18 +82,7 @@ export default function CertificateScreen() {
           <Summary summary={data.summary} />
 
           <Section icon={IdCard} title="Document">
-            <View className="flex-row flex-wrap rounded-2xl border border-border bg-card px-4 pt-4">
-              {data.cells.map((c) => (
-                <View key={c.label} className="mb-3 w-1/2 pr-3">
-                  <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{c.label}</Text>
-                  {/* Never truncated: these are the values to check against the passport in hand. */}
-                  <Text className="mt-0.5 text-[15px] text-foreground">
-                    {c.flag !== undefined ? `${c.flag}  ` : ''}
-                    {c.value}
-                  </Text>
-                </View>
-              ))}
-            </View>
+            <DocumentGrid cells={data.cells} />
             <Text className="px-1 text-[12px] text-muted-foreground">Only you can read these details.</Text>
           </Section>
 
