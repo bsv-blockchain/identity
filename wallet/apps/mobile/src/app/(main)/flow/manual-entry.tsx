@@ -28,7 +28,7 @@ export default function ManualEntry() {
   return (
     <Screen>
       <Title>Enter passport details</Title>
-      <Body>Copy these exactly as printed on your passport photo page.</Body>
+      <Body>Copy these exactly as printed on your document, below the photo.</Body>
       <Field label="Passport number" value={documentNo} onChangeText={setDocumentNo} placeholder="L898902C3" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
       <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
       <Field label="Expiry date" value={expiryDate} onChangeText={setExpiryDate} placeholder="YYYY-MM-DD" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
