@@ -135,7 +135,7 @@ The full uploader checklist (master list, certifier and storage prep) is in `doc
 
 - the identity repo linked to the EAS project `@bsvb/assert-identity` (done);
 - `ASSERT_ANDROID_PACKAGE` in the `preview` environment, plus the optional storage and certifier variables above;
-- for TestFlight: the App Store Connect app for `org.bsvblockchain.assert` (`ascAppId` in `eas.json` `submit.production.ios`), and the team API key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment (both done; the key is bsv-ticker's, `ascApiKeyId` `8X2K2LCKY8`). `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
+- for TestFlight: the App Store Connect app for `org.bsvblockchain.assert` (`ascAppId` in `eas.json` `submit.production.ios`), and the team API key's `.p8` as the secret `ASC_API_KEY_P8` in the EAS `production` environment (both done; `scripts/set-asc-api-key.sh path/to/AuthKey_<KEYID>.p8` sets or replaces the key and writes its id to `ascApiKeyId`). `scripts/prepare-submit-credentials.mjs` writes it to the ignored `.eas/credentials/AuthKey.p8` before submitting. The team and issuer ids are the BSV Apple team's, as in bsv-ticker and bsv-wallet; change them if this app goes elsewhere.
 
 Run it by hand with `npx eas-cli@latest workflow:run .eas/workflows/release.yml`, or build one platform with `eas build --profile preview --platform android`.
 
