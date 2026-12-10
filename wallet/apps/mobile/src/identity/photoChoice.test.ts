@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keepPortrait, parsePhotoChoice } from './photoChoice';
+import { keepPortrait, loadCardPhoto, parsePhotoChoice, turnPhotoOff } from './photoChoice';
 
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('./portrait', () => ({}));
@@ -34,5 +34,34 @@ describe('keepPortrait', () => {
       await keepPortrait('s1', 'JPEG', x.d);
       expect(x.calls).toEqual([['remove']]);
     }
+  });
+});
+
+describe('turnPhotoOff', () => {
+  it('removes the photo first, and records Off only once it is gone', async () => {
+    const calls: string[] = [];
+    await turnPhotoOff({ remove: async () => void calls.push('remove'), save: async (c) => void calls.push(`save ${c}`) });
+    expect(calls).toEqual(['remove', 'save skip']);
+  });
+
+  it('a failed removal leaves the choice as it was, so Off can be tried again', async () => {
+    const calls: string[] = [];
+    const failing = turnPhotoOff({
+      remove: async () => {
+        throw new Error("The photo couldn't be removed from this phone. Try again.");
+      },
+      save: async (c) => void calls.push(`save ${c}`),
+    });
+    await expect(failing).rejects.toThrow(/couldn't be removed/);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('loadCardPhoto', () => {
+  it('shows a kept photo only while the choice is keep', async () => {
+    const load = async () => 'JPEG';
+    expect(await loadCardPhoto('s1', { choice: async () => 'keep', load })).toBe('JPEG');
+    expect(await loadCardPhoto('s1', { choice: async () => 'skip', load })).toBeNull();
+    expect(await loadCardPhoto('s1', { choice: async () => null, load })).toBeNull();
   });
 });

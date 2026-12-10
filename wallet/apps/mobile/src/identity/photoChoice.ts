@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { deletePortrait, savePortrait } from './portrait';
+import { deletePortrait, loadPortrait, savePortrait } from './portrait';
 
 /**
  * Whether the holder wants their passport photo kept on this phone for the card: asked once,
@@ -44,4 +44,24 @@ export async function keepPortrait(
 /** Delete everything and replacing the wallet: a new wallet asks again. */
 export async function forgetPhotoChoice(): Promise<void> {
   await SecureStore.deleteItemAsync(PHOTO_CHOICE_KEY);
+}
+
+/**
+ * Settings, turning the photo off: removes the kept photo first and records Off only once it is
+ * gone. A failed removal throws and leaves the choice as it was, so the row still reads On and
+ * the holder can try again.
+ */
+export async function turnPhotoOff(
+  deps: { remove(): Promise<void>; save(c: PhotoChoice): Promise<void> } = { remove: deletePortrait, save: savePhotoChoice }
+): Promise<void> {
+  await deps.remove();
+  await deps.save('skip');
+}
+
+/** The card's photo for certificate `serial`: only while the holder's choice is keep. */
+export async function loadCardPhoto(
+  serial: string,
+  deps: { choice(): Promise<PhotoChoice | null>; load(serial: string): Promise<string | null> } = { choice: loadPhotoChoice, load: loadPortrait }
+): Promise<string | null> {
+  return (await deps.choice()) === 'keep' ? deps.load(serial) : null;
 }

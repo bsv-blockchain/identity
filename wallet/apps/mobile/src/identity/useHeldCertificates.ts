@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { loadWallet } from '@/platform/wallet';
 import { cardFromFields, type IdentityCardData } from './card';
-import { loadPortrait } from './portrait';
+import { loadCardPhoto } from './photoChoice';
 
 /** `photo`: the passport photo kept for the card, on the newest certificate only (see portrait.ts). */
 export type Held = { serial: string; card: IdentityCardData; photo: string | null };
@@ -27,7 +27,8 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
           out.push({ serial: c.serialNumber, card: cardFromFields(fields), photo: null });
         }
         const last = out[out.length - 1];
-        if (last !== undefined) last.photo = await loadPortrait(last.serial).catch(() => null);
+        // Only while the holder keeps the photo on: a photo left behind by a failed removal never shows.
+        if (last !== undefined) last.photo = await loadCardPhoto(last.serial).catch(() => null);
         if (!cancelled) setHeld(out);
       })().catch(() => {
         // The screen shows the wallet error, if any, from its own loadWallet().

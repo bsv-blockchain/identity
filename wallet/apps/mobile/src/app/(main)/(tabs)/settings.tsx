@@ -7,8 +7,7 @@ import { Page } from '@/components/Page';
 import { Body, Button, Segmented, Title } from '@/components/ui';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
-import { loadPhotoChoice, savePhotoChoice, type PhotoChoice } from '@/identity/photoChoice';
-import { deletePortrait } from '@/identity/portrait';
+import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
 import { checkCertifierHealth, effectiveIssuer, issuerToggle, type Health, type IssuerMode } from '@/issuer/mode';
@@ -96,13 +95,14 @@ export default function SettingsScreen() {
             text: 'Turn off',
             style: 'destructive',
             onPress: () => {
-              savePhotoChoice('skip')
-                .then(() => setPhotoChoice('skip'))
-                .then(() => deletePortrait())
-                .then(
-                  () => setPhotoRemoved((n) => n + 1),
-                  (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
-                );
+              // The photo goes first; Off is recorded only once it is gone, so a failure leaves On to try again.
+              turnPhotoOff().then(
+                () => {
+                  setPhotoChoice('skip');
+                  setPhotoRemoved((n) => n + 1);
+                },
+                (e: unknown) => Alert.alert('Passport photo', e instanceof Error ? e.message : "The photo couldn't be removed.")
+              );
             },
           },
         ])
