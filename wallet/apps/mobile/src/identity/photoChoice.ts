@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { deleteFaceCheck } from '../face/faceCheckStore';
 import { deletePortrait, loadPortrait, savePortrait } from './portrait';
 
 /**
@@ -47,12 +48,17 @@ export async function forgetPhotoChoice(): Promise<void> {
 }
 
 /**
- * Settings, turning the photo off: removes the kept photo first and records Off only once it is
- * gone. A failed removal throws and leaves the choice as it was, so the row still reads On and
- * the holder can try again.
+ * Settings, turning the photo off: removes the kept photo, and any face check result made against
+ * it, first and records Off only once they are gone. A failed removal throws and leaves the choice
+ * as it was, so the row still reads On and the holder can try again.
  */
 export async function turnPhotoOff(
-  deps: { remove(): Promise<void>; save(c: PhotoChoice): Promise<void> } = { remove: deletePortrait, save: savePhotoChoice }
+  deps: { remove(): Promise<void>; save(c: PhotoChoice): Promise<void> } = {
+    remove: async () => {
+      await Promise.all([deletePortrait(), deleteFaceCheck()]);
+    },
+    save: savePhotoChoice,
+  }
 ): Promise<void> {
   await deps.remove();
   await deps.save('skip');

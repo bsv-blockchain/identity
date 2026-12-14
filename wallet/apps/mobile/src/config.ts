@@ -22,3 +22,12 @@ export function masterListUrl(): string | null {
   if (!u.startsWith('https://')) throw new Error('EXPO_PUBLIC_MASTER_LIST_URL must be an https URL');
   return u;
 }
+
+/**
+ * The opt-in face check (src/face): dev builds, and preview builds via EXPO_PUBLIC_FACE_CHECK=1
+ * (eas.json). Off in production until its match bands are calibrated and it is cleared; those
+ * builds also leave the model out (scripts/fetch-face-model.mjs).
+ */
+export function faceCheckEnabled(): boolean {
+  return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_FACE_CHECK === '1';
+}

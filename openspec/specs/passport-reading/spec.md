@@ -320,15 +320,14 @@ included — the portrait's **raw bytes are never added** to `n`, while its
 issuer-fixed digest inside the SOD does reach `n` through the SOD hash; this
 is intended, since the SOD bytes are identical on every reader regardless of
 which groups a phone actually decodes, so `n` stays stable whether or not
-the portrait is read. `includeImages` MUST stay off unless the optional face
-check is opted in or the holder chose to keep the card photo (Requirement:
-Card photo on the device) (Spec §8.4).
+the portrait is read. `includeImages` MUST stay off unless the holder chose to
+keep the card photo (Requirement: Card photo on the device) (Spec §8.4).
 
 #### Scenario: Portrait consent does not shift the nullifier
 
-- **WHEN** one phone reads with `includeImages` off and another opts the face
-  check in on the same passport
-- **THEN** both compute the same SOD bytes and the same `n`, and the opted-in
+- **WHEN** one phone reads with `includeImages` off and another reads the same
+  passport with the card photo kept
+- **THEN** both compute the same SOD bytes and the same `n`, and the kept
   portrait is stored only under its own consent
 
 #### Scenario: Deterministic across devices
@@ -517,6 +516,22 @@ app's on-device demo), it SHALL be on-device only, self-asserted in the record,
 and MUST NOT alter `n`, the verdicts, or any RP-facing assurance claim
 (Spec §12, §15.2).
 
+The wallet's face check follows this. It is opt-in, and offered only in
+development and test builds until its match bands are calibrated on consented
+pairs. It runs either after the read, against the DG2 portrait just read, or
+later, against the card photo (Requirement: Card photo on the device). It
+needs a portrait, so it is offered only when the holder chose to keep the card
+photo; it never causes DG2 to be read on its own. An active liveness run (randomised challenges) comes first, then a comparison of
+the live face with that portrait, both on the device. The selfie and every
+derived image are deleted once compared; no image or embedding is stored or
+transmitted. Only the outcome (liveness passed; match, no match or
+inconclusive; the score; which portrait; the date) is kept, sealed like the
+card photo and tied to the credential's serial number, and it is removed with
+the card photo's removal rules. The document screen shows it as checked on the
+device; the credential's level and every verdict stay as they were. Should the
+check ever become a requirement for issuance, only the run after the read
+counts.
+
 #### Scenario: Face check off by default
 
 - **WHEN** enrolment runs with defaults
@@ -524,6 +539,13 @@ and MUST NOT alter `n`, the verdicts, or any RP-facing assurance claim
   portrait is read only if the holder chose to keep the card photo
   (Requirement: Card photo on the device), and the flow is otherwise unchanged
   from a pure-data enrolment.
+
+#### Scenario: Face check result changes no claim
+
+- **WHEN** the holder runs the face check and it reports a match
+- **THEN** the outcome is stored with the credential and shown as checked on
+  the device, and the credential's level, `n`, the verdicts and everything a
+  relying party sees are unchanged.
 
 ### Requirement: Card photo on the device
 
@@ -538,7 +560,9 @@ that included DG2, the wallet SHALL keep the portrait to show on the identity
 card, and only for that:
 on the device only, sealed under the wallet state key, bound to that
 credential's serial number, never transmitted, never logged, and never an
-input to matching, `n`, the verdicts or any assurance claim. The read screen
+input to `n`, the verdicts or any assurance claim. Its one other use is the
+opt-in, on-device face check (Requirement: Biometric demonstration stays a
+demonstration), which compares against it and keeps only the outcome. The read screen
 SHALL tell the holder the photo is kept on the phone and can be turned off in
 Settings. One photo is kept at a time: a newer credential's replaces it, and
 a newer credential read without a portrait removes it. It SHALL be removed by

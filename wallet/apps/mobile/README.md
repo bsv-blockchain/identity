@@ -102,6 +102,14 @@ After install, `src/flow/masterListRefresh.ts` can fetch a newer list from `EXPO
 
 `src/flow/masterList.ts` passes the adopted list's path, or else the bundled one's, as `masterListPath` to `readPassport`. The `require` is optional (inside `try`, which Metro allows), so a build without the file still bundles: the read then runs without `masterListPath` and the "Passport read" screen says the phone couldn't establish the issuer. The certifier does its own check either way.
 
+### Face check (dev and preview builds only)
+
+An opt-in liveness check and face comparison, entirely on the phone, ported from the reader's example app (`src/face/`, MIT; see `example/README.md` there for what it does and does not prove). It is off in production builds until its match bands are calibrated on consented pairs: `faceCheckEnabled()` in `src/config.ts` is on for `__DEV__` and for builds with `EXPO_PUBLIC_FACE_CHECK=1` (the `preview` profile in `eas.json`).
+
+- **Where:** "Check it's you (optional)" on "Passport read" (against the chip photo just read; the result is kept once the certificate is issued, `src/flow/keepWithCertificate.ts`), and "Check it's you" under Biometric verification on the document screen (against the card photo). Both open `src/app/(main)/flow/face-check.tsx`. Both need a photo, so they show only when the holder chose to keep the passport photo; the check never makes a scan read the photo by itself. If the check ever becomes required, only the first counts.
+- **What is kept:** the outcome only (liveness passed; match, no match or inconclusive; the score; which photo; the date), sealed per certificate like the card photo (`src/face/faceCheckStore.ts` on `src/identity/sealedRecord.ts`). The selfie and the aligned crops are deleted once compared. Removed with the card photo: by turning the photo off in Settings (`turnPhotoOff`), by Delete everything and by replacing the wallet. It changes no level or verdict (passport-reading spec, "Biometric demonstration stays a demonstration").
+- **Model:** OpenCV Zoo's SFace (`face_recognition_sface_2021dec.onnx`, 38MB, Apache 2.0), gitignored in `assets/models/`. `scripts/fetch-face-model.mjs` fetches it from Git LFS media and checks its size and sha256; it runs in the EAS build hook for development and preview builds and skips production. For a local dev build run `node scripts/fetch-face-model.mjs` once.
+- **Native:** `@react-native-ml-kit/face-detection` (Google ML Kit, not open source), `onnxruntime-react-native` (patched for Gradle 9: `wallet/patches/`), `expo-image-manipulator`, `jpeg-js`. They are linked into every build, production included; only the model and the entry points are left out there.
 
 ## Config
 
@@ -119,6 +127,7 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | `EXPO_PUBLIC_CHAIN` | `test` (default) or `main` |
 | `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): the default for Settings > Certifier; without both, no certifier is set until the tester sets one. Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
+| `EXPO_PUBLIC_FACE_CHECK` | `1` turns on the opt-in face check outside dev builds (set for the `preview` profile in `eas.json`). Leave unset in production. |
 | `EXPO_PUBLIC_MASTER_LIST_URL` | Optional, https. Where to fetch a newer signed ICAO master list after install (see Master list). Unset: the bundled list only. |
 
 ## NFC config

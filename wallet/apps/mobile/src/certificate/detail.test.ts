@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentCells, documentChecks, levelSummary } from './detail';
+import { documentCells, documentChecks, faceChecks, levelSummary } from './detail';
 
 const CERTIFIED = {
   givenNames: 'SANNE MARIJKE',
@@ -106,5 +106,36 @@ describe('documentCells', () => {
       { label: 'Type', value: 'Passport' },
       { label: 'Surname', value: 'X' },
     ]);
+  });
+});
+
+describe('faceChecks (opt-in, self-checked on this phone)', () => {
+  const rec = { serial: 's', liveness: 'passed' as const, match: 'match' as const, score: 0.61, source: 'flow' as const, checkedAt: '2026-12-10' };
+
+  it('lists both rows, not checked, when no face check was run', () => {
+    expect(faceChecks(null).map((c) => [c.label, c.status])).toEqual([
+      ['Liveness check', 'notChecked'],
+      ['Face matching', 'notChecked'],
+    ]);
+  });
+
+  it('a match passes both rows and says it was checked on this phone, with the score and date', () => {
+    const [live, match] = faceChecks(rec);
+    expect([live!.status, match!.status]).toEqual(['pass', 'pass']);
+    expect(match!.detail).toMatch(/on this phone/);
+    expect(match!.detail).toContain('0.61');
+    expect(match!.detail).toContain('10 Dec 2026');
+  });
+
+  it('no match fails the row; an inconclusive score is a dash that says so', () => {
+    expect(faceChecks({ ...rec, match: 'no-match', score: 0.2 })[1]!.status).toBe('fail');
+    const unsure = faceChecks({ ...rec, match: 'inconclusive', score: 0.38 })[1]!;
+    expect(unsure.status).toBe('notChecked');
+    expect(unsure.detail).toMatch(/inconclusive/i);
+  });
+
+  it('says which photo it was compared with', () => {
+    expect(faceChecks(rec)[1]!.detail).toMatch(/chip/);
+    expect(faceChecks({ ...rec, source: 'document' })[1]!.detail).toMatch(/kept on this phone/);
   });
 });

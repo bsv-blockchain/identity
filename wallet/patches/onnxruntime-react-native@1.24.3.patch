@@ -1,0 +1,21 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 41b43599a9af6ef1c170047d39db1f3baa6ca682..cf6527c433abec6ee58afc31f30b7522304527fb 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -247,10 +247,9 @@ dependencies {
+     extractLibs "com.microsoft.onnxruntime:onnxruntime-android:latest.integration@aar"
+   }
+ 
+-  if (VersionNumber.parse(REACT_NATIVE_VERSION) < VersionNumber.parse("0.71")) {
+-    extractLibs "com.facebook.fbjni:fbjni:+:headers"
+-    extractLibs "com.facebook.fbjni:fbjni:+"
+-  }
++  // Patched (after the expo-nfc-passport-reader example): this branch bundled fbjni for
++  // React Native < 0.71 and used org.gradle.util.VersionNumber, which Gradle 9 removed, so
++  // evaluating it failed the build. React Native here is 0.86: the branch was unreachable.
+ 
+   // By default it will just include onnxruntime full aar package
+   if (ortExtensionsEnabled) {
+diff --git a/unimodule.json b/unimodule.json
+deleted file mode 100644
+index c2bd3c0f071c0cd1ee9ccc88c7491906aed289d4..0000000000000000000000000000000000000000

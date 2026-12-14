@@ -30,7 +30,7 @@ import { generateKek, generateKekId, openSecret, sealSecret, type SecretName } f
 export type VaultPolicy = 'protected' | 'degraded' | 'dev-plain';
 type SealedName = Exclude<SecretName, 'rootKey' | BlobName>;
 /** Sealed values kept in files rather than the keychain (too large for it). */
-type BlobName = 'portrait';
+export type BlobName = 'portrait' | 'faceCheck';
 type KekRef = { policy: VaultPolicy; alias: string };
 /** `retired`: the weaker alias an upgrade replaced, until its delete is confirmed. */
 type Sentinel = { v: 1; kekId: string; policy: VaultPolicy; alias: string; retired?: KekRef };

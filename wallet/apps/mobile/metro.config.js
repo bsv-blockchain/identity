@@ -6,6 +6,8 @@ const { withNativeWind } = require('nativewind/metro');
 
 const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push('pem');
+// The face check's SFace model (assets/models/*.onnx, gitignored; dev and preview builds only).
+config.resolver.assetExts.push('onnx');
 
 // NativeWind compiles global.css (Tailwind + the prototype's colour variables).
 module.exports = withNativeWind(config, { input: './global.css' });
