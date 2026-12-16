@@ -94,13 +94,19 @@ The spec pins `14e4966`, which does not exist in that repo. `f5f3aea` (current `
 
 ### Master list
 
-The CSCA master list is not committed (ICAO PKD terms; `*.pem` / `*.ml` are gitignored). To get the on-phone issuer check, build it as `masterList.pem` with the reader's `scripts/build-master-list.md` (in `node_modules/expo-nfc-passport-reader`: verify the ICAO `.ml` with `openssl cms -verify … -CAfile ios/assets/icaoMasterListAnchor.pem`, then `python3 scripts/extract-certs.py`), and copy it to `assets/master-list/masterList.pem` before bundling. The same PEM can serve as the certifier's `CSCA_PEM_PATH`.
+The CSCA master list is not committed (ICAO PKD terms; `*.pem` / `*.ml` are gitignored). To get the on-phone issuer check, build it as `masterList.pem` with the reader's `scripts/build-master-list.md` (in `node_modules/expo-nfc-passport-reader`: verify the ICAO `.ml` with `openssl cms -verify … -CAfile ios/assets/icaoMasterListAnchor.pem`, then `python3 scripts/extract-certs.py`), and copy it to `assets/master-list/masterList.pem` before bundling (or run the build hook with `MASTER_LIST_DEPLOY_KEY` set, below). The same PEM can serve as the certifier's `CSCA_PEM_PATH`.
 
-EAS builds get it from the private repo `bsv-blockchain/identity-master-list` (EAS file variables are capped at 4 KiB, and the list is about 1.2 MB). The `eas-build-post-install` hook (`scripts/bundle-master-list.mjs`) clones that repo's default branch over SSH with a read-only deploy key, the EAS file variable `MASTER_LIST_DEPLOY_KEY` (secret, in both the `preview` and `production` environments), trusting only GitHub's published host key. It logs the list repo's commit, checks that every block of `masterList.pem` is an X.509 certificate and that the file holds no private key, then writes it to `assets/master-list/`, logging the certificate and country count. A preview or production build without the key fails; a development build goes on without it. To update the list, push a new one to that repo (its README has the steps); the next build takes it.
+EAS builds get ICAO's signed list (`.ml`) from the private repo `bsv-blockchain/identity-master-list`, at the commit pinned in `scripts/bundle-master-list.mjs` (`LIST_COMMIT`). EAS file variables are capped at 4 KiB, and the list is about 1 MB. The `eas-build-post-install` hook (`scripts/bundle-master-list.mjs`):
 
-After install, `src/flow/masterListRefresh.ts` can fetch a newer list from `EXPO_PUBLIC_MASTER_LIST_URL` (once per launch, at most weekly). It adopts a list only when the reader's `verifyMasterList` confirms ICAO's signature, and only when it holds at least as many certificates as the list in use (the reader reports no date, so a smaller list could be an old one served again). Failures keep the list in use. Off while the URL is unset: where to host ICAO's list is not decided (its terms restrict redistribution).
+- clones that repo over SSH with a read-only deploy key, the EAS variable `MASTER_LIST_DEPLOY_KEY` (secret, in the `preview` and `production` environments), trusting only GitHub's published host key, and deletes its copy of the key after the clone;
+- verifies ICAO's signature against the anchor the reader itself uses (`icaoMasterListAnchor.pem`, the UN CSCA), with `pkijs`, and checks the content type is a CSCA master list;
+- writes only the certificates from the verified content to `assets/master-list/masterList.pem`, logging the certificate and country count.
 
-`src/flow/masterList.ts` passes the adopted list's path, or else the bundled one's, as `masterListPath` to `readPassport`. The `require` is optional (inside `try`, which Metro allows), so a build without the file still bundles: the read then runs without `masterListPath` and the "Passport read" screen says the phone couldn't establish the issuer. The certifier does its own check either way.
+Trust in the bundled list rests on ICAO's signature, not on who can push to the list repo. The phone gets the certificates as a PEM, so the list keeps working after ICAO's list signer certificate expires; a build does not, so the list repo needs a newer `.ml` before then (the current one's signer expires on 22 June 2027). Every build profile but `development` fails without the key. To move to a newer list: add it to the list repo (its README has the steps), then change `LIST_COMMIT` here in a reviewed PR.
+
+There is no refresh after install yet: a newer list ships with a new build. A runtime refresh waits for a decision on where to host ICAO's list, and is to be built on the authenticated manifest in the passport-reading spec ("Trust-root currency"), not on certificate counts.
+
+`src/flow/masterList.ts` passes the bundled list's path as `masterListPath` to `readPassport`. The `require` is optional (inside `try`, which Metro allows), so a build without the file still bundles: the read then runs without `masterListPath` and the "Passport read" screen says the phone couldn't establish the issuer. The certifier does its own check either way.
 
 ### Face check (dev and preview builds only)
 
@@ -128,7 +134,6 @@ Runtime (`EXPO_PUBLIC_*`, inlined by Metro):
 | `EXPO_PUBLIC_CERTIFIER_URL` | Optional (with the identity key below): the default for Settings > Certifier; without both, no certifier is set until the tester sets one. Certifier base URL. Must be HTTPS on a public hostname: `@bsv/sdk` (`validateAcquireIssuanceCertificateArgs`) accepts only an `https://` URL with a public DNS hostname for certificate issuance: no `localhost`, IP or LAN address. Verify would work over http, but the certificate step fails before sending (`WERR_INVALID_PARAMETER`). For a local certifier use a tunnel, e.g. `cloudflared tunnel --url http://localhost:8080` (traffic then passes through Cloudflare: synthetic test passports only). |
 | `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` | Optional, with the URL above. Certifier compressed public key (hex) |
 | `EXPO_PUBLIC_FACE_CHECK` | `1` turns on the opt-in face check outside dev builds (set for the `preview` profile in `eas.json`). Leave unset in production. |
-| `EXPO_PUBLIC_MASTER_LIST_URL` | Optional, https. Where to fetch a newer signed ICAO master list after install (see Master list). Unset: the bundled list only. |
 
 ## NFC config
 

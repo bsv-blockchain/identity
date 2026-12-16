@@ -13,17 +13,6 @@ export function chain(): Chain {
 // Settings > Testing choice: see src/platform/certifierStore.ts.
 
 /**
- * Where to fetch a newer signed CSCA master list after install (src/flow/masterListRefresh.ts),
- * or null to rely on the list bundled at build time. https only. Unset until hosting is decided.
- */
-export function masterListUrl(): string | null {
-  const u = process.env.EXPO_PUBLIC_MASTER_LIST_URL;
-  if (u === undefined || u === '') return null;
-  if (!u.startsWith('https://')) throw new Error('EXPO_PUBLIC_MASTER_LIST_URL must be an https URL');
-  return u;
-}
-
-/**
  * The opt-in face check (src/face): dev builds, and preview builds via EXPO_PUBLIC_FACE_CHECK=1
  * (eas.json). Off in production until its match bands are calibrated and it is cleared; those
  * builds also leave the model out (scripts/fetch-face-model.mjs).
