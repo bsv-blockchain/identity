@@ -21,7 +21,7 @@ describe('bundleMasterList (EAS build hook)', () => {
     expect(r).toEqual({ bundled: true, certificates: COUNT, countries: ['UT'] });
   });
 
-  it('copies a list given as a path (an EAS file variable)', () => {
+  it('copies a list given as a path (the file in the cloned list repo)', () => {
     const { d, dest } = dir();
     const src = join(d, 'secret.pem');
     writeFileSync(src, FIXTURE);
@@ -30,8 +30,8 @@ describe('bundleMasterList (EAS build hook)', () => {
   });
 
   it('fails a preview or production build without a list, and skips a development build', () => {
-    expect(() => bundleMasterList({ value: undefined, profile: 'production', dest: dir().dest })).toThrow(/MASTER_LIST_PEM/);
-    expect(() => bundleMasterList({ value: '', profile: 'preview', dest: dir().dest })).toThrow(/MASTER_LIST_PEM/);
+    expect(() => bundleMasterList({ value: undefined, profile: 'production', dest: dir().dest })).toThrow(/MASTER_LIST_DEPLOY_KEY/);
+    expect(() => bundleMasterList({ value: '', profile: 'preview', dest: dir().dest })).toThrow(/MASTER_LIST_DEPLOY_KEY/);
     const { dest } = dir();
     expect(bundleMasterList({ value: undefined, profile: 'development', dest })).toEqual({ bundled: false });
     expect(existsSync(dest)).toBe(false);
