@@ -240,3 +240,20 @@ export function frameQuality(face: Face): number {
   // Frontality dominates: pose hurts an embedding more than expression does.
   return frontal * 3 + eyes * 2 + size * 2 + neutral;
 }
+
+/**
+ * Keeps the better candidate for the frame compared with the passport photo, considering only
+ * frames taken once the last challenge is under way. Without that, a printed photo of the
+ * holder shown front-on before the challenges would outscore every live frame and be the one
+ * compared, while the holder's own face did the challenges. Returns the frame to keep; the
+ * caller discards whichever it no longer holds.
+ */
+export function pickComparisonFrame<T>(
+  best: { item: T; score: number } | null,
+  candidate: { item: T; face: Face },
+  progress: { index: number; total: number }
+): { item: T; score: number } | null {
+  if (progress.index < progress.total - 1) return best;
+  const score = frameQuality(candidate.face);
+  return best === null || score > best.score ? { item: candidate.item, score } : best;
+}

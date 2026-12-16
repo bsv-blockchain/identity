@@ -187,7 +187,7 @@ export function faceChecks(rec: FaceCheckRecord | null): DocCheck[] {
   const outcome = FACE_OUTCOME[rec.match];
   const match: DocCheck = { label: 'Face matching', status: outcome.status, detail: `${outcome.text} ${score}` };
   return [
-    { label: 'Liveness check', status: 'pass', detail: `A live face completed the challenges, on this phone on ${when}. It resists photos and replayed videos, not masks.` },
+    { label: 'Liveness check', status: 'pass', detail: `A live face completed the challenges, on this phone on ${when}, and the face compared was taken during the last one. A test check: a photo shown before the challenges isn't the one compared, but it doesn't rule out a photo swapped in during them, a replayed video or a mask.` },
     match,
   ];
 }

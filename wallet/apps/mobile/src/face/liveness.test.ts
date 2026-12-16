@@ -7,6 +7,7 @@ import {
   frameProblem,
   frameQuality,
   missingSignal,
+  pickComparisonFrame,
   randomChallenges,
   startChallenge,
   type ChallengeKind,
@@ -255,5 +256,29 @@ describe('frameQuality', () => {
 
   it('prefers a neutral expression, closer to how a passport portrait is taken', () => {
     expect(frameQuality(face())).toBeGreaterThan(frameQuality(face({ smilingProbability: 0.95 })));
+  });
+});
+
+describe('pickComparisonFrame', () => {
+  const total = 3;
+  // A printed photo held up first: front-on, eyes open, so it scores higher than any live frame.
+  const printed = face({ leftEyeOpenProbability: 1, rightEyeOpenProbability: 1, smilingProbability: 0 });
+  const live = face({ rotationY: 8, leftEyeOpenProbability: 0.8, rightEyeOpenProbability: 0.8, smilingProbability: 0.2 });
+
+  it('never takes a frame from before the last challenge, however good', () => {
+    let best: ReturnType<typeof pickComparisonFrame<string>> = null;
+    for (const index of [0, 0, 1]) best = pickComparisonFrame(best, { item: 'printed', face: printed }, { index, total });
+    expect(best).toBeNull();
+    best = pickComparisonFrame(best, { item: 'live', face: live }, { index: 2, total });
+    best = pickComparisonFrame(best, { item: 'printed', face: printed }, { index: 1, total });
+    expect(best?.item).toBe('live');
+  });
+
+  it('keeps the better frame once the last challenge is under way', () => {
+    const worse = face({ rotationY: 25 });
+    let best = pickComparisonFrame<string>(null, { item: 'worse', face: worse }, { index: 2, total });
+    best = pickComparisonFrame(best, { item: 'live', face: live }, { index: 2, total });
+    best = pickComparisonFrame(best, { item: 'worse again', face: worse }, { index: 2, total });
+    expect(best?.item).toBe('live');
   });
 });

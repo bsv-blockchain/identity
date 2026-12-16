@@ -19,8 +19,8 @@ import {
   advanceChallenge,
   CHALLENGE_PROMPTS,
   frameProblem,
-  frameQuality,
   missingSignal,
+  pickComparisonFrame,
   randomChallenges,
   startChallenge,
   type ChallengeState,
@@ -145,7 +145,7 @@ export function FaceLiveness({
 
   // Best frame so far. A ref because the capture loop compares against it without
   // needing a re-render, and because it owns a file that must be cleaned up.
-  const best = useRef<{ result: LivenessResult; score: number } | null>(null);
+  const best = useRef<{ item: LivenessResult; score: number } | null>(null);
   const settled = useRef(false);
   /** Consecutive frames with no face, used to trigger the one-off probe. */
   const misses = useRef(0);
@@ -157,7 +157,7 @@ export function FaceLiveness({
       active.current = false;
       // Abandoned attempt: do not leak the retained frame.
       if (!settled.current) {
-        discard(best.current?.result.uri);
+        discard(best.current?.item.uri);
         best.current = null;
       }
     };
@@ -246,20 +246,20 @@ export function FaceLiveness({
         return false;
       }
 
-      // Retain the best frame seen during the whole attempt, not just at the end:
-      // the moment a challenge completes the subject may be mid-blink or turned.
-      const score = frameQuality(face);
-      if (!best.current || score > best.current.score) {
-        discard(best.current?.result.uri);
-        best.current = {
-          score,
-          result: {
-            uri: normalised.uri,
-            face,
-            imageWidth: normalised.width,
-            imageHeight: normalised.height,
-          },
-        };
+      // Retain the best frame from the last challenge on, not just the final one: the moment
+      // a challenge completes the subject may be mid-blink or turned. Earlier frames are never
+      // candidates (pickComparisonFrame), so a photo shown before the challenges can't be compared.
+      const picked = pickComparisonFrame(
+        best.current,
+        {
+          item: { uri: normalised.uri, face, imageWidth: normalised.width, imageHeight: normalised.height },
+          face,
+        },
+        { index: progress.current.index, total: progress.current.challenges.length }
+      );
+      if (picked !== best.current) {
+        discard(best.current?.item.uri);
+        best.current = picked;
         keep = true;
       }
 
@@ -296,7 +296,7 @@ export function FaceLiveness({
         return false;
       }
       settled.current = true;
-      onPassed(chosen.result);
+      onPassed(chosen.item);
       return true;
     } finally {
       // The raw capture is never retained; the normalised one is, when it is the best so
