@@ -63,11 +63,9 @@ bindings; `s`-alone presentations; and attempted device self-authorization
 
 The suite MUST reject: unrelated destination credentials, same-tag commitments
 without an authorized transition, wrong old accounts, stale/forged receipts,
-occupied destinations, and unauthorized destination devices — and for replay,
-it asserts **double-effect** as the failure: a second submission that effects
-a second durable transition, whatever the deployment's pinned second-response
-behavior (`replay` rejection or idempotent completed-transition return)
-(Spec §21.2, §8.10).
+occupied destinations, unauthorized destination devices, and replay: a second
+submission of the same handover MUST be rejected as `replay`, and a second
+durable transition is a failure in its own right (Spec §21.2, §8.10).
 
 #### Scenario: Malformed handover refused (not replay coverage)
 
@@ -228,12 +226,11 @@ revisions). A green self-generated run is not conformance.
 - **WHEN** the identical valid handover request is submitted twice — including
   a concurrent-delivery variant — to a stateful verifier
 - **THEN** **exactly one durable account transition** is asserted in both the
-  sequential and the concurrent case, and the second response is the
-  deployment's single pinned behavior: rejected as `replay`, or an
-  idempotent return of the already-completed transition (the expected
-  response is a named vector field, not an implementation choice at test
-  time) — proving replay semantics rather than rejection of malformed
-  bytes (replaces the earlier nonce-removal scenario).
+  sequential and the concurrent case, and the second response is rejected
+  as `replay` — the vector expects rejection, and a status read is a
+  separate request, never a resubmitted proof — proving replay semantics
+  rather than rejection of malformed bytes (replaces the earlier
+  nonce-removal scenario).
 
 #### Scenario: Verifier-policy negatives travel in the corpus
 

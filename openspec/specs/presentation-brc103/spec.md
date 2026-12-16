@@ -38,7 +38,8 @@ Because the SDK `initialRequest` carries identity key, nonce, protocol version,
 message type and requested certificates with the signature arriving only in
 the response, an asserted DID plus initial nonce cannot authenticate the RP
 pre-context. The first message is therefore a normative **signed
-pre-handshake authRequest**: a canonically encoded request object (target
+pre-handshake authRequest**: a canonically encoded request object (encoding
+OPEN, see below; target
 endpoint, session nonce, expiry, requested certificates/predicates, purpose)
 signed by a verification method **listed under the
 `authentication` purpose** in the
@@ -52,18 +53,19 @@ key IS holder-derived identification — the consent sheet MUST be shown and
 approved **before** the `initialRequest` is sent, naming `Q_RP` as part of
 what the RP will learn. The handshake is bound to the preflight as follows:
 the extended `initialRequest` carries
-`boundAuthRequest = SHA-256(exact authRequest bytes)` **inside the canonically
-serialized signed payload**, and the handshake signature covers that
-serialization together with both session nonces — signing input
-`bsv-brc-bind-v1 ‖ initiatorNonce ‖ responderNonce ‖ boundAuthRequest`
-canonically framed — so the binding bytes are the authenticated handshake
-signature's own input, not an unauthenticated extension. **Session reuse
+`boundAuthRequest = SHA-256(exact authRequest bytes)` (the `initialRequest`
+itself is unsigned), and the RP's handshake **response** signature covers
+`boundAuthRequest` together with both session nonces — signing input
+`bsv-brc-bind-v1 ‖ initiatorNonce ‖ responderNonce ‖ boundAuthRequest` —
+so the binding bytes are the authenticated response signature's own input,
+not an unauthenticated extension (encoding OPEN, see below). **Session reuse
 (SDK skips the handshake) requires per-request binding:** a subsequent RP
 authRequest on an established session is authorized only by (a) a fresh
 handshake with a new `boundAuthRequest`, or (b) a signed per-request binding
 token — signing input `bsv-brc-rebind-v1 ‖ sessionId ‖
 SHA-256(exact authRequest bytes) ‖ nonce ‖ expiry`, signed by the RP's
-session-authenticated `authentication` key and verified before consent.
+`did:bsv` `authentication` key that signed the original authRequest (the key
+the session `identityKey` is bound to) and verified before consent.
 **Delivery ordering is normative:** the presentation (ZK proof or BRC-52
 keyring — general messages, which the SDK sends only on an established
 authenticated session) leaves the device **after** handshake verification
@@ -79,7 +81,9 @@ authenticated (Spec §14.2).
   general message over the authenticated session
 - **THEN** a fixture of the complete transcript, verified by a peer
   implementation independent of this repo, validates end to end and is the
-  reference positive case for the capability.
+  reference positive case for the capability — once the extension encoding
+  is pinned (OPEN below); until then the independent-peer run is recorded
+  `missing (external corpus pending)`.
 
 #### Scenario: Declined request sends zero holder-derived bytes
 
@@ -116,13 +120,48 @@ authenticated (Spec §14.2).
 #### Scenario: Assertion-only key and digest mismatch are refused pre-session
 
 - **WHEN** (a) the authRequest is signed by a method that is listed in the
-  RP's DID document but appears only under `assertionMethod`, and (b) a
-  correctly signed handshake carries a `boundAuthRequest` that does not hash
-  the authRequest bytes the wallet verified
+  RP's DID document but appears only under `assertionMethod`, and (b) the
+  RP's handshake response signature verifies but covers a `boundAuthRequest`
+  that does not hash the authRequest bytes the wallet verified
 - **THEN** both attempts fail **before handshake completion**: (a) with
   `E_RP_AUTH` naming the missing `authentication` purpose, (b) with
   `E_AUTHBIND_MISMATCH`, and in neither case has any credential, proof, or
   holder-derived general message left the device.
+
+### Requirement: RP session key bound to the authenticating DID key
+
+The wallet SHALL verify that the RP's handshake `identityKey` is bound to the
+`did:bsv` `authentication` key that signed the authRequest: it is that listed
+key, or it carries a certification signed by that key in the OPEN encoding
+below. Otherwise the wallet MUST abort with `E_RP_AUTH` before any
+presentation, so a relay cannot forward a genuine authRequest under its own
+key (Spec §14.4, §14.5).
+
+#### Scenario: Relayed authRequest under another key fails
+
+- **WHEN** a relay fetches a genuine authRequest signed by the RP's DID
+  authentication key, forwards it, and completes the handshake under its own
+  `identityKey`, with a valid response signature over both nonces and
+  `boundAuthRequest`
+- **THEN** the wallet aborts with `E_RP_AUTH` because the session key is
+  neither the authenticating key nor certified by it, and no presentation or
+  keyring leaves the device.
+
+### Requirement: OPEN — Handshake binding extension encoding
+
+The authRequest object encoding, the `bsv-brc-bind-v1` and
+`bsv-brc-rebind-v1` tags (absent from the G.2 tag registry), the signing-input
+framing and the session-key certification form are not pinned with vectors.
+Until they are, the extension is unavailable for interoperable use:
+capability declarations MUST NOT list BRC-103 presentation that relies on it
+as interoperable (Spec §14.4, G.2).
+
+#### Scenario: Unpinned extension stays off the interoperable surface
+
+- **WHEN** a build ships before the extension encoding is pinned with vectors
+- **THEN** its capability declaration marks BRC-103 presentation unavailable
+  for interoperable use, and the release record shows the extension's
+  vectors `missing (external corpus pending)`.
 
 ### Requirement: Relationship key as session identity
 

@@ -708,3 +708,36 @@ warnings (baseline unchanged); structure and links clean.
   and companion repo were unreachable during the round-2 review).
 - OpenSpec CLI strict validation + archive rehearsal — task 1.6 environment;
   `skip_specs: true` metadata in place.
+
+## Round 16: 2026-12-07 whole-package review (Claude + Codex)
+
+Direct corrections of the v2.6 baseline where it contradicted the normative
+whitepaper (the baseline label stays v2.6). Fixes to the unarchived change
+`add-pq-hybrid-key-agreement` stay in that change folder. Round 15's item 4
+(declined-QR capture permits the `access_denied` POST) had not landed in
+`consent-and-privacy`; it lands here as finding 11. Whitepaper §8.12 and §23
+were edited in the same PR (hybrid gate: combiner and per-relationship
+derivation, plus the BRC-2 extension for the BRC-2 row).
+
+| Finding | Resolution | Where |
+|---|---|---|
+| 1 verifier-chosen `refDate` bounded only to 1850..2100; "admissible reference-date policy" cited but undefined | Policy defined once: refuse a `refDate` beyond a declared tolerance from the corrected clock, and per `pid` a moved cutoff inside the tolerance window | `zk-presentations` new requirement; pointers in `personhood-commitment`, `passport-reading` |
+| 2 BBS to SD-JWT routed through G.R2 | §19.1 multi-format issuance over the claims only; `s`, `n`, `holderBinding` never reach the SD-JWT issuer | `credentials` |
+| 3 P0 refused ordinary control-key rotation (`E_ROTATION_LOCKED`) though nothing is stranded (§7.4) | Refusal removed at P0; the updater-build pause until re-issue stays | `device-management` requirement + 2 scenarios |
+| 4 `n` byte canonicalisation stated as normative | Marked OPEN (G.7/G.R8): a proposal until the circuit pin, the bundle governs; inputs, DG1 sourcing and cross-check stay normative | `passport-reading`; `tasks.md` 3.3 |
+| 5 idempotent "completed" answer to a replayed handover | RP rejects replay; lost replies use a separate status read; vector expects rejection | `recovery-and-migration` diagram + scenario; `conformance-and-benchmarks` requirement + scenario; `tasks.md` 5.4 |
+| 6 RP handshake `identityKey` not bound to the DID key that signed the authRequest | New requirement: the key is that authentication key or certified by it, else `E_RP_AUTH`; relay scenario | `presentation-brc103` |
+| 7 "signed" `initialRequest` vs unsigned SDK message; unpinned bind/rebind encoding | Binding sits in the RP's response signature; extension encoding OPEN and unavailable for interoperable use until pinned | `presentation-brc103`; README; `tasks.md` 4.1 |
+| 8 Open-items table missing two G.7 items | Rows added: registry/issuer split + eviction install path; generator-DST procedure question; OPEN requirements added in capabilities 3, 6, 7, 13 | README |
+| 9 hybrid gate defined differently across the PQ change | Fixed in the change folder, not the baseline | `changes/add-pq-hybrid-key-agreement/` |
+| 10 claim-level disclosure from a self-issued VC read as attested | Self-asserted unless DG bytes are revalidated or a ZK proof covers the evidence; verifiers MUST NOT treat it as attested | `credentials` |
+| 11 declined OID4VP capture excluded the `access_denied` error POST | Error response required and enumerated; capture without it fails | `consent-and-privacy` |
+| build `tasks.md:9` pointer named only four PQ-touched tasks | Pointer also names 3.8, 4.3, 4.12, 5.1 | `tasks.md` |
+| N1 (re-review): reference-date policy still allowed threshold, date-bound and failed-proof probing | Split into "Admissible birth-date predicate form" (integer-year `age_over_k`/`age_under_k` only; date-bound predicates refused) and "Admissible reference-date policy" (one `refDate` per `pid` and attribute per window, recorded even when no proof is delivered; window at least twice the tolerance) | `zk-presentations`; pointer in `personhood-commitment` |
+| N2 (re-review): BRC-2-extension gate named keyrings only | Gate covers the BRC-2 row (keyrings and BRC-103 payloads) everywhere | change folder; README |
+| Re-review P2s (baseline) | BRC-103: response-signature case (b), OPEN pointer on the authRequest encoding, rebind token signed by the DID authentication key; BRC-103 marked not interoperable until the binding encoding is pinned (app-architecture declaration, README Phase 0, tasks 4.12/6.2); handover status read specified; Tier-1-only BBS to SD-JWT unavailable; decline diagram names the `access_denied` response | `presentation-brc103`, `app-architecture`, `recovery-and-migration`, `credentials`, `consent-and-privacy`, README, `tasks.md` |
+| README P2s on the PQ rows | Carve-out limited to dependent claims (hybrid TLS and symmetric paths do not wait, `did:bsv` stays available, G.8 no gate); CDD gate names both pins; conformance added to affected set | README |
+
+Post-fix gates (after the re-review fixes): `validate --all` 17/17; strict
+0 errors, 66 long-text warnings (same requirements as at HEAD); recovery and
+consent diagrams parse; archive rehearsal of the change applies cleanly.

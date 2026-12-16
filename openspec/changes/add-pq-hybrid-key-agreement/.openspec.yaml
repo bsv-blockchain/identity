@@ -1,0 +1,9 @@
+# Change metadata (OpenSpec change-metadata contract, same shape as
+# build-rn-identity-wallet/.openspec.yaml). This change carries spec deltas,
+# so skip_specs is not set.
+schema: spec-driven
+created: 2026-12-07
+goal: Mirror whitepaper §8.12 (hybrid key agreement) and the post-quantum limits into the wallet spec pack.
+affected_areas:
+  - wallet-app
+  - conformance

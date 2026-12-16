@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-07: post-quantum scoped update
+
+Prompted by an external post-quantum handoff that proposed replacing the whole credential suite. This update adopts the parts that hold up and records why the rest was not adopted. Most of the whitepaper's encryption paths named no algorithm, and §20.8 covered signatures and pseudonyms but not recorded ciphertext.
+
+| Item | Change | Where |
+|---|---|---|
+| Key agreement | New §8.12: BSV-native public-key encryption paths use hybrid key agreement, their ECDH combined with ML-KEM-768 (FIPS 203), with 256-bit symmetric keys. It sets rules for the combiner inputs, per-relationship ML-KEM keys, authentication, downgrade and retention, and a declared classical transition until the construction is pinned. A path table covers BRC-2 keyrings, BRC-103 without TLS, device and proving-device channels, recovery, CDD shares and resolution ciphertext, TLS (`X25519MLKEM768`, RFC 10024), mdoc sessions and OpenID4VP response encryption. The secp256k1 combiner, a hybrid BRC-2 extension and the ML-KEM `keyAgreement` method type are open. CDD recipient keys and receipts now carry both keys. | §8.1, §8.9, §8.12, §10.10, §19.2, §21.2, B.2, C.6, G.7 |
+| Residual limits | §20.8 now lists post-quantum exposure: recorded ciphertext and `pid` linkage (the two that use recorded data), BBS credential forgery and recovery of device secrets, DID takeover (the control keys sit in `did:bsv` locking scripts), forgeable passport and ECDSA issuer signatures, and forgery of relationship and transaction keys. | §20.8 |
+| Successor suite | New G.8, a research track beside the BBS suite and not a release gate: hash-based `pid` with a 256-bit secret, one issuer-wide credential root, Merkle allowlists, transparent hash-based proofs, coordination with Mandala, and entry criteria. | G.7, G.8, §23 |
+| DID control | New draft proposal for the `did:bsv` method owner: WOTS+ one-time and SLH-DSA locks with sighash binding through OP_PUSH_TX, `SIGHASH_ALL|ANYONECANPAY` signing so a double-spent fee input cannot burn a one-time key (`SINGLE` is rejected because it allows splicing), per-party SLH-DSA fallback keys, an interim hashed-key option, migration and open measurements. | docs/proposals/did-bsv-pq-control.md |
+
+Not adopted from the handoff:
+- replacing BBS outright, which would end the Mandala shared-suite profile;
+- per-batch SLH-DSA roots shown in presentations, which narrow the anonymity set to a batch and link presentations;
+- a 256-bit secret claimed for four M31 elements, which hold 124 bits;
+- the claim of a CIR 2026/1731 transition window for ES256K, which the act does not contain;
+- treating Tier-1 enrolment as post-quantum, although passport signatures stay classical;
+- moving BRC-103 keys to ML-DSA "without breaking BRC-100", which would need a new BRC;
+- unmeasured mobile proving figures.
+
+The technical paper, summary and README carry matching text. §8.12 was tightened after the openspec sync: retention applies to parties that archive data, the downgrade rule binds only keys published under the pinned suite, a row covers holder data export, and the transition waits for the per-relationship key derivation as well as the combiner.
+
+| Item | Change | Where |
+|---|---|---|
+| openspec sync | New OpenSpec change `add-pq-hybrid-key-agreement` carries the §8.12 requirements as spec deltas; the v2.6 baseline gains them on archive. | openspec/changes/add-pq-hybrid-key-agreement |
+| openspec review | Whole-package review (Claude and Codex, refuted both ways) found 11 P1s in the baseline and change folder, plus two more in the re-review; all fixed and listed as Round 16 in openspec/REVIEW-INTEGRATION.md. Among them: a verifier-chosen reference date that leaked the birth date, an RP handshake key not bound to its DID, handover replay accepted, Phase-0 key rotation refused, and invented encodings now marked OPEN. | openspec/specs, openspec/README.md |
+
+This pass adds no implementation, vectors or measurements.
+
 ## 2026-11-15: BLS12-381/BBS suite alignment with Mandala
 
 Moved the privacy layer onto the cryptographic suite of the Mandala stablecoin's Phase 2 credential layer, so one wallet can hold identity and Mandala credentials under the same primitives. The new normative Appendix G holds the suite, the credential type table, the relations and the open items; §§8-13 keep their capabilities and point to it. The relations are stated; most constructions remain open release gates.

@@ -224,7 +224,9 @@ become a conservative-positive mode (monotone in date: positive iff ALL
 candidates qualify, ⇔ `enc(max) ≤ cutoff`; otherwise indeterminate) once the
 G.R4 interval construction is pinned, and until then
 MUST be declared unavailable, never approximated; the admissible
-reference-date policy window; and the leap-day conventions, which bind in **both
+reference-date policy window (defined once in `zk-presentations`, "Admissible
+reference-date policy" and "Admissible birth-date predicate form"; tolerance
+and window length are declared deployment parameters); and the leap-day conventions, which bind in **both
 directions**: a Feb-29 birthday resolves its anniversary to Mar-01 in
 non-leap reference years, AND a computed age cutoff `refDate − k·y` landing
 on Feb-29 of a non-leap birth-year resolves BACKWARD to Feb-28 — rolling
@@ -245,3 +247,17 @@ implemented ad hoc (review finding 9).
   same root secret
 - **THEN** every published vector matches byte-for-byte, and a build passing
   only its own generated fixtures fails CI on the shared vector file.
+
+### Requirement: OPEN — Generator DST procedure
+
+Whether G.2's per-type, per-position generator DSTs (`BSV-CRED-V1-<TYPE>-H<i>`)
+replace or parameterize the BBS drafts' own generator procedure is open
+(G.7). Until it is pinned with vectors, the wallet MUST take generators only
+from the pinned suite bundle and MUST mark BBS modes unavailable for
+interoperable use (Spec G.2, G.7).
+
+#### Scenario: Generators come only from the bundle
+
+- **WHEN** a build ships before the generator procedure is pinned
+- **THEN** no generator is derived locally, and the capability declaration
+  marks BBS modes unavailable for interoperable use.

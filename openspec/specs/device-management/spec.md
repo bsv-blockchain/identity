@@ -143,13 +143,11 @@ In builds that issue `device-auth` credentials (updater present, P1),
 canonical B.4 rule, and the wallet refreshes credentials for the devices the
 new version authorizes before further presentations. In linkable P0 builds
 no `device-auth` credentials exist at all (task 5.1 assigns the updater to
-P1), so device-list updates — provisioning and revocation, the ordinary P0
-flows — are pure DID-document method operations that complete with nothing
-to re-issue; what a P0 control-key change WOULD strand is presentation
-authority itself, so the wallet MUST block presentations after a control-key
-change instead of proceeding stale, and MUST refuse the
-ordinary rotation before it strands the holder (`E_ROTATION_LOCKED` until
-the updater ships); emergency rotation of a compromised key is attempted
+P1), so device-list updates and control-key rotations alike are pure
+DID-document method operations that complete with nothing to re-issue:
+rotation leaves `s` and `holderBinding` unchanged and strands nothing, so the
+wallet MUST NOT refuse an ordinary rotation and presentations continue
+(Spec §7.4); emergency rotation of a compromised key is attempted
 immediately and MAY NOT be refused by wallet policy, but it still executes
 only once the method-required subject+controller signatures are collected —
 if the second signer is unreachable the wallet performs the strongest
@@ -164,14 +162,15 @@ key (Spec §10.6, B.4; `did-bsv` dual-signature rule).
 - **THEN** the wallet pauses proving until its `device-auth` credential is
   re-issued under the new document version.
 
-#### Scenario: P0 rotation guard
+#### Scenario: P0 rotation proceeds
 
 - **WHEN** a P0 linkable build without the updater is asked to rotate a
   control key after issuance, and separately when the key is compromised
-- **THEN** the ordinary rotation is refused with `E_ROTATION_LOCKED` naming
-  the P1 updater as its completion path, while the emergency rotation is
-  executed at once when both method-required signatures are obtainable —
-  marking device credentials stale pending refresh — and when the second
+- **THEN** the ordinary rotation completes as a DID update under both
+  method-required signatures and presentations continue with nothing to
+  refresh, while the emergency rotation is
+  executed at once when both method-required signatures are obtainable,
+  and when the second
   signer is unreachable, the wallet takes the strongest fallback **that is
   signature-complete in the CURRENT state**: where a single-signer-capable
   action exists it performs it, and in a 2-of-2 state where neither a device
@@ -185,8 +184,7 @@ key (Spec §10.6, B.4; `did-bsv` dual-signature rule).
 - **THEN** both flows complete as ordinary DID updates — in a linkable P0
   build there are no device-auth serials to invalidate, so nothing else
   changes beyond device-authorization re-resolution at verifiers — no
-  presentation is blocked and `E_ROTATION_LOCKED` never fires, because no
-  control key changed
+  presentation is blocked
 
 ### Requirement: Designated proving device mode
 

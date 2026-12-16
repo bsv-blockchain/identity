@@ -18,7 +18,7 @@ flowchart LR
   SHEET --- WHY["Why: stated purpose · retention period"]
   SHEET --- LIMITS["Known links: BSV-native flow - this RP sees your pid again; native-claim flow - no pid ships; issuer key visible until issuer-hiding ships"]
   SHEET -->|Approve| DISC["Persist approved disclosure intent (pre-send)\nthen disclose → C.5 receipt\n(may hash-anchor)"]
-  SHEET -->|Decline| NONE["Zero bytes out · E_CONSENT_DECLINED"]
+  SHEET -->|Decline| NONE["No holder-derived bytes out · OID4VP: the access_denied error response only · E_CONSENT_DECLINED"]
 ```
 
 ## Requirements
@@ -72,14 +72,18 @@ holder-derived outbound MAY be the handshake `initialRequest` itself and need
 not wait for the credential payload. The sheet MUST show, before any such
 outbound: the authenticated RP identity, its accreditation status (Trusted
 List / accredited-issuer reference where resolvable), the requested
-predicates/attributes, the stated purpose, and any retention period supplied
+predicates/attributes, the stated purpose, and any retention period supplied.
+A declined OID4VP request MUST be answered with the protocol's error response
+(`error=access_denied`) to the verifier, which carries no holder-derived byte
 (Spec §14.5, §15.1).
 
 #### Scenario: Declined QR flow discloses nothing
 
 - **WHEN** a cross-device QR OID4VP flow is declined at the sheet
-- **THEN** a capture of the session shows only request-object fetches and RP
-  identity verification, with zero holder-derived bytes outbound (tested).
+- **THEN** a capture of the session shows only request-object fetches, RP
+  identity verification and the required OID4VP error response
+  (`access_denied`) to the verifier, with zero holder-derived bytes outbound
+  (tested); a capture without that error response fails the test.
 
 #### Scenario: EU-only verifier is representable in a receipt
 

@@ -1,6 +1,6 @@
 # Critical assessment of the Privado / Billions review
 
-Assessed: 11 September 2026. Input: [downloaded review](claude-code-review-privado-billions.md).
+Assessed: 11 September 2026. Input: [downloaded review](https://github.com/bsv-blockchain/identity/blob/1d53753632c2d1e93b178b5a753830a5456ea54b/claude-code-review-privado-billions.md), removed from the tree in commit be989cd.
 
 Follow-up: the documentation changes were applied on 11 September 2026 after user approval. The assessment below describes the pre-edit source snapshot; [CHANGELOG.md](CHANGELOG.md) records dispositions, and the [reuse record](docs/adr/0001-private-credential-reuse.md) and [evidence plan](docs/identity-evidence-plan.md) track pending engineering work. No implementation results or external acceptance are implied.
 

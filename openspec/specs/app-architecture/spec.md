@@ -89,7 +89,10 @@ and its benchmark results (review finding 2).
 
 - **WHEN** a BRC-103 verifier probes the wallet's capabilities
 - **THEN** the response enumerates implemented modes only (e.g.
-  `linkable-sdjwt`, `brc52-keyring`) and omits `zk-presentation` until Phase-1.
+  `linkable-sdjwt`, `brc52-keyring`) and omits `zk-presentation` until Phase-1,
+  and it flags every BRC-103 surface, `brc52-keyring` over BRC-103 included,
+  as unavailable for interoperable use until the handshake-binding encoding
+  is pinned (`presentation-brc103`).
 
 ### Requirement: Custody profile declaration
 
