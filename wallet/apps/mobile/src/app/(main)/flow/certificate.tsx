@@ -32,7 +32,8 @@ export default function Certificate() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const { read, did } = getFlow();
+    // Captured once: Android back can clear the flow while issuance is still running.
+    const { read, did, faceCheck } = getFlow();
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
@@ -48,7 +49,7 @@ export default function Certificate() {
               .serialNumber,
         });
         // The certificate is in the wallet: keep the card photo and any face check result with it.
-        if (r.ok) await keepWithCertificate(r.serial, getFlow());
+        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
         if (cancelled) return;
         if (r.ok) setSerial(r.serial);
         else setError(r.title);

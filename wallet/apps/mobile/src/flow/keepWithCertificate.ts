@@ -9,11 +9,15 @@ import type { FlowState } from './useFlowStore';
  * this read. A newer certificate
  * without a face check removes the older result. Best effort: a failure here leaves the card
  * with initials or no face check row, never a failed issuance.
+ *
+ * Callers pass the flow as it was when issuance started. No read means the flow was cleared
+ * meanwhile, and then nothing is kept or removed: an empty flow is not "no photo".
  */
 export async function keepWithCertificate(
   serial: string,
   flow: { read: { originalFacePhoto?: string } | null; faceCheck: FlowState['faceCheck'] }
 ): Promise<void> {
+  if (flow.read === null) return;
   await keepPortrait(serial, flow.read?.originalFacePhoto).catch(() => undefined);
   const fc = flow.faceCheck;
   await (fc === null

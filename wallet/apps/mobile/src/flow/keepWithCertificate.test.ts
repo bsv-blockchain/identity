@@ -29,6 +29,11 @@ describe('keepWithCertificate', () => {
     expect(h.calls[1]).toEqual(['no face']);
   });
 
+  it('touches nothing when the flow was cleared before issuance finished (Android back during issuance)', async () => {
+    await keepWithCertificate('s9', { read: null, faceCheck: null });
+    expect(h.calls).toEqual([]);
+  });
+
   it("keeps no photo when the holder didn't choose to keep it, and removes an older one", async () => {
     h.choice = 'skip';
     await keepWithCertificate('s9', { read: { originalFacePhoto: 'JPEG' }, faceCheck: null });
