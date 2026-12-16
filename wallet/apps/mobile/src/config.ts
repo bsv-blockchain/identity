@@ -11,3 +11,12 @@ export function chain(): Chain {
 
 // The certifier (EXPO_PUBLIC_CERTIFIER_URL / _IDENTITY_KEY) is only the default for the
 // Settings > Testing choice: see src/platform/certifierStore.ts.
+
+/**
+ * The opt-in face check (src/face): dev builds, and preview builds via EXPO_PUBLIC_FACE_CHECK=1
+ * (eas.json). Off in production until its match bands are calibrated and it is cleared; those
+ * builds also leave the model out (scripts/fetch-face-model.mjs).
+ */
+export function faceCheckEnabled(): boolean {
+  return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_FACE_CHECK === '1';
+}

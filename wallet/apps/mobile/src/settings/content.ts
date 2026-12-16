@@ -29,7 +29,7 @@ export function settingsFooter(): string {
 
 export const PHOTO_OFF_COPY = {
   title: 'Turn off your passport photo?',
-  body: "The photo is removed from this phone now, your card shows your initials, and future scans won't read it.",
+  body: "The photo is removed from this phone now, with any face check result, your card shows your initials, and future scans won't read it.",
 } as const;
 
 export const PHOTO_ON_COPY = {

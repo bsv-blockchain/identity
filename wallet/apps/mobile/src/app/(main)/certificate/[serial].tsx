@@ -1,18 +1,21 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { CheckRow } from '@/components/CheckRow';
 import { DidDetails } from '@/components/DidDetails';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { Group } from '@/components/Group';
 import { LevelMeter } from '@/components/home/IdentityCard';
-import { BadgeCheck, IdCard } from '@/components/icons';
+import { BadgeCheck, IdCard, ScanFace } from '@/components/icons';
 import { Section } from '@/components/Section';
 import { StatusBadge, StatusCard } from '@/components/StatusCard';
-import { Card, Screen, Title } from '@/components/ui';
+import { Button, Card, Screen, Title } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
-import { documentCells, documentChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
+import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
+import { faceCheckEnabled } from '@/config';
+import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
 import { cardFromFields, isSelfSigned } from '@/identity/card';
+import { loadCardPhoto } from '@/identity/photoChoice';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -39,6 +42,21 @@ export default function CertificateScreen() {
   const serial = decodeURIComponent(String(params.serial));
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The opt-in face check's result, and whether a card photo is here to check against. On focus,
+  // so a check run from this screen shows when it comes back.
+  const [face, setFace] = useState<{ record: FaceCheckRecord | null; photo: boolean }>({ record: null, photo: false });
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      Promise.all([loadFaceCheck(serial), loadCardPhoto(serial)]).then(
+        ([record, photo]) => live && setFace({ record, photo: photo !== null }),
+        () => undefined
+      );
+      return () => {
+        live = false;
+      };
+    }, [serial])
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +118,23 @@ export default function CertificateScreen() {
               ))}
             </Group>
           </Section>
+
+          {(faceCheckEnabled() || face.record !== null) && (
+            <Section icon={ScanFace} title="Biometric verification">
+              <Group footer="Checked on this phone and kept as your own result. It doesn't change the level above.">
+                {faceChecks(face.record).map((c) => (
+                  <CheckRow key={c.label} check={c} />
+                ))}
+              </Group>
+              {faceCheckEnabled() && face.photo && (
+                <Button
+                  label={face.record === null ? "Check it's you" : 'Check again'}
+                  variant="secondary"
+                  onPress={() => router.push({ pathname: '/flow/face-check', params: { serial: encodeURIComponent(serial) } })}
+                />
+              )}
+            </Section>
+          )}
 
           <Section icon={BadgeCheck} title="Certificate">
             <DidDetails

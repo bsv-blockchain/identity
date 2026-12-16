@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { keepPortrait, loadCardPhoto, parsePhotoChoice, turnPhotoOff } from './photoChoice';
 
-vi.mock('expo-secure-store', () => ({}));
-vi.mock('./portrait', () => ({}));
+const h = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock('expo-secure-store', () => ({ setItemAsync: async (_k: string, v: string) => void h.calls.push(`save ${v}`) }));
+vi.mock('./portrait', () => ({ deletePortrait: async () => void h.calls.push('remove photo') }));
+vi.mock('../face/faceCheckStore', () => ({ deleteFaceCheck: async () => void h.calls.push('remove face check') }));
 
 describe('parsePhotoChoice', () => {
   it('reads keep and skip; anything else means not asked yet', () => {
@@ -54,6 +56,13 @@ describe('turnPhotoOff', () => {
     });
     await expect(failing).rejects.toThrow(/couldn't be removed/);
     expect(calls).toEqual([]);
+  });
+
+  it('removes the photo and the face check result made against it, then records Off', async () => {
+    h.calls = [];
+    await turnPhotoOff();
+    expect(h.calls.slice(0, 2).sort()).toEqual(['remove face check', 'remove photo']);
+    expect(h.calls[2]).toBe('save skip');
   });
 });
 

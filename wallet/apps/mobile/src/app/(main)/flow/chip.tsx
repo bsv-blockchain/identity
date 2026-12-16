@@ -4,7 +4,7 @@ import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
-import { documentCells, type CheckStatus } from '@/certificate/detail';
+import { FACE_OUTCOME, documentCells, type CheckStatus } from '@/certificate/detail';
 import { StatusCard } from '@/components/StatusCard';
 import { Steps } from '@/components/Steps';
 import { DocumentGrid } from '@/components/DocumentGrid';
@@ -14,9 +14,10 @@ import { IdCard } from '@/components/icons';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
-import { setFlow, useFlowStore } from '@/flow/useFlowStore';
+import { setFlow, useFlowStore, type FlowState } from '@/flow/useFlowStore';
 import { PHOTO_NOTE, PHOTO_QUESTION, cardFromFields } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, type PhotoChoice } from '@/identity/photoChoice';
+import { faceCheckEnabled } from '@/config';
 import { certifierLabel } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
@@ -38,7 +39,7 @@ function readerError(e: unknown): { title: string; retry: ReaderRetry } {
 }
 
 export default function Chip() {
-  const { bacKey, read } = useFlowStore();
+  const { bacKey, read, faceCheck } = useFlowStore();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<{ title: string; retry: ReaderRetry } | null>(null);
   // Settings > Testing decides who issues the certificate; read once when the screen opens.
@@ -115,6 +116,7 @@ export default function Chip() {
                 <Text className="text-[13px] leading-relaxed text-muted-foreground">{disclosure(issuer, host)}</Text>
                 {read.originalFacePhoto !== undefined && <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_NOTE}</Text>}
               </Card>
+              {faceCheckEnabled() && read.originalFacePhoto !== undefined && <FaceCheckEntry result={faceCheck} />}
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
@@ -179,4 +181,18 @@ function VerdictCard({ verdict, issuer }: { verdict: ChipVerdict; issuer: Issuer
   // signed data, nothing personal.
   const reason = 'reason' in verdict && verdict.reason !== '' ? `Reader: ${verdict.reason}` : undefined;
   return <StatusCard status={status} title="Chip signature" text={text} detail={reason} />;
+}
+
+/** The opt-in face check (dev and preview builds): an offer before Continue, or the result once run. */
+function FaceCheckEntry({ result }: { result: FlowState['faceCheck'] }) {
+  if (result === null) {
+    return <Button label="Check it's you (optional)" variant="secondary" onPress={() => router.push('/flow/face-check')} />;
+  }
+  const o = FACE_OUTCOME[result.match];
+  return (
+    <>
+      <StatusCard status={o.status} title={`Face check: ${o.title}`} text={`${o.text} Score ${result.score.toFixed(2)}, checked on this phone. Kept with your certificate.`} />
+      <TextButton label="Check again" onPress={() => router.push('/flow/face-check')} />
+    </>
+  );
 }

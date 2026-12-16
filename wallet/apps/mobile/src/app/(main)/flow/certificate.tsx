@@ -7,10 +7,10 @@ import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
 import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
+import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { keepPortrait } from '@/identity/photoChoice';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
 
@@ -32,7 +32,8 @@ export default function Certificate() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const { read, did } = getFlow();
+    // Captured once: Android back can clear the flow while issuance is still running.
+    const { read, did, faceCheck } = getFlow();
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
@@ -47,9 +48,8 @@ export default function Certificate() {
             (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
               .serialNumber,
         });
-        // The certificate is in the wallet: keep the photo for the home card. Best effort, the card
-        // falls back to initials.
-        if (r.ok) await keepPortrait(r.serial, read.originalFacePhoto).catch(() => undefined);
+        // The certificate is in the wallet: keep the card photo and any face check result with it.
+        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
         if (cancelled) return;
         if (r.ok) setSerial(r.serial);
         else setError(r.title);

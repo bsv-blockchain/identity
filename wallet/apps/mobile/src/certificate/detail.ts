@@ -8,6 +8,8 @@
  * from what the certificate records (paResult, chipFreshness) and its expiry date, nothing else.
  */
 import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned, isoDate } from '../identity/card';
+import type { FaceCheckRecord } from '../face/faceCheckStore';
+import type { MatchVerdict } from '../face/faceEmbed';
 import { country } from './country';
 
 export type CheckStatus = 'pass' | 'fail' | 'notChecked';
@@ -157,5 +159,35 @@ export function documentCells(f: Fields): DocCell[] {
     ...date('Date of birth', f.birthDate),
     ...date('Date of expiry', f.documentExpiry),
     ...place('Nationality', f.nationality),
+  ];
+}
+
+/** How each face match verdict reads, wherever it is shown. */
+export const FACE_OUTCOME: Record<MatchVerdict, { status: CheckStatus; title: string; text: string }> = {
+  match: { status: 'pass', title: 'It matches', text: 'Your face matched your passport photo.' },
+  'no-match': { status: 'fail', title: "It doesn't match", text: "Your face didn't match your passport photo." },
+  inconclusive: { status: 'notChecked', title: 'Inconclusive', text: 'Inconclusive: the score fell between a match and no match.' },
+};
+
+/**
+ * The prototype's "Biometric verification" rows, from the opt-in face check (src/face). Checked
+ * on this phone and kept as the holder's own result: it changes no level or verdict above.
+ * Both rows always show, a dash when the check wasn't run.
+ */
+export function faceChecks(rec: FaceCheckRecord | null): DocCheck[] {
+  if (rec === null) {
+    return [
+      { label: 'Liveness check', status: 'notChecked', detail: 'Not run. The optional face check asks you to blink, smile or turn your head, to show a live face rather than a photo.' },
+      { label: 'Face matching', status: 'notChecked', detail: "Not run. The optional face check compares your face with your passport photo, on this phone." },
+    ];
+  }
+  const when = formatDocDate(rec.checkedAt) ?? rec.checkedAt;
+  const against = rec.source === 'flow' ? "the photo from your passport's chip" : 'the passport photo kept on this phone';
+  const score = `Score ${rec.score.toFixed(2)}, checked on this phone on ${when}, against ${against}.`;
+  const outcome = FACE_OUTCOME[rec.match];
+  const match: DocCheck = { label: 'Face matching', status: outcome.status, detail: `${outcome.text} ${score}` };
+  return [
+    { label: 'Liveness check', status: 'pass', detail: `A live face completed the challenges, on this phone on ${when}, and the face compared was taken during the last one. A test check: a photo shown before the challenges isn't the one compared, but it doesn't rule out a photo swapped in during them, a replayed video or a mask.` },
+    match,
   ];
 }

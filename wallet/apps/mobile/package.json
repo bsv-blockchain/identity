@@ -5,6 +5,7 @@
   "dependencies": {
     "@bsv/sdk": "^4.2.0",
     "@bsv/wallet-toolbox-mobile": "2.18.1",
+    "@react-native-ml-kit/face-detection": "^2.0.1",
     "@react-native-ml-kit/text-recognition": "^2.0.0",
     "expo": "57.0.34",
     "expo-asset": "~57.0.22",
@@ -16,9 +17,10 @@
     "expo-device": "~57.0.2",
     "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
+    "expo-image-manipulator": "~57.0.23",
     "expo-linking": "~57.0.14",
     "expo-local-authentication": "~57.0.3",
-    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f5f3aeaf5098024b92cf5a4b7b777028fcbd99d0",
+    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f2eb2946cc0e36d2845d84f38f928901fc5f7890",
     "expo-router": "~57.0.32",
     "expo-screen-capture": "~57.0.4",
     "expo-secure-store": "~57.0.4",
@@ -28,8 +30,10 @@
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
     "identity-core": "workspace:*",
+    "jpeg-js": "^0.4.4",
     "lucide-react-native": "^1.84.0",
     "nativewind": "4.2.7",
+    "onnxruntime-react-native": "1.24.3",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-gesture-handler": "~2.32.0",
@@ -41,8 +45,10 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "asn1js": "^4.1.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
+    "pkijs": "^4.0.1",
     "tailwindcss": "^3.4.19",
     "typescript": "~6.0.3",
     "vitest": "^2.1.9"
@@ -53,7 +59,8 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eas-build-post-install": "node scripts/bundle-master-list.mjs && node scripts/fetch-face-model.mjs"
   },
   "private": true
 }

@@ -18,7 +18,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_CHAIN": "test"
+        "EXPO_PUBLIC_CHAIN": "test",
+        "EXPO_PUBLIC_FACE_CHECK": "1"
       }
     },
     "production": {

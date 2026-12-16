@@ -44,3 +44,6 @@ example
 
 # EAS submit credentials written at build time (scripts/prepare-submit-credentials.mjs)
 .eas/credentials/
+
+# The face check model (38MB, fetched for dev and preview builds by scripts/fetch-face-model.mjs)
+assets/models/
