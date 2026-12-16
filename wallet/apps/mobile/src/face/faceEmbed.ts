@@ -128,7 +128,11 @@ export function loadModel(): Promise<{ session: InferenceSession; info: ModelInf
       session,
       info: { inputName, outputName, inputShape: [1, 3, FACE_SIZE, FACE_SIZE], sizeBytes: MODEL_BYTES },
     };
-  })();
+  })().catch((e: unknown) => {
+    // Not cached: a failed load is tried again on the next call ("Try again").
+    loading = null;
+    throw e;
+  });
   return loading;
 }
 
