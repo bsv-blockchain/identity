@@ -18,7 +18,6 @@ import { FacePrepError, prepareFace, type PreparedFace } from './faceImage';
  */
 
 export type ComparisonSide = {
-  previewUri: string;
   /** Landmark fit residual in aligned pixels. Under ~2 is good. */
   residual: number;
   /** Scale applied to reach 112px. Above 1 means the source face was small. */
@@ -69,7 +68,6 @@ async function align(
 
 function describe(prepared: PreparedFace): ComparisonSide {
   return {
-    previewUri: prepared.previewUri,
     residual: prepared.report.residual,
     scale: prepared.report.scale,
     roll: prepared.report.roll,

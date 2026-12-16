@@ -13,7 +13,6 @@ import {
   type WarpReport,
 } from './faceAlign';
 import { FACE_SIZE } from './faceEmbed';
-import { encodePng } from './png';
 
 /**
  * Turns an image into an aligned face crop ready for the embedding model.
@@ -39,8 +38,6 @@ export type PreparedFace = {
   /** Row-major RGB for the 112×112 aligned crop. */
   rgb: Uint8Array;
   report: WarpReport;
-  /** The aligned crop as a PNG file, for display and for re-detection. */
-  previewUri: string;
   /** ML Kit's detection, on the orientation-baked image. */
   face: Face;
 };
@@ -281,16 +278,9 @@ export async function prepareFace(
       );
     }
 
-    // Keep the aligned crop as a real file: it is both the most useful thing to look at
-    // when something is off, and re-detectable for a numeric alignment check.
-    const previewUri = cachePath('png');
-    const preview = new File(previewUri);
-    preview.create({ overwrite: true });
-    (preview as unknown as { write: (data: Uint8Array) => void }).write(
-      encodePng(rgb, FACE_SIZE, FACE_SIZE)
-    );
-
-    return { rgb, report, previewUri, face };
+    // No picture of the aligned crop is written: only the pixels in memory, so nothing of a
+    // face is left in the cache whichever way the comparison ends.
+    return { rgb, report, face };
   } finally {
     for (const uri of temporaries) {
       discardFile(uri);

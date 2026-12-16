@@ -49,8 +49,6 @@ export default function FaceCheck() {
       const passport = fromDocument ? await loadCardPhoto(decodeURIComponent(serial)) : (getFlow().read?.originalFacePhoto ?? null);
       if (passport === null) throw new Error('There is no passport photo on this phone to compare with.');
       const c = await compareFaces(passport, live.uri, (stage) => setPhase({ kind: 'comparing', stage }));
-      discardFile(c.passport.previewUri);
-      discardFile(c.live.previewUri);
       if (fromDocument) {
         await saveFaceCheck({
           serial: decodeURIComponent(serial),
