@@ -43,5 +43,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // App-level unlock before the wallet key is used or the phrase shown (NSFaceIDUsageDescription).
     ['expo-local-authentication', { faceIDPermission: 'Assert uses Face ID to unlock your wallet.' }],
     'expo-dev-client',
+    // onnxruntime-c from a local pod: the trunk pod's download host is broken (plugins/withOnnxruntimeLocalPod.js).
+    './plugins/withOnnxruntimeLocalPod',
   ],
 });
