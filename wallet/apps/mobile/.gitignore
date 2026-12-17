@@ -41,6 +41,8 @@ example
 # generated native folders
 /ios
 /android
+# onnxruntime-c pod built at build time (scripts/vendor-onnxruntime-pod.mjs)
+/vendor
 
 # EAS submit credentials written at build time (scripts/prepare-submit-credentials.mjs)
 .eas/credentials/
