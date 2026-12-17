@@ -1,9 +1,11 @@
 import '@/platform/polyfills';
 import '../../global.css';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { ToastHost } from '@/components/Toast';
 import { applyAppearance, loadAppearance } from '@/platform/appearance';
 
 SplashScreen.preventAutoHideAsync();
@@ -20,5 +22,28 @@ export default function RootLayout() {
   }, [loaded, error]);
 
   if (!loaded && !error) return null;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false }} />
+      <ToastHost />
+    </>
+  );
+}
+
+/**
+ * What a crash in any screen shows instead of a blank app: a plain apology and a way to try that
+ * screen again. The error's message is not shown: it can carry details nobody needs to read.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
+      <Text accessibilityRole="header" className="text-center font-heading text-[24px] text-foreground">
+        Something went wrong
+      </Text>
+      <Text className="text-center text-[15px] leading-relaxed text-muted-foreground">Your wallet and certificates are safe on this phone. Try again, or close and reopen Assert.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} className="mt-3 h-[52px] w-full items-center justify-center rounded-full bg-bolt active:opacity-90">
+        <Text className="text-base font-semibold text-bolt-foreground">Try again</Text>
+      </Pressable>
+    </View>
+  );
 }

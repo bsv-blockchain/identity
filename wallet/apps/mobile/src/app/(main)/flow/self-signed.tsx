@@ -10,6 +10,7 @@ import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
 import { loadWallet } from '@/platform/wallet';
+import { haptic } from '@/platform/haptics';
 
 type Issued = { did: string; serial: string };
 
@@ -56,7 +57,11 @@ export default function SelfSigned() {
     if (read === null) return;
     let cancelled = false;
     issue(read).then(
-      (r) => !cancelled && setIssued(r),
+      (r) => {
+        if (cancelled) return;
+        void haptic.success();
+        setIssued(r);
+      },
       () => !cancelled && setError("We couldn't sign your certificate. Try again.")
     );
     return () => {

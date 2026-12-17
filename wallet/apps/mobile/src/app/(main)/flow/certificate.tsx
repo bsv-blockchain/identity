@@ -13,6 +13,7 @@ import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
+import { haptic } from '@/platform/haptics';
 
 /**
  * Acquires the passport certificate (BRC-53 issuance). The certifier consumes its
@@ -51,8 +52,13 @@ export default function Certificate() {
         // The certificate is in the wallet: keep the card photo and any face check result with it.
         if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
         if (cancelled) return;
-        if (r.ok) setSerial(r.serial);
-        else setError(r.title);
+        if (r.ok) {
+          void haptic.success();
+          setSerial(r.serial);
+        } else {
+          void haptic.error();
+          setError(r.title);
+        }
       } catch {
         if (!cancelled) setError(CERT_CONNECTION);
       }

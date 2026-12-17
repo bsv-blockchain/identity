@@ -3,13 +3,44 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, type IdentityCardData } from '@/identity/card';
 import { ShieldQuestion } from '../icons';
 
+const SAMPLE_PHOTO = require('../../../assets/images/welcome/document-photo.jpg');
+
+const SAMPLE_CARD: IdentityCardData = { name: 'Vzorka Specimen', initials: 'VS', document: 'Passport', goodUntil: '18 Sep 2034', selfSigned: false };
+
+/**
+ * Home before any certificate: the card as it looks once a passport is checked, filled with the
+ * specimen passport from the introduction and marked Sample, so the first screen shows what the
+ * app is for instead of an empty box. The line under it says plainly that nothing is proved yet.
+ */
+export function SampleIdentityCard() {
+  return (
+    <View className="gap-2">
+      <View accessibilityLabel="Sample identity card" style={{ opacity: 0.92 }}>
+        <IdentityCard card={SAMPLE_CARD} sample />
+      </View>
+      <Text className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+        {UNPROVED.title}. This is a sample: scan your passport to get your own card.
+      </Text>
+    </View>
+  );
+}
+
 /**
  * The home screen's hero card, ported from prototype/components/identity/identity-card.tsx.
  * Before a certificate it says nothing is proved; after, it is the one gradient surface in the
  * app, at the single level 0.1 reaches. The passport photo kept on this phone (identity/portrait.ts)
  * shows when there is one; initials stand in for it otherwise.
  */
-export function IdentityCard({ card, photo = null }: { card: IdentityCardData | null; photo?: string | null }) {
+export function IdentityCard({
+  card,
+  photo = null,
+  sample = false,
+}: {
+  card: IdentityCardData | null;
+  photo?: string | null;
+  /** A specimen card before any certificate, labelled Sample (see SampleIdentityCard). */
+  sample?: boolean;
+}) {
   if (card === null) {
     return (
       <View className="gap-4 rounded-3xl border border-border bg-card p-5">
@@ -32,7 +63,9 @@ export function IdentityCard({ card, photo = null }: { card: IdentityCardData | 
       {/* No overflow-hidden here: on Android it hid every child of this card. The gradient rounds itself. */}
       <CardGradient />
       <View className="flex-row items-start gap-4">
-        {photo !== null ? (
+        {sample ? (
+          <Image source={SAMPLE_PHOTO} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" resizeMode="cover" />
+        ) : photo !== null ? (
           <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" />
         ) : (
           <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
@@ -42,12 +75,21 @@ export function IdentityCard({ card, photo = null }: { card: IdentityCardData | 
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
             <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text className="text-[11px] font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
             </View>
             <Text className="flex-shrink text-[11px] font-medium uppercase tracking-widest text-white/70" numberOfLines={1}>
               {CHIP_LEVEL.name}
             </Text>
           </View>
+          {sample && (
+            <View className="mt-2 flex-row">
+              <View className="rounded-full bg-white px-2 py-0.5">
+                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-bold uppercase tracking-widest text-bolt">
+                  Sample
+                </Text>
+              </View>
+            </View>
+          )}
           <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-white" numberOfLines={2}>
             {card.name}
           </Text>
@@ -55,8 +97,8 @@ export function IdentityCard({ card, photo = null }: { card: IdentityCardData | 
       </View>
       <Text className="mt-4 text-[13px] leading-relaxed text-white/85">{CHIP_LEVEL.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
-        <Text className="text-[11px] text-white/70">{card.document}</Text>
-        {card.goodUntil !== null && <Text className="text-[11px] text-white/70">Good until {card.goodUntil}</Text>}
+        <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-white/70">{card.document}</Text>
+        {card.goodUntil !== null && <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-white/70">Good until {card.goodUntil}</Text>}
       </View>
     </View>
   );
@@ -80,7 +122,7 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
         <View className="min-w-0 flex-1">
           <View className="flex-row">
             <View className="rounded-full bg-secondary px-2 py-0.5">
-              <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
             </View>
           </View>
           <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-foreground" numberOfLines={2}>
@@ -90,8 +132,8 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
       </View>
       <Text className="mt-4 text-[13px] leading-relaxed text-muted-foreground">{SELF_SIGNED.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-3">
-        <Text className="text-[11px] text-muted-foreground">{card.document}</Text>
-        {card.goodUntil !== null && <Text className="text-[11px] text-muted-foreground">Good until {card.goodUntil}</Text>}
+        <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-muted-foreground">{card.document}</Text>
+        {card.goodUntil !== null && <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-muted-foreground">Good until {card.goodUntil}</Text>}
       </View>
     </View>
   );

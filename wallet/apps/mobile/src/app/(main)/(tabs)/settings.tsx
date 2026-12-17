@@ -1,11 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
-import { Body, Button, Segmented, Title } from '@/components/ui';
-import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { Sheet } from '@/components/Sheet';
+import { StatusCard } from '@/components/StatusCard';
+import { toast } from '@/components/Toast';
+import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
+import { useBackedUp } from '@/platform/backupGate';
+import { haptic } from '@/platform/haptics';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -34,6 +39,7 @@ export default function SettingsScreen() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
+  const backedUp = useBackedUp();
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -162,14 +168,18 @@ export default function SettingsScreen() {
           <Row
             icon={LifeBuoy}
             title="Recovery phrase"
-            onPress={() => router.push('/recovery-phrase')}
+            // Not saved yet: the backup flow (show, write down, check) rather than just the words.
+            onPress={() => router.push(backedUp === false ? '/backup' : '/recovery-phrase')}
             value={
-              <View className="flex-row items-center gap-1.5">
-                <View className="size-2 rounded-full bg-positive" />
-                <Text className="text-[13px] text-muted-foreground">Backed up</Text>
-              </View>
+              backedUp === null ? undefined : (
+                <View className="flex-row items-center gap-1.5">
+                  <View className={backedUp ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
+                  <Text className={backedUp ? 'text-[13px] text-muted-foreground' : 'text-[13px] font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
+                </View>
+              )
             }
           />
+          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
@@ -190,6 +200,8 @@ export default function SettingsScreen() {
                 accessibilityLabel={copied ? 'Key copied' : 'Copy the key'}
                 onPress={async () => {
                   await Clipboard.setStringAsync(identityKey);
+                  void haptic.tap();
+                  toast('Identity key copied');
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
@@ -270,21 +282,24 @@ export default function SettingsScreen() {
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 
-      <Modal visible={confirming} transparent animationType="fade" onRequestClose={() => setConfirming(false)}>
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full gap-4 rounded-3xl bg-background p-6">
-            <View className="gap-2">
-              <Text className="font-heading text-xl font-semibold text-foreground">{DELETE_COPY.title}</Text>
-              <Body tone="muted">{DELETE_COPY.body}</Body>
-              {deleteError !== null && <Body tone="error">{deleteError}</Body>}
-            </View>
-            <View className="gap-2">
-              <Button label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
-              <Button label={DELETE_COPY.keep} variant="secondary" onPress={() => setConfirming(false)} />
-            </View>
+      <Sheet
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        icon={
+          <View className="size-12 items-center justify-center rounded-2xl bg-destructive/10">
+            <Trash2 className="text-destructive" size={22} />
           </View>
-        </View>
-      </Modal>
+        }
+        title={DELETE_COPY.title}
+        body={DELETE_COPY.body}
+      >
+        {backedUp === false && (
+          <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
+        )}
+        {deleteError !== null && <Body tone="error">{deleteError}</Body>}
+        <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
+        <TextButton tone="quiet" label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
+      </Sheet>
     </Page>
   );
 }

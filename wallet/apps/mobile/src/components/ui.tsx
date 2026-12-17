@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
+import { haptic } from '@/platform/haptics';
 import { Page } from './Page';
 
 /**
@@ -91,6 +92,7 @@ export function Button({
   disabled,
   variant = 'primary',
   busy,
+  size = 'md',
 }: {
   label: string;
   onPress: () => void;
@@ -98,30 +100,57 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'destructive';
   /** Shows a spinner in place of the label. */
   busy?: boolean;
+  /** `lg` for a screen's one main action, pinned at the bottom (the welcome flow's size). */
+  size?: 'md' | 'lg';
 }) {
   const s = BUTTON[variant];
+  const box = size === 'lg' ? 'h-[52px] w-full' : 'h-11';
+  const text = size === 'lg' ? 'text-base' : 'text-[15px]';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled === true, busy: busy === true }}
-      onPress={onPress}
+      onPress={() => {
+        void haptic.tap();
+        onPress();
+      }}
       disabled={disabled === true || busy === true}
-      className={`h-11 items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${box} items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
     >
-      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`text-[15px] font-semibold ${s.text}`}>{label}</Text>}
+      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
   );
 }
 
-export function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+const TEXT_BUTTON: Record<'link' | 'quiet' | 'destructive', string> = {
+  link: 'text-[15px] font-semibold text-bolt',
+  quiet: 'text-[14px] font-medium text-muted-foreground',
+  destructive: 'text-[14px] font-medium text-destructive',
+};
+
+/**
+ * A text-only action. `link` (bolt blue) in a page's body; `quiet` and `destructive` for the
+ * alternative under a pinned main button, as the welcome flow's "Skip for now".
+ */
+export function TextButton({
+  label,
+  onPress,
+  disabled,
+  tone = 'link',
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'link' | 'quiet' | 'destructive';
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      className={`items-center py-3 ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${tone === 'link' ? 'py-3' : 'h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
     >
-      <Text className="text-[15px] font-semibold text-bolt">{label}</Text>
+      <Text className={TEXT_BUTTON[tone]}>{label}</Text>
     </Pressable>
   );
 }

@@ -2,10 +2,16 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
-import { IdentityCard } from '@/components/home/IdentityCard';
+import { IdentityCard, SampleIdentityCard } from '@/components/home/IdentityCard';
+import { HomeSkeleton } from '@/components/home/HomeSkeleton';
+import { SetupChecklist } from '@/components/home/SetupChecklist';
+import { Sheet } from '@/components/Sheet';
 import { Page } from '@/components/Page';
-import { Spinner, TextButton } from '@/components/ui';
-import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
+import { Button, TextButton } from '@/components/ui';
+import { ChevronRight, IdCard, LifeBuoy, ScanLine } from '@/components/icons';
+import { setAfterBackup, takeAfterBackup } from '@/backup/session';
+import { useBackedUp } from '@/platform/backupGate';
+import { haptic } from '@/platform/haptics';
 import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
@@ -37,6 +43,9 @@ export default function Home() {
   const [notice, setNotice] = useState(false);
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
+  const backedUp = useBackedUp();
+  // Scanning puts an identity in this wallet: its recovery phrase is saved first.
+  const [askBackup, setAskBackup] = useState(false);
 
   // Bumped by "Try again": a cancelled or failed unlock is not cached, so loading again asks again.
   const [attempt, setAttempt] = useState(0);
@@ -83,10 +92,27 @@ export default function Home() {
     open();
   };
 
-  const ready = identityKey !== null && held !== null;
+  const ready = identityKey !== null && held !== null && backedUp !== null;
   // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
   const current = currentOf(held);
-  const scan = () => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan'));
+  const startScan = useCallback(() => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan')), []);
+  const scan = () => {
+    void haptic.tap();
+    if (backedUp === true) startScan();
+    else setAskBackup(true);
+  };
+  const backUp = (after: 'scan' | null) => {
+    setAskBackup(false);
+    setAfterBackup(after);
+    router.push('/backup');
+  };
+
+  // Back from a backup that "Scan a document" asked for: carry on with the scan.
+  useFocusEffect(
+    useCallback(() => {
+      if (backedUp === true && takeAfterBackup() === 'scan') startScan();
+    }, [backedUp, startScan])
+  );
 
   return (
     <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
@@ -102,14 +128,13 @@ export default function Home() {
         )}
         {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
 
-        {/* Listing decrypts each certificate through the wallet's storage. */}
-        {!ready && error === null && (
-          <View accessibilityLabel="Loading your certificates" className="items-center py-16">
-            <Spinner />
-          </View>
-        )}
+        {/* Listing decrypts each certificate through the wallet's storage. The skeleton has the
+            page's shape, so nothing jumps when it fills in. */}
+        {!ready && error === null && <HomeSkeleton />}
 
-        {ready && <IdentityCard card={current?.card ?? null} photo={current?.photo ?? null} />}
+        {ready && (current === null ? <SampleIdentityCard /> : <IdentityCard card={current.card} photo={current.photo} />)}
+
+        {ready && <SetupChecklist backedUp={backedUp === true} scanned={current !== null} onBackUp={() => backUp(null)} onScan={scan} />}
 
         {ready && (
           <View className="gap-2">
@@ -182,6 +207,20 @@ export default function Home() {
           </Text>
         )}
       {TestPassportSheet !== null && <TestPassportSheet open={picking} onClose={() => setPicking(false)} />}
+      <Sheet
+        open={askBackup}
+        onClose={() => setAskBackup(false)}
+        icon={
+          <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
+            <LifeBuoy className="text-foreground" size={22} />
+          </View>
+        }
+        title="Save your recovery phrase first"
+        body="Scanning a passport puts your identity in this wallet. Save its recovery phrase first, so you can get it back if you lose this phone."
+      >
+        <Button size="lg" label="Save recovery phrase" onPress={() => backUp('scan')} />
+        <TextButton tone="quiet" label="Not now" onPress={() => setAskBackup(false)} />
+      </Sheet>
     </Page>
   );
 }

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Settings, ShieldCheck } from '@/components/icons';
+import { haptic } from '@/platform/haptics';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -38,14 +39,20 @@ function TabBar({ state, navigation }: TabBarProps) {
               accessibilityState={{ selected: active }}
               onPress={() => {
                 const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-                if (!active && !e.defaultPrevented) navigation.navigate(route.name);
+                if (!active && !e.defaultPrevented) {
+                  void haptic.select();
+                  navigation.navigate(route.name);
+                }
               }}
               className="flex-1 items-center gap-1 py-2.5"
             >
               <View className={active ? 'h-7 w-12 items-center justify-center rounded-full bg-bolt' : 'h-7 w-12 items-center justify-center rounded-full'}>
                 <Icon className={active ? 'text-bolt-foreground' : 'text-muted-foreground'} size={18} strokeWidth={active ? 2.4 : 2} />
               </View>
-              <Text className={active ? 'text-[11px] font-medium text-foreground' : 'text-[11px] font-medium text-muted-foreground'}>{tab.label}</Text>
+              {/* Capped: past this the labels collide and the bar grows over the content. */}
+              <Text maxFontSizeMultiplier={1.3} className={active ? 'text-[11px] font-medium text-foreground' : 'text-[11px] font-medium text-muted-foreground'}>
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}

@@ -16,7 +16,7 @@ import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
 import { deleteWalletDatabases } from '../storage/walletFiles';
-import { backupConfirmed, setBackupConfirmed } from './backupGate';
+import { backupConfirmed, notifyBackupReset, setBackupConfirmed } from './backupGate';
 import {
   NoUserCheck,
   WalletKeyUnreadable,
@@ -224,6 +224,15 @@ export async function deleteWalletFromDevice(): Promise<void> {
   // The plain key from builds before the vault: verified, it is the root key in the clear.
   await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
   onboardingPhrase = null;
+  notifyBackupReset();
+}
+
+/**
+ * Whether this phone has a wallet (readable or not), without unlocking it: the marker, or a plain
+ * key from before the vault. Decides between home and the introduction on launch.
+ */
+export async function walletPresent(): Promise<boolean> {
+  return (await currentIdentity()) !== null;
 }
 
 /**

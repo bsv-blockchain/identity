@@ -45,5 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-dev-client',
     // onnxruntime-c from a local pod: the trunk pod's download host is broken (plugins/withOnnxruntimeLocalPod.js).
     './plugins/withOnnxruntimeLocalPod',
+    // No app snapshot in Android's recent-apps switcher; screenshots still work outside the phrase and passport screens.
+    './plugins/withRecentsPrivacy',
   ],
 });
