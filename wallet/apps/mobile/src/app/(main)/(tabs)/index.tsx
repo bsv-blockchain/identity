@@ -12,7 +12,6 @@ import { ChevronRight, IdCard, LifeBuoy, ScanLine } from '@/components/icons';
 import { setAfterBackup, takeAfterBackup } from '@/backup/session';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { AssertLogo } from '@/components/welcome/AssertLogo';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
 import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
@@ -116,10 +115,6 @@ export default function Home() {
 
   return (
     <Page edges={['top']} contentContainerClassName="gap-7 px-5 pb-12 pt-4">
-        <View className="h-9 flex-row items-center">
-          <AssertLogo />
-        </View>
-
         {error !== null && (
           <View className="items-start">
             <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>

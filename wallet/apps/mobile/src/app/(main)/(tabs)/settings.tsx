@@ -129,16 +129,16 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Page edges={['top']} contentContainerClassName="gap-7 px-5 pb-12 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-8 px-5 pb-14 pt-4">
         <Title>Settings</Title>
 
-        {/* who */}
-        <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
-          <View className="size-[52px] items-center justify-center rounded-full bg-secondary">
+        {/* who: an open header, not another card */}
+        <View className="flex-row items-center gap-4 px-1">
+          <View className="size-14 items-center justify-center rounded-full bg-secondary">
             <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
+            <Text className="text-headline font-semibold text-foreground" numberOfLines={1}>
               {current?.card.name ?? 'No passport yet'}
             </Text>
             <Text className="text-footnote text-muted-foreground" numberOfLines={current !== null ? 1 : 2}>
@@ -154,7 +154,7 @@ export default function SettingsScreen() {
             </View>
           ) : (
             held !== null && (
-              <Pressable accessibilityRole="button" onPress={() => router.navigate('/')}>
+              <Pressable accessibilityRole="button" onPress={() => router.navigate('/')} hitSlop={8} className="rounded-full bg-bolt/10 px-3.5 py-1.5 active:bg-bolt/20">
                 <Text className="text-footnote font-semibold text-bolt">Verify</Text>
               </Pressable>
             )
@@ -219,8 +219,8 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title="App">
-          <View className="gap-3 px-4 py-3">
-            <View className="flex-row items-center gap-3">
+          <View className="gap-3.5 px-4 py-3.5">
+            <View className="flex-row items-center gap-4">
               <RowIcon icon={Moon} />
               <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Appearance</Text>
             </View>
@@ -248,8 +248,8 @@ export default function SettingsScreen() {
               </Text>
             }
           />
-          <View className="gap-3 px-4 py-3">
-            <View className="flex-row items-center gap-3">
+          <View className="gap-3.5 px-4 py-3.5">
+            <View className="flex-row items-center gap-4">
               <RowIcon icon={BadgeCheck} />
               <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
               {toggle.hint !== null && (
@@ -303,12 +303,9 @@ export default function SettingsScreen() {
   );
 }
 
+/** A row's icon: plain, no tile behind it, so the list reads as text first. */
 function RowIcon({ icon: Icon, destructive }: { icon: typeof ShieldCheck; destructive?: boolean }) {
-  return (
-    <View className={destructive ? 'size-8 items-center justify-center rounded-lg bg-destructive/10' : 'size-8 items-center justify-center rounded-lg bg-secondary'}>
-      <Icon className={destructive ? 'text-destructive' : 'text-muted-foreground'} size={16} />
-    </View>
-  );
+  return <Icon className={destructive ? 'text-destructive' : 'text-muted-foreground'} size={20} strokeWidth={1.8} />;
 }
 
 function Row({
@@ -325,13 +322,13 @@ function Row({
   destructive?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50">
+    <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-4 rounded-3xl px-4 py-3.5 active:bg-secondary/60">
       <RowIcon icon={icon} destructive={destructive} />
       <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'} numberOfLines={1}>
         {title}
       </Text>
       {value}
-      {onPress !== undefined && !destructive && <ChevronRight className="text-muted-foreground/70" size={16} />}
+      {onPress !== undefined && !destructive && <ChevronRight className="text-muted-foreground/60" size={18} />}
     </Pressable>
   );
 }
