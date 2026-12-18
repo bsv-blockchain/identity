@@ -12,6 +12,10 @@ Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are wha
 
 `assets/fonts/Chillax-Variable.ttf` was produced from the prototype's woff2 with `python -m fontTools.ttLib.woff2 decompress` (fonttools + brotli), since iOS cannot load woff2. It is loaded at runtime with `useFonts` in `src/app/_layout.tsx` under the name `Chillax`.
 
+## Tablets
+
+Phones stay portrait; tablets turn (iPad: `supportsTablet` and `UISupportedInterfaceOrientations~ipad` in `app.config.ts`, with Split View and Stage Manager left on; Android: `plugins/withTabletOrientation.js`, which leaves orientation open in the manifest and locks it in `MainActivity` only when the device's shorter edge is under 600 dp). Layout follows the window's width, never the device (`src/components/layout.ts`, after the BSV Wallet app): `Page` caps its header, content and footer to a centred 560 column, so every screen reads as a column on a tablet and is unchanged on a phone; the introduction uses 760, with the hand and passport beside the benefits from 600 wide and, on a short wide screen (a tablet in landscape), each slide's art beside its text so the buttons stay on screen; sheets keep 640; the tab bar centres its tabs. The camera's middle stays full width.
+
 ## Type scale
 
 Text uses seven named sizes from `tailwind.config.js`, each with its line height: `text-display` 28/34 (screen titles), `text-title` 22/28, `text-headline` 17/24, `text-body` 16/24, `text-callout` 14/20, `text-footnote` 13/19 and `text-caption` 12/16, the smallest. Use these rather than pixel sizes; the intro slides' small pills are the one exception, as part of their illustrations. Text that wraps carries `textBreakStrategy="balanced"` (balanced lines on Android; iOS has no equivalent).

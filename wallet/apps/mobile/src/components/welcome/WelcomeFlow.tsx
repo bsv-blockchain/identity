@@ -6,6 +6,7 @@ import { AssertLogo } from './AssertLogo';
 import { SLIDES, type SlideKey } from './content';
 import { ChevronLeft } from './icons';
 import { haptic } from '@/platform/haptics';
+import { WIDE_COLUMN_MAX, useShortAndWide } from '../layout';
 import { EASE_OUT, enter, usePalette, useStill } from './motion';
 import { ActCheck, ActIntro, ActRead, ActVerified } from './slides';
 
@@ -25,10 +26,12 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
   const Art = ART[key];
   const last = slide === SLIDES.length - 1;
   const still = useStill();
+  const sideBySide = useShortAndWide();
   const palette = usePalette();
 
   return (
     <Page
+      max={WIDE_COLUMN_MAX}
       className="gap-2 px-5 pb-6 pt-6"
       contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 28, paddingVertical: 16 }}
       header={
@@ -48,7 +51,8 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
         </View>
       }
       footer={
-        <View className="w-full gap-5">
+        // The dots and buttons keep a phone's width on a wide screen, centred under the text.
+        <View className="w-full max-w-sm gap-5 self-center">
           <View className="flex-row justify-center gap-1.5">
             {SLIDES.map((s, i) => (
               <Pressable
@@ -106,22 +110,28 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
         </View>
       }
     >
-      <Art key={`art-${slide}`} />
+      {/* On a short, wide screen (a tablet in landscape) the art sits beside the text, so the
+          buttons stay on screen; otherwise above it. */}
+      <View style={sideBySide && title !== undefined ? { flexDirection: 'row', alignItems: 'center', gap: 40, width: '100%' } : { width: '100%', alignItems: 'center', gap: 28 }}>
+      <View style={sideBySide && title !== undefined ? { flex: 1, alignItems: 'center' } : { width: '100%', alignItems: 'center' }}>
+        <Art key={`art-${slide}`} />
+      </View>
       {title !== undefined && (
         // Keyed by screen, so the title and then the body rise in each time a screen is shown.
-        <View key={`text-${slide}`} className="items-center">
+        <View key={`text-${slide}`} className={sideBySide ? 'items-start' : 'items-center'} style={sideBySide ? { flex: 1.15 } : undefined}>
           <Animated.View style={enter(still, 150)}>
-            <Text accessibilityRole="header" textBreakStrategy="balanced" className="max-w-sm text-center font-heading text-display text-foreground">
+            <Text accessibilityRole="header" textBreakStrategy="balanced" className={sideBySide ? 'max-w-sm text-left font-heading text-display text-foreground' : 'max-w-sm text-center font-heading text-display text-foreground'}>
               {title}
             </Text>
           </Animated.View>
           <Animated.View style={enter(still, 300)}>
-            <Text textBreakStrategy="balanced" className="mt-3 max-w-sm text-center text-body text-muted-foreground">
+            <Text textBreakStrategy="balanced" className={sideBySide ? 'mt-3 max-w-sm text-left text-body text-muted-foreground' : 'mt-3 max-w-sm text-center text-body text-muted-foreground'}>
               {body}
             </Text>
           </Animated.View>
         </View>
       )}
+      </View>
     </Page>
   );
 }

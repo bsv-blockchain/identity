@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, SlideInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SHEET_MAX, column } from './layout';
 
 /**
  * A bottom sheet for a short decision (save your phrase first, delete everything): it rises
@@ -25,7 +26,14 @@ export function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const screen = Dimensions.get('screen');
+  // The screen's full height in the current orientation. The window's height can leave out the
+  // navigation bar, and the screen's own size isn't updated on rotation on Android, so the
+  // screen's edges are taken and turned to match the window.
+  const win = useWindowDimensions();
+  const edges = Dimensions.get('screen');
+  const long = Math.max(edges.width, edges.height);
+  const short = Math.min(edges.width, edges.height);
+  const screen = { height: Math.max(win.height, win.width > win.height ? short : long) };
   const still = useReducedMotion();
   return (
     <Modal visible={open} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
@@ -36,7 +44,8 @@ export function Sheet({
         <Animated.View entering={still ? undefined : FadeIn.duration(180)} style={StyleSheet.absoluteFill}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} />
         </Animated.View>
-        <Animated.View entering={still ? undefined : SlideInDown.springify().damping(22).stiffness(220)}>
+        {/* On a tablet the sheet keeps a readable width, centred on the bottom edge. */}
+        <Animated.View entering={still ? undefined : SlideInDown.springify().damping(22).stiffness(220)} style={column(SHEET_MAX)}>
           <View className="gap-5 rounded-t-[28px] bg-background px-5 pt-3" style={{ paddingBottom: insets.bottom + 16 }}>
             <View className="h-1 w-10 self-center rounded-full bg-border" />
             <View className="gap-3">

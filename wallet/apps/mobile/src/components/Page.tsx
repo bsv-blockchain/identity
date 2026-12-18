@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { COLUMN_MAX, column } from './layout';
 
 /**
  * The shared page container for every screen: safe area, the page background, and one vertical
@@ -22,6 +23,7 @@ export function Page({
   contentContainerStyle,
   scroll = true,
   dark = false,
+  max = COLUMN_MAX,
 }: {
   children: ReactNode;
   /** Fixed above the scroll area. */
@@ -38,11 +40,18 @@ export function Page({
   scroll?: boolean;
   /** A black page whatever the theme (the camera), safe areas included. */
   dark?: boolean;
+  /**
+   * The widest the header, content and footer grow (src/components/layout.ts): a centred column on a
+   * tablet, full width on a phone. A page without a scroll view (the camera) keeps its middle full
+   * width; only its header and footer follow the column.
+   */
+  max?: number;
 }) {
+  const col = column(max);
   return (
     <SafeAreaView edges={edges} className={dark ? 'flex-1 bg-black' : 'flex-1 bg-background'}>
       <View className={className === undefined ? 'flex-1' : `flex-1 ${className}`}>
-        {header}
+        {header !== undefined && <View style={col}>{header}</View>}
         {scroll ? (
           <ScrollView
             className="flex-1 bg-background"
@@ -50,14 +59,14 @@ export function Page({
             alwaysBounceVertical
             keyboardShouldPersistTaps="handled"
             contentContainerClassName={contentContainerClassName === undefined ? 'bg-background' : `bg-background ${contentContainerClassName}`}
-            contentContainerStyle={contentContainerStyle}
+            contentContainerStyle={[col, contentContainerStyle]}
           >
             {children}
           </ScrollView>
         ) : (
           <View className={dark ? 'flex-1 bg-black' : 'flex-1 bg-background'}>{children}</View>
         )}
-        {footer}
+        {footer !== undefined && <View style={col}>{footer}</View>}
       </View>
     </SafeAreaView>
   );

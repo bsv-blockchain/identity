@@ -4,6 +4,7 @@ import Animated, { css } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { BENEFITS, CHECKS, INTRO_TITLE, READ_CHIPS } from './content';
 import { BENEFIT_ICONS, BadgeCheck, Check, Minus } from './icons';
+import { useRoomy } from '../layout';
 import { CYCLE, EASE_IN_OUT, EASE_SWEEP, HOLD_CYCLE, loop, usePalette, useStill, type Anim } from './motion';
 
 /*
@@ -84,12 +85,15 @@ const GROUP = 3;
 export function ActIntro() {
   const still = useStill();
   const palette = usePalette();
+  // Wide screens: the hand and passport on the left, why it matters on the right, as the web
+  // prototype lays it out from its sm breakpoint.
+  const wide = useRoomy();
   return (
-    <View className="w-full items-center gap-6">
+    <View className="w-full items-center gap-6" style={wide ? { flexDirection: 'row', gap: 40 } : undefined}>
       {/* A square stage: the passport behind, the hand in front with its thumb over the page edge.
           Sizes follow the prototype's STAGE percentages, computed for a fixed stage so the
           images get real dimensions (Android does not size an absolute Image from % + aspectRatio). */}
-      <View className="w-full items-center overflow-hidden" style={{ height: STAGE }} aria-hidden>
+      <View className="items-center overflow-hidden" style={wide ? { width: STAGE + 40, height: STAGE + 40, justifyContent: 'center' } : { width: '100%', height: STAGE }} aria-hidden>
         <Animated.View style={[{ width: STAGE, height: STAGE }, loop(still, HOLD, HOLD_CYCLE)]}>
           <Animated.View
             style={[
@@ -142,7 +146,7 @@ export function ActIntro() {
         </Svg>
       </View>
 
-      <View className="w-full gap-4">
+      <View className="gap-4" style={wide ? { flex: 1 } : { width: '100%' }}>
         <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display text-foreground">
           {INTRO_TITLE}
         </Text>
