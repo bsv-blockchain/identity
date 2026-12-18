@@ -36,11 +36,11 @@ export function StatusCard({ status, title, text, detail }: { status: CardStatus
     <Card row>
       <StatusBadge status={status} />
       <View className="min-w-0 flex-1 gap-0.5 self-center">
-        <Text className="text-[15px] font-medium text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="text-body font-medium text-foreground">{title}</Text>
         {text !== undefined && (
-          <Text className={`text-[13px] leading-relaxed ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
+          <Text textBreakStrategy="balanced" className={`text-footnote ${status === 'fail' ? 'text-destructive' : 'text-muted-foreground'}`}>{text}</Text>
         )}
-        {detail !== undefined && <Text selectable className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{detail}</Text>}
+        {detail !== undefined && <Text selectable className="mt-1 text-caption text-muted-foreground">{detail}</Text>}
       </View>
     </Card>
   );

@@ -17,6 +17,18 @@ module.exports = {
     extend: {
       colors: Object.fromEntries(names.map((n) => [n, v(n)])),
       fontFamily: { heading: ['Chillax'] },
+      // The type scale: seven named sizes, each with its line height, used everywhere instead of
+      // ad hoc pixel sizes. Body text is 16 (the size the GOV.UK and NL Wallet apps read at); 12 is
+      // the smallest, for labels and pills.
+      fontSize: {
+        display: ['28px', { lineHeight: '34px' }],
+        title: ['22px', { lineHeight: '28px' }],
+        headline: ['17px', { lineHeight: '24px' }],
+        body: ['16px', { lineHeight: '24px' }],
+        callout: ['14px', { lineHeight: '20px' }],
+        footnote: ['13px', { lineHeight: '19px' }],
+        caption: ['12px', { lineHeight: '16px' }],
+      },
     },
   },
   plugins: [],

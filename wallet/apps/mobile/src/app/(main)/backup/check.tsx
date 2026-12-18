@@ -79,7 +79,7 @@ export default function Check() {
         ))}
       </View>
       <Animated.View key={step} entering={still ? undefined : FadeIn.duration(220)} className="gap-3">
-        <Text accessibilityRole="header" className="font-heading text-[22px] text-foreground">
+        <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-title text-foreground">
           Which is word #{q.index + 1}?
         </Text>
         <View className="gap-2">
@@ -97,7 +97,7 @@ export default function Check() {
                     : 'h-14 items-center justify-center rounded-2xl border border-border bg-card active:bg-secondary'
                 }
               >
-                <Text maxFontSizeMultiplier={1.5} className={isWrong ? 'text-[17px] font-semibold text-destructive' : 'text-[17px] font-semibold text-foreground'}>
+                <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} className={isWrong ? 'text-headline font-semibold text-destructive' : 'text-headline font-semibold text-foreground'}>
                   {c}
                 </Text>
               </Pressable>
@@ -105,7 +105,7 @@ export default function Check() {
           })}
         </View>
         {wrong !== null && (
-          <Text accessibilityLiveRegion="polite" className="text-[13px] leading-relaxed text-destructive">
+          <Text textBreakStrategy="balanced" accessibilityLiveRegion="polite" className="text-footnote text-destructive">
             That&apos;s not word #{q.index + 1}. Check what you wrote down and try again.
           </Text>
         )}

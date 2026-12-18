@@ -18,7 +18,7 @@ export function FlowSteps({ current }: { current: 0 | 1 | 2 }) {
             <View className={done ? 'h-1 rounded-full bg-positive' : active ? 'h-1 rounded-full bg-bolt' : 'h-1 rounded-full bg-border'} />
             <View className="flex-row items-center gap-1">
               {done && <Check className="text-positive" size={11} strokeWidth={3} />}
-              <Text maxFontSizeMultiplier={1.3} className={active ? 'text-[11px] font-semibold text-foreground' : 'text-[11px] font-medium text-muted-foreground'}>
+              <Text maxFontSizeMultiplier={1.3} className={active ? 'text-caption font-semibold text-foreground' : 'text-caption font-medium text-muted-foreground'}>
                 {label}
               </Text>
             </View>

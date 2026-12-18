@@ -13,7 +13,7 @@ export const CHIP_LEVEL = {
   level: 3,
   name: 'Chip verified',
   meaning:
-    "Your passport's chip data is signed by the country that issued it and has not been altered. It does not prove the chip is not a copy, or that you are its holder.",
+    "The country that issued your passport signed the data on its chip, and that data hasn't been changed. It can't yet prove the chip is the original, or that the passport is yours.",
 } as const;
 
 /** A certificate the wallet signed itself (testing and dev phase): no level, no checks by anyone else. */
@@ -25,11 +25,11 @@ export const SELF_SIGNED = {
 
 export const UNPROVED = {
   title: 'Nothing proved yet',
-  body: 'Scan your passport and Assert will tell you exactly what it could check, and what it could not.',
+  body: "Scan your passport and Assert shows you exactly what it could check, and what it couldn't.",
 } as const;
 
 export const SCAN_NOTE =
-  'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
+  'Your passport is read on this phone. A verification service checks the digital signature on its chip and gives you a certificate. It keeps only your DID (your digital ID) and the certificate number.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
 export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';

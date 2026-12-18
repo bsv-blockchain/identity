@@ -28,7 +28,7 @@ export const BENEFITS: readonly Benefit[] = [
   {
     icon: 'BadgeCheck',
     title: 'A certificate you hold',
-    body: 'Your passport certificate sits in your wallet, tied to a DID recorded on the BSV blockchain.',
+    body: 'Your passport certificate sits in your wallet, tied to a DID: a digital ID recorded on the BSV blockchain.',
   },
   {
     icon: 'KeyRound',
@@ -62,7 +62,7 @@ export const SLIDES: readonly { key: SlideKey; title?: string; body?: string }[]
   {
     key: 'check',
     title: 'Tampered data gets nowhere',
-    body: 'Chip data against its signature, the signature against the issuing country. Your phone checks first, the verification service checks again.',
+    body: 'The chip\'s data is checked against its digital signature, and the signature against the country that issued it. Your phone checks first, then the verification service checks again.',
   },
   {
     key: 'verified',

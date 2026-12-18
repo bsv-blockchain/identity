@@ -143,7 +143,7 @@ export function ActIntro() {
       </View>
 
       <View className="w-full gap-4">
-        <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-[26px] leading-tight text-foreground">
+        <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display text-foreground">
           {INTRO_TITLE}
         </Text>
         {still ? (
@@ -198,8 +198,8 @@ function BenefitRow({ icon, title, body }: (typeof BENEFITS)[number]) {
         <Icon className="text-muted-foreground" size={16} />
       </View>
       <View className="flex-1">
-        <Text className="text-[14px] font-semibold leading-snug text-foreground">{title}</Text>
-        <Text className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{body}</Text>
+        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
       </View>
     </View>
   );

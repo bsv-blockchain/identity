@@ -8,7 +8,7 @@ import { Text, View } from 'react-native';
 export function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
   return (
     <View className="gap-1.5">
-      {title !== undefined && <Text className="px-4 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</Text>}
+      {title !== undefined && <Text className="px-4 text-caption font-semibold uppercase tracking-wider text-muted-foreground">{title}</Text>}
       {/* No overflow-hidden: on Android it hides the children of a rounded view (see IdentityCard). */}
       <View className="rounded-2xl border border-border bg-card">
         {Children.toArray(children).map((child, i) => (
@@ -18,7 +18,7 @@ export function Group({ title, footer, children }: { title?: string; footer?: st
           </Fragment>
         ))}
       </View>
-      {footer !== undefined && <Text className="px-4 text-[12px] leading-relaxed text-muted-foreground">{footer}</Text>}
+      {footer !== undefined && <Text className="px-4 text-caption text-muted-foreground">{footer}</Text>}
     </View>
   );
 }

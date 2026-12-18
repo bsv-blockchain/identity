@@ -18,7 +18,7 @@ export function SampleIdentityCard() {
       <View accessibilityLabel="Sample identity card" style={{ opacity: 0.92 }}>
         <IdentityCard card={SAMPLE_CARD} sample />
       </View>
-      <Text className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+      <Text textBreakStrategy="balanced" className="px-1 text-footnote text-muted-foreground">
         {UNPROVED.title}. This is a sample: scan your passport to get your own card.
       </Text>
     </View>
@@ -48,8 +48,8 @@ export function IdentityCard({
           <ShieldQuestion className="text-muted-foreground" size={20} />
         </View>
         <View>
-          <Text className="font-heading text-xl font-semibold text-foreground">{UNPROVED.title}</Text>
-          <Text className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{UNPROVED.body}</Text>
+          <Text textBreakStrategy="balanced" className="font-heading text-title font-semibold text-foreground">{UNPROVED.title}</Text>
+          <Text textBreakStrategy="balanced" className="mt-1 text-footnote text-muted-foreground">{UNPROVED.body}</Text>
         </View>
         <LevelMeter level={0} />
       </View>
@@ -69,35 +69,35 @@ export function IdentityCard({
           <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" />
         ) : (
           <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
-            <Text className="font-heading text-2xl font-semibold text-white">{card.initials}</Text>
+            <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-white">{card.initials}</Text>
           </View>
         )}
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
             <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
             </View>
-            <Text className="flex-shrink text-[11px] font-medium uppercase tracking-widest text-white/70" numberOfLines={1}>
+            <Text className="flex-shrink text-caption font-medium uppercase tracking-widest text-white/70" numberOfLines={1}>
               {CHIP_LEVEL.name}
             </Text>
           </View>
           {sample && (
             <View className="mt-2 flex-row">
               <View className="rounded-full bg-white px-2 py-0.5">
-                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-bold uppercase tracking-widest text-bolt">
+                <Text maxFontSizeMultiplier={1.3} className="text-caption font-bold uppercase tracking-widest text-bolt">
                   Sample
                 </Text>
               </View>
             </View>
           )}
-          <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-white" numberOfLines={2}>
+          <Text className="mt-2 font-heading text-title font-semibold text-white" numberOfLines={2}>
             {card.name}
           </Text>
         </View>
       </View>
-      <Text className="mt-4 text-[13px] leading-relaxed text-white/85">{CHIP_LEVEL.meaning}</Text>
+      <Text textBreakStrategy="balanced" className="mt-4 text-footnote text-white/85">{CHIP_LEVEL.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
-        <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-white/70">{card.document}</Text>
+        <Text maxFontSizeMultiplier={1.3} className="text-caption text-white/70">{card.document}</Text>
         <Expiry card={card} onGradient />
       </View>
     </View>
@@ -116,23 +116,23 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
           <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl" />
         ) : (
           <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl bg-secondary">
-            <Text className="font-heading text-2xl font-semibold text-foreground">{card.initials}</Text>
+            <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{card.initials}</Text>
           </View>
         )}
         <View className="min-w-0 flex-1">
           <View className="flex-row">
             <View className="rounded-full bg-secondary px-2 py-0.5">
-              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
             </View>
           </View>
-          <Text className="mt-2 font-heading text-[22px] font-semibold leading-tight text-foreground" numberOfLines={2}>
+          <Text className="mt-2 font-heading text-title font-semibold text-foreground" numberOfLines={2}>
             {card.name}
           </Text>
         </View>
       </View>
-      <Text className="mt-4 text-[13px] leading-relaxed text-muted-foreground">{SELF_SIGNED.meaning}</Text>
+      <Text textBreakStrategy="balanced" className="mt-4 text-footnote text-muted-foreground">{SELF_SIGNED.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-3">
-        <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-muted-foreground">{card.document}</Text>
+        <Text maxFontSizeMultiplier={1.3} className="text-caption text-muted-foreground">{card.document}</Text>
         <Expiry card={card} />
       </View>
     </View>
@@ -185,7 +185,7 @@ export function LevelMeter({ level, showLabel = true }: { level: 0 | 3; showLabe
         ))}
       </View>
       {showLabel && (
-        <Text className="text-xs text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
+        <Text className="text-caption text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
       )}
     </View>
   );
@@ -201,14 +201,14 @@ function Expiry({ card, onGradient = false }: { card: IdentityCardData; onGradie
   const label = expiryLabel(state, card.goodUntil);
   if (state.kind === 'valid') {
     return (
-      <Text maxFontSizeMultiplier={1.3} className={onGradient ? 'text-[11px] text-white/70' : 'text-[11px] text-muted-foreground'}>
+      <Text maxFontSizeMultiplier={1.3} className={onGradient ? 'text-caption text-white/70' : 'text-caption text-muted-foreground'}>
         {label}
       </Text>
     );
   }
   return (
     <View className={state.kind === 'expired' ? 'rounded-full bg-destructive px-2 py-0.5' : 'rounded-full bg-warning px-2 py-0.5'}>
-      <Text maxFontSizeMultiplier={1.3} className={state.kind === 'expired' ? 'text-[11px] font-semibold text-white' : 'text-[11px] font-semibold text-black'}>
+      <Text maxFontSizeMultiplier={1.3} className={state.kind === 'expired' ? 'text-caption font-semibold text-white' : 'text-caption font-semibold text-black'}>
         {label}
       </Text>
     </View>

@@ -48,21 +48,21 @@ export default function PreviewScreen() {
 function SampleRequest({ request: r }: { request: NonNullable<Preview['request']> }) {
   return (
     <View pointerEvents="none" accessibilityLabel={`Sample request from ${r.from}`} className="gap-4 rounded-3xl border border-dashed border-border bg-card p-5 opacity-80">
-      <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Sample request</Text>
+      <Text className="text-caption font-semibold uppercase tracking-widest text-muted-foreground">Sample request</Text>
       <View className="flex-row items-center gap-3">
         <View className="size-11 items-center justify-center rounded-2xl bg-secondary">
-          <Text className="font-heading text-lg text-foreground">{r.from[0]}</Text>
+          <Text textBreakStrategy="balanced" className="font-heading text-headline text-foreground">{r.from[0]}</Text>
         </View>
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
-            <Text className="text-[17px] font-semibold text-foreground">{r.from}</Text>
+            <Text textBreakStrategy="balanced" className="text-headline font-semibold text-foreground">{r.from}</Text>
             <BadgeCheck className="text-bolt" size={16} />
           </View>
-          <Text className="text-[13px] text-muted-foreground">{r.purpose}</Text>
+          <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{r.purpose}</Text>
         </View>
       </View>
       <View className="gap-2">
-        <Text className="text-[13px] font-semibold text-foreground">Asks for</Text>
+        <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-foreground">Asks for</Text>
         {r.required.map((a) => (
           <Row key={a.label} label={a.label} shows={a.shows} on fixed />
         ))}
@@ -70,9 +70,9 @@ function SampleRequest({ request: r }: { request: NonNullable<Preview['request']
           <Row key={a.label} label={a.label} shows={a.shows} on={false} />
         ))}
       </View>
-      <Text className="text-[13px] text-muted-foreground">{r.keeps}</Text>
+      <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{r.keeps}</Text>
       <View className="h-12 items-center justify-center rounded-full bg-bolt">
-        <Text className="text-[15px] font-semibold text-bolt-foreground">Share</Text>
+        <Text textBreakStrategy="balanced" className="text-body font-semibold text-bolt-foreground">Share</Text>
       </View>
     </View>
   );
@@ -85,8 +85,8 @@ function Row({ label, shows, on, fixed = false }: { label: string; shows: string
         {on && <Check className="text-bolt-foreground" size={12} strokeWidth={3} />}
       </View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[15px] font-medium text-foreground">{label}</Text>
-        <Text className="text-[12px] text-muted-foreground">{fixed ? `${shows}, required` : `${shows}, optional`}</Text>
+        <Text textBreakStrategy="balanced" className="text-body font-medium text-foreground">{label}</Text>
+        <Text className="text-caption text-muted-foreground">{fixed ? `${shows}, required` : `${shows}, optional`}</Text>
       </View>
     </View>
   );

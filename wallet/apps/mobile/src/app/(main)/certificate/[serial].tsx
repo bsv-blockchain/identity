@@ -108,7 +108,7 @@ export default function CertificateScreen() {
 
           <Section icon={IdCard} title="Document">
             <DocumentGrid cells={data.cells} />
-            <Text className="px-1 text-[12px] text-muted-foreground">Only you can read these details.</Text>
+            <Text className="px-1 text-caption text-muted-foreground">Only you can read these details.</Text>
           </Section>
 
           <Section icon={IdCard} title="Document verification">
@@ -161,11 +161,11 @@ export default function CertificateScreen() {
 function Summary({ summary: s }: { summary: LevelSummary }) {
   return (
     <Card dashed={s.level === null}>
-      <Text className="font-heading text-lg font-semibold text-foreground">{s.title}</Text>
+      <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{s.title}</Text>
       {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
-      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.meaning}</Text>
-      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.evidence}</Text>
-      {s.goodUntil !== null && <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.goodUntil}</Text>}
+      <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.meaning}</Text>
+      <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.evidence}</Text>
+      {s.goodUntil !== null && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.goodUntil}</Text>}
     </Card>
   );
 }
@@ -177,7 +177,7 @@ function ChipSummary({ checks }: { checks: DocCheck[] }) {
       {checks.map((c) => (
         <View key={c.code} className="items-center gap-1.5">
           <StatusBadge status={c.status} />
-          <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
+          <Text className="text-caption font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
         </View>
       ))}
     </View>

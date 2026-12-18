@@ -28,7 +28,7 @@ export const PREVIEWS: readonly Preview[] = [
     key: 'share',
     title: 'Share with a business',
     summary:
-      'Later you will be able to answer a business that asks about you, and choose how much it sees: a yes or no, a range, or the value itself.',
+      'Not available yet. When a business asks about you, you choose how much it sees: a yes or no, a range, or the value itself.',
     sketch: [
       {
         heading: 'You choose',
@@ -48,7 +48,7 @@ export const PREVIEWS: readonly Preview[] = [
     key: 'recovery',
     title: 'Recovery contacts',
     summary:
-      'Later you will be able to name people or devices that can help you get back in if you lose this phone. Today your recovery phrase is the only way back.',
+      'Not available yet. You name people or devices that can help you get back in if you lose this phone. For now, your recovery phrase is the only way back.',
     sketch: [
       {
         heading: 'Recovery status',
@@ -61,7 +61,7 @@ export const PREVIEWS: readonly Preview[] = [
     key: 'providers',
     title: 'National eID providers',
     summary:
-      'Later you will be able to verify with a national eID scheme or a bank instead of reading a passport chip. Only the passport is supported today.',
+      'Not available yet. You verify with your country\'s digital ID or your bank instead of a passport chip. For now, only passports work.',
     sketch: [
       { heading: 'Find your scheme', lines: ['Search by name or country', 'Older names of a scheme find the current one'] },
       { heading: 'Grouped by kind', lines: ['National eID', 'Bank', 'Accredited provider'] },

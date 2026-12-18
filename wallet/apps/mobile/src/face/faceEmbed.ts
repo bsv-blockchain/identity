@@ -120,7 +120,7 @@ export function loadModel(): Promise<{ session: InferenceSession; info: ModelInf
     if (inputName !== 'data' || outputName !== 'fc1') {
       throw new Error(
         `Unexpected model interface: input "${inputName}", output "${outputName}". ` +
-          'Expected "data" and "fc1" — is this the right model file?'
+          'Expected "data" and "fc1". Is this the right model file?'
       );
     }
 
@@ -246,7 +246,7 @@ function assertPlausibleInput(data: Float32Array): void {
 
   if (!(mean >= 1 && mean <= 254)) {
     throw new Error(
-      `Model input mean ${mean.toFixed(3)} is outside 0-255 — has it been normalised twice? ` +
+      `Model input mean ${mean.toFixed(3)} is outside 0-255. Has it been normalised twice? ` +
         'The model scales internally; feed raw byte values.'
     );
   }

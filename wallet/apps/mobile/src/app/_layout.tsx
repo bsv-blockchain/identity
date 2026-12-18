@@ -37,12 +37,12 @@ export default function RootLayout() {
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
-      <Text accessibilityRole="header" className="text-center font-heading text-[24px] text-foreground">
+      <Text textBreakStrategy="balanced" accessibilityRole="header" className="text-center font-heading text-display text-foreground">
         Something went wrong
       </Text>
-      <Text className="text-center text-[15px] leading-relaxed text-muted-foreground">Your wallet and certificates are safe on this phone. Try again, or close and reopen Assert.</Text>
+      <Text textBreakStrategy="balanced" className="text-center text-body text-muted-foreground">Your wallet and certificates are safe on this phone. Try again, or close and reopen Assert.</Text>
       <Pressable accessibilityRole="button" onPress={() => void retry()} className="mt-3 h-[52px] w-full items-center justify-center rounded-full bg-bolt active:opacity-90">
-        <Text className="text-base font-semibold text-bolt-foreground">Try again</Text>
+        <Text textBreakStrategy="balanced" className="text-body font-semibold text-bolt-foreground">Try again</Text>
       </Pressable>
     </View>
   );

@@ -165,14 +165,14 @@ export default function Scan() {
           <View className="gap-1 px-4 pb-4 pt-3">
             {struggling && !locked && (
               <Pressable accessibilityRole="button" onPress={() => setHelpOpen(true)} className="h-11 items-center justify-center self-center rounded-full bg-white/15 px-5">
-                <Text className="text-[14px] font-semibold text-white">Having trouble?</Text>
+                <Text textBreakStrategy="balanced" className="text-callout font-semibold text-white">Having trouble?</Text>
               </Pressable>
             )}
             <Pressable accessibilityRole="button" onPress={() => router.replace('/flow/manual-entry')} className="h-11 items-center justify-center self-center px-4">
-              <Text className="text-[14px] font-medium text-white/80">Enter details manually</Text>
+              <Text textBreakStrategy="balanced" className="text-callout font-medium text-white/80">Enter details manually</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={exitFlow} className="h-11 items-center justify-center self-center px-4">
-              <Text className="text-[14px] font-medium text-white/60">Cancel</Text>
+              <Text textBreakStrategy="balanced" className="text-callout font-medium text-white/60">Cancel</Text>
             </Pressable>
           </View>
         }
@@ -225,7 +225,7 @@ export default function Scan() {
           {/* What to do now, over the image, where the eyes already are. */}
           <View pointerEvents="none" style={{ position: 'absolute', top: 16, left: 16, right: 16, alignItems: 'center' }}>
             <View accessibilityLiveRegion="polite" className="rounded-full bg-black/60 px-4 py-2">
-              <Text maxFontSizeMultiplier={1.4} className="text-center text-[15px] font-semibold text-white">
+              <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.4} className="text-center text-body font-semibold text-white">
                 {ready ? message : 'Starting camera…'}
               </Text>
             </View>
@@ -263,8 +263,8 @@ function Tip({ icon, title, body }: { icon: React.ReactNode; title: string; body
     <View className="flex-row items-start gap-3">
       <View className="mt-0.5 size-9 items-center justify-center rounded-xl bg-secondary">{icon}</View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[14px] font-semibold leading-snug text-foreground">{title}</Text>
-        <Text className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{body}</Text>
+        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
       </View>
     </View>
   );

@@ -10,7 +10,7 @@ export function DocumentGrid({ cells }: { cells: DocCell[] }) {
         <View key={c.label} className="mb-3 w-1/2 pr-3">
           <Label>{c.label}</Label>
           {/* Never truncated: these are the values to check against the passport in hand. */}
-          <Text className="mt-0.5 text-[15px] text-foreground">
+          <Text textBreakStrategy="balanced" className="mt-0.5 text-body text-foreground">
             {c.flag !== undefined ? `${c.flag}  ` : ''}
             {c.value}
           </Text>

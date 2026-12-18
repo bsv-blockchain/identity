@@ -87,19 +87,19 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
               }}
               className="h-[52px] w-full items-center justify-center rounded-full bg-bolt active:opacity-90"
             >
-              <Text className="text-base font-semibold text-bolt-foreground">{last ? 'Get started' : 'Continue'}</Text>
+              <Text textBreakStrategy="balanced" className="text-body font-semibold text-bolt-foreground">{last ? 'Get started' : 'Continue'}</Text>
             </Pressable>
             {/* On the last screen "Get started" already goes straight in, so the second action is
                 the way back for someone who had a wallet before. */}
             {last && onRestore !== undefined ? (
               <Pressable accessibilityRole="button" onPress={onRestore} className="h-10 flex-row items-center justify-center self-center rounded-full px-4">
-                <Text className="text-[13px] font-medium text-muted-foreground">
+                <Text textBreakStrategy="balanced" className="text-footnote font-medium text-muted-foreground">
                   Already have a wallet? <Text className="font-semibold text-foreground">Restore it</Text>
                 </Text>
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" onPress={onFinish} className="h-10 items-center justify-center self-center rounded-full px-4">
-                <Text className="text-[13px] font-medium text-muted-foreground">Skip for now</Text>
+                <Text textBreakStrategy="balanced" className="text-footnote font-medium text-muted-foreground">Skip for now</Text>
               </Pressable>
             )}
           </View>
@@ -111,12 +111,12 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
         // Keyed by screen, so the title and then the body rise in each time a screen is shown.
         <View key={`text-${slide}`} className="items-center">
           <Animated.View style={enter(still, 150)}>
-            <Text accessibilityRole="header" textBreakStrategy="balanced" className="max-w-sm text-center font-heading text-[28px] leading-tight text-foreground">
+            <Text accessibilityRole="header" textBreakStrategy="balanced" className="max-w-sm text-center font-heading text-display text-foreground">
               {title}
             </Text>
           </Animated.View>
           <Animated.View style={enter(still, 300)}>
-            <Text textBreakStrategy="balanced" className="mt-3 max-w-sm text-center text-[15px] leading-relaxed text-muted-foreground">
+            <Text textBreakStrategy="balanced" className="mt-3 max-w-sm text-center text-body text-muted-foreground">
               {body}
             </Text>
           </Animated.View>

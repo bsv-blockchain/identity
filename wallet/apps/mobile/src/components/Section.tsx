@@ -8,7 +8,7 @@ export function Section({ icon: Icon, title, children }: { icon: typeof ShieldCh
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
         <Icon className="text-muted-foreground" size={16} />
-        <Text className="font-heading text-lg font-semibold text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{title}</Text>
       </View>
       {children}
     </View>

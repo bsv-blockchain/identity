@@ -25,10 +25,10 @@ export function SetupChecklist({
   return (
     <View className="gap-1 rounded-3xl border border-border bg-card p-2">
       <View className="flex-row items-center justify-between px-3 pb-1 pt-2">
-        <Text accessibilityRole="header" className="font-heading text-lg text-foreground">
+        <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-headline text-foreground">
           Finish setting up
         </Text>
-        <Text maxFontSizeMultiplier={1.3} className="text-[13px] font-medium text-muted-foreground">
+        <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.3} className="text-footnote font-medium text-muted-foreground">
           {done} of {steps.length}
         </Text>
       </View>
@@ -45,8 +45,8 @@ export function SetupChecklist({
             {s.done && <Check className="text-positive-foreground" size={14} strokeWidth={3} />}
           </View>
           <View className="min-w-0 flex-1">
-            <Text className={s.done ? 'text-[15px] font-medium text-muted-foreground line-through' : 'text-[15px] font-semibold text-foreground'}>{s.title}</Text>
-            {!s.done && <Text className="text-[13px] text-muted-foreground">{s.body}</Text>}
+            <Text textBreakStrategy="balanced" className={s.done ? 'text-body font-medium text-muted-foreground line-through' : 'text-body font-semibold text-foreground'}>{s.title}</Text>
+            {!s.done && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.body}</Text>}
           </View>
           {!s.done && <ChevronRight className="text-muted-foreground" size={16} />}
         </Pressable>

@@ -54,7 +54,7 @@ export function ToastHost() {
           style={{ boxShadow: '0px 8px 24px -10px rgba(0, 0, 0, 0.35)' }}
         >
           <Icon className={item.tone === 'error' ? 'text-destructive' : item.tone === 'success' ? 'text-positive' : 'text-muted-foreground'} size={16} />
-          <Text maxFontSizeMultiplier={1.4} className="text-[14px] font-medium text-foreground">
+          <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.4} className="text-callout font-medium text-foreground">
             {item.message}
           </Text>
         </Pressable>

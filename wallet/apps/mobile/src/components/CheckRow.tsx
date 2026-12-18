@@ -31,12 +31,12 @@ export function CheckRow({ check }: { check: DocCheck }) {
         <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
           <ChevronRight className="text-muted-foreground" size={14} />
         </View>
-        <Text className={`min-w-0 flex-1 text-[15px] ${check.status === 'notChecked' ? 'text-muted-foreground' : 'text-foreground'}`}>
+        <Text textBreakStrategy="balanced" className={`min-w-0 flex-1 text-body ${check.status === 'notChecked' ? 'text-muted-foreground' : 'text-foreground'}`}>
           {check.label}
         </Text>
         <StatusGlyph status={check.status} />
       </Pressable>
-      {open && <Text className="pb-3 pl-[22px] pr-7 text-[13px] leading-relaxed text-muted-foreground">{check.detail}</Text>}
+      {open && <Text textBreakStrategy="balanced" className="pb-3 pl-[22px] pr-7 text-footnote text-muted-foreground">{check.detail}</Text>}
     </View>
   );
 }

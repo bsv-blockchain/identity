@@ -57,8 +57,8 @@ export default function CreateWallet() {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-background px-8" accessibilityLiveRegion="polite">
         <Spinner />
-        <Text className="text-center font-heading text-[22px] text-foreground">Setting up your wallet</Text>
-        <Text className="text-center text-[15px] leading-relaxed text-muted-foreground">Its keys are made here, on this phone.</Text>
+        <Text textBreakStrategy="balanced" className="text-center font-heading text-title text-foreground">Setting up your wallet</Text>
+        <Text textBreakStrategy="balanced" className="text-center text-body text-muted-foreground">Its keys are made here, on this phone.</Text>
       </View>
     );
   }

@@ -41,10 +41,10 @@ export function Sheet({
             <View className="h-1 w-10 self-center rounded-full bg-border" />
             <View className="gap-3">
               {icon}
-              <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-[22px] leading-tight text-foreground">
+              <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-title text-foreground">
                 {title}
               </Text>
-              {body !== undefined && <Text className="text-[15px] leading-relaxed text-muted-foreground">{body}</Text>}
+              {body !== undefined && <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">{body}</Text>}
             </View>
             <View className="gap-1">{children}</View>
           </View>

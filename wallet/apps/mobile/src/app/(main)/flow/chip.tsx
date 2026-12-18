@@ -132,8 +132,8 @@ export default function Chip() {
         {/* who, after the prototype's assertion-result.tsx header */}
         <Card row>
           <View className="min-w-0 flex-1">
-            <Text className="font-heading text-[22px] font-semibold uppercase leading-tight text-foreground">{card.name}</Text>
-            <Text className="mt-1 text-[13px] text-muted-foreground">
+            <Text textBreakStrategy="balanced" className="font-heading text-title font-semibold uppercase text-foreground">{card.name}</Text>
+            <Text textBreakStrategy="balanced" className="mt-1 text-footnote text-muted-foreground">
               {card.goodUntil === null ? card.document : `${card.document}, good until ${card.goodUntil}`}
             </Text>
           </View>
@@ -141,7 +141,7 @@ export default function Chip() {
             <Portrait photo={read.originalFacePhoto} className="aspect-[3/4] w-24 rounded-xl border border-border" />
           ) : (
             <View className="aspect-[3/4] w-24 items-center justify-center rounded-xl bg-secondary">
-              <Text className="font-heading text-2xl font-semibold text-muted-foreground">{card.initials}</Text>
+              <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-muted-foreground">{card.initials}</Text>
             </View>
           )}
         </Card>
@@ -150,7 +150,7 @@ export default function Chip() {
 
         <Section icon={IdCard} title="Document">
           <DocumentGrid cells={documentCells(claims)} />
-          <Text className="px-1 text-[12px] leading-relaxed text-muted-foreground">
+          <Text className="px-1 text-caption text-muted-foreground">
             As stored on your passport&apos;s chip. Long names can be shortened there, as on the photo page&apos;s code lines.
           </Text>
         </Section>
@@ -160,8 +160,8 @@ export default function Chip() {
             <>
               <Card>
                 <Label>When you continue</Label>
-                <Text className="text-[13px] leading-relaxed text-muted-foreground">{disclosure(issuer, host)}</Text>
-                {read.originalFacePhoto !== undefined && <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_NOTE}</Text>}
+                <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{disclosure(issuer, host)}</Text>
+                {read.originalFacePhoto !== undefined && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_NOTE}</Text>}
               </Card>
               {faceCheckEnabled() && read.originalFacePhoto !== undefined && <FaceCheckEntry result={faceCheck} />}
               <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
@@ -216,9 +216,9 @@ export default function Chip() {
           {holdTips(os).map((t, i) => (
             <View key={t} className="flex-row items-start gap-3">
               <View className="size-6 items-center justify-center rounded-full bg-secondary">
-                <Text className="text-[12px] font-semibold text-foreground">{i + 1}</Text>
+                <Text className="text-caption font-semibold text-foreground">{i + 1}</Text>
               </View>
-              <Text className="min-w-0 flex-1 text-[15px] leading-relaxed text-foreground">{t}</Text>
+              <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-body text-foreground">{t}</Text>
             </View>
           ))}
         </Card>
@@ -232,7 +232,7 @@ export default function Chip() {
       {photo === null && (
         <Card>
           <Label>Your passport photo</Label>
-          <Text className="text-[13px] leading-relaxed text-muted-foreground">{PHOTO_QUESTION}</Text>
+          <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_QUESTION}</Text>
           <Button label="Keep my photo on this phone" onPress={() => void savePhotoChoice('keep').then(() => setPhoto('keep'))} />
           <Button label="Don't read my photo" variant="secondary" onPress={() => void savePhotoChoice('skip').then(() => setPhoto('skip'))} />
         </Card>

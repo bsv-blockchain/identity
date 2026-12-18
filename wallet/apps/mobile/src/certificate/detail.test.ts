@@ -70,7 +70,7 @@ describe('levelSummary', () => {
     expect(levelSummary(CERTIFIED)).toEqual({
       title: 'Level 3, chip verified',
       level: 3,
-      meaning: expect.stringContaining('signed by the country that issued it'),
+      meaning: expect.stringContaining('The country that issued your passport signed the data on its chip'),
       evidence: 'Evidence: Netherlands passport.',
       goodUntil: 'Good until 6 Feb 2031, when the document expires.',
     });

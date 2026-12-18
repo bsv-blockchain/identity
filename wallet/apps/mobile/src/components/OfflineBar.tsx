@@ -19,7 +19,7 @@ export function OfflineBar() {
       <Animated.View entering={still ? undefined : FadeIn} exiting={still ? undefined : FadeOut}>
         <View accessibilityRole="alert" className="flex-row items-center gap-1.5 rounded-full bg-foreground px-3 py-1.5">
           <TriangleAlert className="text-background" size={13} />
-          <Text maxFontSizeMultiplier={1.3} className="text-[12px] font-medium text-background">
+          <Text maxFontSizeMultiplier={1.3} className="text-caption font-medium text-background">
             No internet connection
           </Text>
         </View>

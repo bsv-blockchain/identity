@@ -9,7 +9,7 @@ export function PhraseWarning({ restoring = false }: { restoring?: boolean }) {
   return (
     <View className="flex-row items-start gap-3 rounded-2xl bg-warning/15 p-4">
       <TriangleAlert className="text-foreground" size={18} />
-      <Text className="min-w-0 flex-1 text-[13px] leading-relaxed text-foreground">
+      <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-footnote text-foreground">
         {restoring
           ? 'Only type your recovery phrase here, in the Assert app. Assert never asks for it on a website, by email or on the phone.'
           : "Assert never asks for these words. Don't type them into a website or tell them to anyone, even someone who says they're from Assert."}

@@ -48,10 +48,14 @@ export function OnboardingStep({
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: keyboard }}>
       <Page
         className="gap-2 px-5 pb-6 pt-6"
-        contentContainerStyle={{ gap: 24, paddingTop: 20, paddingBottom: 16 }}
+        // Short content sits in the middle of the space above the buttons, a little above true
+        // centre; content taller than the screen scrolls from the top as usual.
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 24, paddingTop: 16, paddingBottom: 40 }}
         header={
           <View className="h-9 flex-row items-center">
             {back === 'close' ? <CloseButton /> : back && <BackButton />}
+            {/* Where this step sits in a longer flow, beside the back button, so it stays at the top. */}
+            {progress !== undefined && <View className={back === false ? 'flex-1' : 'ml-4 flex-1'}>{progress}</View>}
           </View>
         }
         footer={
@@ -75,7 +79,6 @@ export function OnboardingStep({
         }
       >
         <View className="gap-4">
-          {progress}
           <Animated.View style={enter(still, 0, 450)}>
             <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
               <Icon className="text-foreground" size={22} strokeWidth={1.9} />
@@ -83,12 +86,12 @@ export function OnboardingStep({
           </Animated.View>
           <View className="gap-2">
             <Animated.View style={enter(still, 80)}>
-              <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-[28px] leading-tight text-foreground">
+              <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display text-foreground">
                 {title}
               </Text>
             </Animated.View>
             <Animated.View style={enter(still, 160)}>
-              <Text className="text-[15px] leading-relaxed text-muted-foreground">{body}</Text>
+              <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">{body}</Text>
             </Animated.View>
           </View>
         </View>

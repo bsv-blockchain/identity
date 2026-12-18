@@ -115,18 +115,18 @@ export default function Home() {
   );
 
   return (
-    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-7 px-5 pb-12 pt-4">
         <View className="h-9 flex-row items-center">
           <AssertLogo />
         </View>
 
         {error !== null && (
           <View className="items-start">
-            <Text className="text-[13px] text-destructive">{error}</Text>
+            <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>
             <TextButton label="Try again" onPress={retry} />
           </View>
         )}
-        {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
+        {notice && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
 
         {/* Listing decrypts each certificate through the wallet's storage. The skeleton has the
             page's shape, so nothing jumps when it fills in. */}
@@ -148,12 +148,12 @@ export default function Home() {
               }
             >
               <ScanLine className={current === null ? 'text-bolt-foreground' : 'text-foreground'} size={18} />
-              <Text className={current === null ? 'text-base font-semibold text-bolt-foreground' : 'text-base font-semibold text-foreground'}>
+              <Text textBreakStrategy="balanced" className={current === null ? 'text-body font-semibold text-bolt-foreground' : 'text-body font-semibold text-foreground'}>
                 {current === null ? 'Scan a document' : 'Scan another document'}
               </Text>
             </Pressable>
             {current === null && (
-              <Text className="px-1 pt-1 text-[13px] leading-relaxed text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
+              <Text textBreakStrategy="balanced" className="px-1 pt-1 text-footnote text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
             )}
           </View>
         )}
@@ -172,10 +172,10 @@ export default function Home() {
                   <IdCard className="text-foreground" size={16} />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
+                  <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
                     {card.document} certificate{card.selfSigned ? ', self-signed' : ''}
                   </Text>
-                  <Text className="text-[12px] text-muted-foreground" numberOfLines={1}>
+                  <Text className="text-caption text-muted-foreground" numberOfLines={1}>
                     {shortSerial(serial)}
                   </Text>
                 </View>
@@ -194,7 +194,7 @@ export default function Home() {
               onPress={() => router.push({ pathname: '/previews/[key]', params: { key: p.key } })}
               className="flex-row items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-3 active:bg-secondary/40"
             >
-              <Text className="min-w-0 flex-1 text-[13px] font-medium text-muted-foreground">{p.title}</Text>
+              <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-footnote font-medium text-muted-foreground">{p.title}</Text>
               <ChevronRight className="text-muted-foreground" size={16} />
             </Pressable>
           ))}
@@ -202,7 +202,7 @@ export default function Home() {
 
         {/* Dev builds show the identity key on screen (never logged) for the relaunch check in docs/release-0.1-checklist.md. */}
         {__DEV__ && identityKey !== null && (
-          <Text selectable className="px-1 text-[11px] text-muted-foreground">
+          <Text selectable className="px-1 text-caption text-muted-foreground">
             Identity key: {identityKey}
           </Text>
         )}
@@ -228,7 +228,7 @@ export default function Home() {
 function SectionHeader({ title }: { title: string }) {
   return (
     <View className="px-1">
-      <Text className="font-heading text-lg font-semibold text-foreground">{title}</Text>
+      <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{title}</Text>
     </View>
   );
 }

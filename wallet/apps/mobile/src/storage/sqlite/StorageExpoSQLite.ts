@@ -308,7 +308,7 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async dropAllData(): Promise<void> {
-    throw new Error('dropAllData is not supported — this database contains critical wallet data')
+    throw new Error('dropAllData is not supported: this database contains critical wallet data')
   }
 
   // ============================================================================

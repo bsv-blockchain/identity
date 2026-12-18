@@ -129,35 +129,33 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-7 px-5 pb-12 pt-4">
         <Title>Settings</Title>
 
         {/* who */}
         <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
           <View className="size-[52px] items-center justify-center rounded-full bg-secondary">
-            <Text className="font-heading text-lg font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
+            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[16px] font-semibold text-foreground" numberOfLines={1}>
+            <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
               {current?.card.name ?? 'No passport yet'}
             </Text>
-            {current !== null && (
-              <Text className="text-[13px] text-muted-foreground" numberOfLines={1}>
-                {current.card.document}
-              </Text>
-            )}
+            <Text className="text-footnote text-muted-foreground" numberOfLines={current !== null ? 1 : 2}>
+              {current !== null ? current.card.document : 'Scan your passport to add it here.'}
+            </Text>
           </View>
           {current !== null ? (
             <View
               className="rounded-full bg-secondary px-2 py-0.5"
               accessibilityLabel={current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
             >
-              <Text className="text-[11px] font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
+              <Text className="text-caption font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
             </View>
           ) : (
             held !== null && (
               <Pressable accessibilityRole="button" onPress={() => router.navigate('/')}>
-                <Text className="text-[13px] font-semibold text-bolt">Verify</Text>
+                <Text className="text-footnote font-semibold text-bolt">Verify</Text>
               </Pressable>
             )
           )}
@@ -175,7 +173,7 @@ export default function SettingsScreen() {
               backedUp === null ? undefined : (
                 <View className="flex-row items-center gap-1.5">
                   <View className={backedUp ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
-                  <Text className={backedUp ? 'text-[13px] text-muted-foreground' : 'text-[13px] font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
+                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
                 </View>
               )
             }
@@ -188,12 +186,12 @@ export default function SettingsScreen() {
             icon={KeyRound}
             title="Identity key"
             onPress={() => setShowKey((v) => !v)}
-            value={<Text className="text-[12px] text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
+            value={<Text className="text-caption text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
           />
           {showKey && identityKey !== null && (
             // Never truncated once shown: a key you cannot read in full is a key you cannot check.
             <View className="flex-row items-start gap-2 px-4 pb-3.5">
-              <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-[12px] leading-relaxed text-foreground">
+              <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-caption text-foreground">
                 {identityKey}
               </Text>
               <Pressable
@@ -216,7 +214,7 @@ export default function SettingsScreen() {
             icon={ImageOff}
             title="Passport photo"
             onPress={togglePhoto}
-            value={<Text className="text-[13px] text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
+            value={<Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
           />
         </Group>
 
@@ -224,7 +222,7 @@ export default function SettingsScreen() {
           <View className="gap-3 px-4 py-3">
             <View className="flex-row items-center gap-3">
               <RowIcon icon={Moon} />
-              <Text className="flex-1 text-[15px] font-medium text-foreground">Appearance</Text>
+              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Appearance</Text>
             </View>
             <Segmented
               options={APPEARANCES}
@@ -245,7 +243,7 @@ export default function SettingsScreen() {
             title="Certifier"
             onPress={() => router.push('/certifier')}
             value={
-              <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
+              <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
                 {certifier === undefined ? '…' : certifierLabel(certifier)}
               </Text>
             }
@@ -253,10 +251,10 @@ export default function SettingsScreen() {
           <View className="gap-3 px-4 py-3">
             <View className="flex-row items-center gap-3">
               <RowIcon icon={BadgeCheck} />
-              <Text className="flex-1 text-[15px] font-medium text-foreground">Certificate issuer</Text>
+              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
               {toggle.hint !== null && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
-                  <Text className="text-[13px] font-semibold text-bolt">Why?</Text>
+                  <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
                 </Pressable>
               )}
             </View>
@@ -329,7 +327,7 @@ function Row({
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50">
       <RowIcon icon={icon} destructive={destructive} />
-      <Text className={destructive ? 'min-w-0 flex-1 text-[15px] font-medium text-destructive' : 'min-w-0 flex-1 text-[15px] font-medium text-foreground'} numberOfLines={1}>
+      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'} numberOfLines={1}>
         {title}
       </Text>
       {value}

@@ -116,8 +116,8 @@ export default function Certificate() {
 
           <Card>
             <Label>What&apos;s next</Label>
-            <Text className="text-[15px] leading-relaxed text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
-            <Text className="text-[13px] leading-relaxed text-muted-foreground">Sharing it with a business comes in a later version.</Text>
+            <Text textBreakStrategy="balanced" className="text-body text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
+            <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">Sharing it with a business comes in a later version.</Text>
           </Card>
           <Button label="Done" onPress={exitFlow} />
         </>

@@ -48,12 +48,12 @@ export default function Done() {
       </Animated.View>
       <View className="items-center gap-3">
         <Animated.View style={enter(still, 200)}>
-          <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-[28px] leading-tight text-foreground">
+          <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-display text-foreground">
             Your phrase is saved
           </Text>
         </Animated.View>
         <Animated.View style={enter(still, 320)}>
-          <Text textBreakStrategy="balanced" className="max-w-sm text-center text-[15px] leading-relaxed text-muted-foreground">
+          <Text textBreakStrategy="balanced" className="max-w-sm text-center text-body text-muted-foreground">
             Keep the paper somewhere safe and offline. You can see the words again in Settings.
           </Text>
         </Animated.View>

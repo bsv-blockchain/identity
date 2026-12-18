@@ -38,8 +38,8 @@ function Tip({ icon: Icon, title, body }: { icon: typeof LifeBuoy; title: string
         <Icon className="text-muted-foreground" size={16} />
       </View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[14px] font-semibold leading-snug text-foreground">{title}</Text>
-        <Text className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{body}</Text>
+        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
       </View>
     </View>
   );

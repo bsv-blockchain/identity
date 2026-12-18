@@ -33,8 +33,8 @@ export function DidDetails({
     <Card>
       <View className="gap-0.5">
         <Label>{local === true ? 'Your local DID' : 'Your DID'}</Label>
-        {did === null ? <Text className="text-[14px] text-muted-foreground">Not available on this phone.</Text> : <Value>{did}</Value>}
-        {note !== null && <Text className="text-[12px] text-muted-foreground">{note}</Text>}
+        {did === null ? <Text textBreakStrategy="balanced" className="text-callout text-muted-foreground">Not available on this phone.</Text> : <Value>{did}</Value>}
+        {note !== null && <Text className="text-caption text-muted-foreground">{note}</Text>}
         {issuanceTxid != null && <TxLink label="Created" txid={issuanceTxid} />}
         {documentTxid != null && <TxLink label="Published" txid={documentTxid} />}
       </View>

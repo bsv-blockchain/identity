@@ -12,6 +12,10 @@ Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are wha
 
 `assets/fonts/Chillax-Variable.ttf` was produced from the prototype's woff2 with `python -m fontTools.ttLib.woff2 decompress` (fonttools + brotli), since iOS cannot load woff2. It is loaded at runtime with `useFonts` in `src/app/_layout.tsx` under the name `Chillax`.
 
+## Type scale
+
+Text uses seven named sizes from `tailwind.config.js`, each with its line height: `text-display` 28/34 (screen titles), `text-title` 22/28, `text-headline` 17/24, `text-body` 16/24, `text-callout` 14/20, `text-footnote` 13/19 and `text-caption` 12/16, the smallest. Use these rather than pixel sizes; the intro slides' small pills are the one exception, as part of their illustrations. Text that wraps carries `textBreakStrategy="balanced"` (balanced lines on Android; iOS has no equivalent).
+
 ## Styling (NativeWind)
 
 New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained, not an official Tailwind or Expo package) so the prototype's class strings carry over. `tailwind.config.js` names the prototype's shadcn colours (`bg-secondary`, `text-muted-foreground`, `bg-bolt`, `bg-positive`, ...); `global.css` holds their values as rgb triples, converted from `prototype/app/globals.css` (oklch) with `src/theme/oklch.ts`, light and dark. Web-only classes have no effect on native: `animate-in`/`fill-mode-*`, `backdrop-blur`, masks, keyframes (use Reanimated). Android quirks met so far: an absolutely positioned `Image` needs explicit width and height (it is not sized from `%` + `aspectRatio`), and a scrollable `ScrollView` needs `overScrollMode="never"` or it draws a grey overscroll tint. Lucide icons take a `className` once registered with `cssInterop` (`src/components/welcome/icons.ts`). Older screens still use `src/components/ui.tsx` and `src/theme/tokens.ts`.

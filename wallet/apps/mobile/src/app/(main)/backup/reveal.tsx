@@ -77,11 +77,11 @@ export default function Reveal() {
               const n = page * PAGE + i + 1;
               return (
                 <View key={c} className="h-14 flex-1 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
-                  <Text maxFontSizeMultiplier={1.3} className="w-6 text-[13px] font-medium text-muted-foreground">
+                  <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.3} className="w-6 text-footnote font-medium text-muted-foreground">
                     {n}
                   </Text>
                   {shown !== null ? (
-                    <Text maxFontSizeMultiplier={1.5} selectable={false} className="text-[17px] font-semibold text-foreground">
+                    <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} selectable={false} className="text-headline font-semibold text-foreground">
                       {shown[i]}
                     </Text>
                   ) : (
@@ -95,7 +95,7 @@ export default function Reveal() {
       </View>
       {words === null && <HoldToReveal onDone={reveal} busy={busy} />}
       <PhraseWarning />
-      {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
+      {error !== null && <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>}
     </OnboardingStep>
   );
 }
@@ -137,7 +137,7 @@ function HoldToReveal({ onDone, busy }: { onDone: () => void; busy: boolean }) {
     >
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: bolt, opacity: 0.16, borderRadius: 15 }, style]} />
       <Fingerprint className="text-bolt" size={18} />
-      <Text className="text-[15px] font-semibold text-foreground">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
+      <Text textBreakStrategy="balanced" className="text-body font-semibold text-foreground">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
     </Pressable>
   );
 }
