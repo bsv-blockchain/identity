@@ -148,7 +148,7 @@ export default function Home() {
               </Text>
             </Pressable>
             {current === null && (
-              <Text textBreakStrategy="balanced" className="px-1 pt-1 text-footnote text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
+              <Text textBreakStrategy="balanced" className="px-4 pt-1 text-center text-footnote text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
             )}
           </View>
         )}

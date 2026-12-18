@@ -1,7 +1,10 @@
-import { Image, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
-import { ShieldQuestion } from '../icons';
+import { haptic } from '@/platform/haptics';
+import { ChipSymbol } from '../flow/ChipSymbol';
+import { BadgeCheck, Info, ShieldQuestion } from '../icons';
+import { toast } from '../Toast';
 
 const SAMPLE_PHOTO = require('../../../assets/images/welcome/document-photo.jpg');
 
@@ -14,8 +17,8 @@ const SAMPLE_CARD: IdentityCardData = { name: 'Vzorka Specimen', initials: 'VS',
  */
 export function SampleIdentityCard() {
   return (
-    <View className="gap-2">
-      <View accessibilityLabel="Sample identity card" style={{ opacity: 0.92 }}>
+    <View className="gap-2.5">
+      <View style={{ opacity: 0.94 }}>
         <IdentityCard card={SAMPLE_CARD} sample />
       </View>
       <Text textBreakStrategy="balanced" className="px-1 text-footnote text-muted-foreground">
@@ -25,11 +28,20 @@ export function SampleIdentityCard() {
   );
 }
 
+/** What a card's level means, as a toast when the card is tapped: the card itself stays short. */
+function explain(selfSigned: boolean) {
+  void haptic.tap();
+  if (selfSigned) toast(SELF_SIGNED.name, 'info', SELF_SIGNED.meaning);
+  else toast(`Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name.toLowerCase()}`, 'info', CHIP_LEVEL.meaning);
+}
+
 /**
- * The home screen's hero card, ported from prototype/components/identity/identity-card.tsx.
- * Before a certificate it says nothing is proved; after, it is the one gradient surface in the
- * app, at the single level 0.1 reaches. The passport photo kept on this phone (identity/portrait.ts)
- * shows when there is one; initials stand in for it otherwise.
+ * The home screen's identity card, laid out like the document cards of the national wallets
+ * (Singpass, NL Wallet): the document and its level along the top, the holder's photo and name in
+ * the middle, the expiry and the chip mark along the foot. What the level means is one tap away,
+ * as a toast, rather than a paragraph on the card. The checked card is the one gradient surface
+ * in the app; a self-signed one stays plain (SelfSignedCard). The passport photo kept on this
+ * phone (identity/portrait.ts) shows when there is one; initials stand in for it otherwise.
  */
 export function IdentityCard({
   card,
@@ -59,48 +71,69 @@ export function IdentityCard({
   if (card.selfSigned) return <SelfSignedCard card={card} photo={photo} />;
 
   return (
-    <View className="rounded-3xl bg-bolt p-5">
-      {/* No overflow-hidden here: on Android it hid every child of this card. The gradient rounds itself. */}
-      <CardGradient />
-      <View className="flex-row items-start gap-4">
-        {sample ? (
-          <Image source={SAMPLE_PHOTO} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" resizeMode="cover" />
-        ) : photo !== null ? (
-          <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl border border-white/25" />
-        ) : (
-          <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
-            <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-white">{card.initials}</Text>
-          </View>
-        )}
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-2">
-            <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-white">Level {CHIP_LEVEL.level}</Text>
-            </View>
-            <Text className="flex-shrink text-caption font-medium uppercase tracking-widest text-white/70" numberOfLines={1}>
-              {CHIP_LEVEL.name}
-            </Text>
-          </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${sample ? 'Sample card. ' : ''}${card.name}, ${card.document}, level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
+      accessibilityHint="Shows what this level means"
+      onPress={() => explain(false)}
+      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
+    >
+      <View className="gap-5 rounded-3xl bg-bolt p-5" style={{ boxShadow: '0px 18px 36px -18px rgba(6, 30, 140, 0.55)' }}>
+        {/* No overflow-hidden here: on Android it hid every child of this card. The art rounds itself. */}
+        <CardGradient />
+        <Guilloche />
+
+        {/* the document, and how far it is checked */}
+        <View className="flex-row items-center gap-2">
+          <Text maxFontSizeMultiplier={1.3} className="min-w-0 flex-1 text-caption font-semibold uppercase tracking-widest text-white/75" numberOfLines={1}>
+            {card.document}
+          </Text>
           {sample && (
-            <View className="mt-2 flex-row">
-              <View className="rounded-full bg-white px-2 py-0.5">
-                <Text maxFontSizeMultiplier={1.3} className="text-caption font-bold uppercase tracking-widest text-bolt">
-                  Sample
-                </Text>
-              </View>
+            <View className="rounded-full bg-white px-2 py-0.5">
+              <Text maxFontSizeMultiplier={1.3} className="text-caption font-bold uppercase tracking-widest text-bolt">
+                Sample
+              </Text>
             </View>
           )}
-          <Text className="mt-2 font-heading text-title font-semibold text-white" numberOfLines={2}>
-            {card.name}
-          </Text>
+          <View className="flex-row items-center gap-1 rounded-full bg-white/20 py-0.5 pl-2 pr-1.5">
+            <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-white">
+              Level {CHIP_LEVEL.level}
+            </Text>
+            <Info color="rgba(255,255,255,0.85)" size={13} />
+          </View>
+        </View>
+
+        {/* who */}
+        <View className="flex-row items-center gap-4">
+          {sample ? (
+            <Image source={SAMPLE_PHOTO} className="aspect-[3/4] w-[68px] rounded-xl border border-white/30" resizeMode="cover" />
+          ) : photo !== null ? (
+            <Portrait photo={photo} className="aspect-[3/4] w-[68px] rounded-xl border border-white/30" />
+          ) : (
+            <View className="aspect-[3/4] w-[68px] items-center justify-center rounded-xl border border-white/30 bg-white/15">
+              <Text className="font-heading text-title font-semibold text-white">{card.initials}</Text>
+            </View>
+          )}
+          <View className="min-w-0 flex-1 gap-1.5">
+            <Text className="font-heading text-title font-semibold text-white" numberOfLines={2}>
+              {card.name}
+            </Text>
+            <View className="flex-row items-center gap-1.5">
+              <BadgeCheck color="rgba(255,255,255,0.9)" size={15} />
+              <Text maxFontSizeMultiplier={1.3} className="text-footnote font-medium text-white/90">
+                {CHIP_LEVEL.name}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* until when, and the chip mark every e-passport carries */}
+        <View className="flex-row items-center justify-between gap-3">
+          <Expiry card={card} onGradient />
+          <ChipSymbol size={26} color="rgba(255,226,160,0.9)" />
         </View>
       </View>
-      <Text textBreakStrategy="balanced" className="mt-4 text-footnote text-white/85">{CHIP_LEVEL.meaning}</Text>
-      <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
-        <Text maxFontSizeMultiplier={1.3} className="text-caption text-white/70">{card.document}</Text>
-        <Expiry card={card} onGradient />
-      </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -110,31 +143,72 @@ export function IdentityCard({
  */
 function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string | null }) {
   return (
-    <View className="rounded-3xl border border-dashed border-border bg-card p-5">
-      <View className="flex-row items-start gap-4">
-        {photo !== null ? (
-          <Portrait photo={photo} className="aspect-[3/4] w-20 rounded-2xl" />
-        ) : (
-          <View className="aspect-[3/4] w-20 items-center justify-center rounded-2xl bg-secondary">
-            <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{card.initials}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${card.name}, ${card.document}, ${SELF_SIGNED.name}`}
+      accessibilityHint="Shows what self-signed means"
+      onPress={() => explain(true)}
+      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
+    >
+      <View className="gap-5 rounded-3xl border border-dashed border-muted-foreground/40 bg-card p-5">
+        <View className="flex-row items-center gap-2">
+          <Text maxFontSizeMultiplier={1.3} className="min-w-0 flex-1 text-caption font-semibold uppercase tracking-widest text-muted-foreground" numberOfLines={1}>
+            {card.document}
+          </Text>
+          <View className="flex-row items-center gap-1 rounded-full bg-secondary py-0.5 pl-2 pr-1.5">
+            <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-muted-foreground">
+              {SELF_SIGNED.name}
+            </Text>
+            <Info className="text-muted-foreground" size={13} />
           </View>
-        )}
-        <View className="min-w-0 flex-1">
-          <View className="flex-row">
-            <View className="rounded-full bg-secondary px-2 py-0.5">
-              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold uppercase tracking-widest text-muted-foreground">{SELF_SIGNED.name}</Text>
+        </View>
+        <View className="flex-row items-center gap-4">
+          {photo !== null ? (
+            <Portrait photo={photo} className="aspect-[3/4] w-[68px] rounded-xl" />
+          ) : (
+            <View className="aspect-[3/4] w-[68px] items-center justify-center rounded-xl bg-secondary">
+              <Text className="font-heading text-title font-semibold text-foreground">{card.initials}</Text>
             </View>
-          </View>
-          <Text className="mt-2 font-heading text-title font-semibold text-foreground" numberOfLines={2}>
+          )}
+          <Text className="min-w-0 flex-1 font-heading text-title font-semibold text-foreground" numberOfLines={2}>
             {card.name}
           </Text>
         </View>
+        <View className="flex-row items-center justify-between gap-3">
+          <Expiry card={card} />
+          <ChipSymbol size={26} color="rgb(140,140,146)" />
+        </View>
       </View>
-      <Text textBreakStrategy="balanced" className="mt-4 text-footnote text-muted-foreground">{SELF_SIGNED.meaning}</Text>
-      <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-3">
-        <Text maxFontSizeMultiplier={1.3} className="text-caption text-muted-foreground">{card.document}</Text>
-        <Expiry card={card} />
-      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * Fine wavy line work across the card, like the security print on a passport page. Decoration
+ * only. Clipped to the card's rounded corners inside the SVG (overflow-hidden is not an option on
+ * Android, see above).
+ */
+function Guilloche() {
+  const lines = Array.from({ length: 18 }, (_, i) => {
+    const y = 12 + i * 15;
+    let d = `M -10 ${y}`;
+    for (let x = -10; x <= 640; x += 12) d += ` L ${x} ${(y + Math.sin((x + i * 22) / 38) * 7).toFixed(1)}`;
+    return d;
+  });
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <ClipPath id="cardClip">
+            <Rect width="100%" height="100%" rx={24} />
+          </ClipPath>
+        </Defs>
+        <G clipPath="url(#cardClip)">
+          {lines.map((d, i) => (
+            <Path key={i} d={d} fill="none" stroke="white" strokeOpacity={0.07} strokeWidth={1} />
+          ))}
+        </G>
+      </Svg>
     </View>
   );
 }

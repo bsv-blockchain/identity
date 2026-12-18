@@ -28,8 +28,8 @@ export const UNPROVED = {
   body: "Scan your passport and Assert shows you exactly what it could check, and what it couldn't.",
 } as const;
 
-export const SCAN_NOTE =
-  'Your passport is read on this phone. A verification service checks the digital signature on its chip and gives you a certificate. It keeps only your DID (your digital ID) and the certificate number.';
+/** Under "Scan a document": two lines at most, so it reads at a glance. */
+export const SCAN_NOTE = 'A verification service checks your chip and keeps only your DID and certificate number.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
 export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
@@ -39,8 +39,7 @@ export const PHOTO_QUESTION =
   "Assert can read the photo from your passport's chip and keep it on this phone, to show on your card. It isn't sent anywhere. You can change this later in Settings.";
 
 /** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
-export const SCAN_NOTE_SELF =
-  'Your passport is read on this phone and your certificate is signed here too. Its details are not sent to a verification service.';
+export const SCAN_NOTE_SELF = 'Read and signed on this phone. Your details are not sent to a verification service.';
 
 export type IdentityCardData = {
   name: string;
