@@ -11,6 +11,7 @@ import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned, i
 import type { FaceCheckRecord } from '../face/faceCheckStore';
 import type { MatchVerdict } from '../face/faceEmbed';
 import { country } from './country';
+import type { ChipEvidenceRecord } from '../identity/chipEvidence';
 
 export type CheckStatus = 'pass' | 'fail' | 'notChecked';
 
@@ -37,7 +38,10 @@ function expiryCheck(f: Fields, today: Date): DocCheck {
     : { label, status: 'fail', detail: `The passport expired on ${shown}. Scan a current passport for a new certificate.` };
 }
 
-export function documentChecks(f: Fields, today: Date): { optical: DocCheck[]; chip: DocCheck[] } {
+/** What the chip did on the read, from the evidence kept with the certificate. */
+export type ChipFindings = Pick<ChipEvidenceRecord, 'accessControl' | 'chipAuthentication' | 'passive' | 'active'>;
+
+export function documentChecks(f: Fields, today: Date, found: ChipFindings | null = null): { optical: DocCheck[]; chip: DocCheck[] } {
   const self = isSelfSigned(f);
   const optical: DocCheck[] = [
     {
@@ -68,53 +72,119 @@ export function documentChecks(f: Fields, today: Date): { optical: DocCheck[]; c
     expiryCheck(f, today),
   ];
   const chip: DocCheck[] = [
-    {
-      label: 'Basic access control',
-      code: 'BAC',
-      status: 'pass',
-      detail:
-        "The key made from the code lines opened the chip, which shows the chip belongs to this photo page. The chip may have used PACE for this instead; this phone's reader doesn't say which.",
-    },
-    {
-      label: 'Password authenticated connection establishment',
-      code: 'PACE',
-      status: 'notChecked',
-      detail: "The newer way to open a chip. This phone's reader doesn't report whether it was used, so it isn't counted.",
-    },
-    {
-      label: 'Chip authentication',
-      code: 'CA',
-      status: 'notChecked',
-      detail: "Not relied on. A result the phone saw for itself can't be shown to anyone else, so a copied chip would not be noticed.",
-    },
+    { label: 'Basic access control', code: 'BAC', ...bacRow(found) },
+    { label: 'Password authenticated connection establishment', code: 'PACE', ...paceRow(found) },
+    { label: 'Chip authentication', code: 'CA', ...caRow(found) },
     {
       label: 'Terminal authentication',
       code: 'TA',
       status: 'notChecked',
       detail: 'Terminal authentication unlocks fingerprints, which this app never asks for and is not authorised to read.',
     },
-    {
-      label: 'Active authentication',
-      code: 'AA',
-      status: 'notChecked',
-      detail: 'Not run yet. It would have the chip sign a fresh challenge, proving it is the original chip and not a copy.',
-    },
-    self
-      ? {
-          label: 'Passive authentication',
-          code: 'PA',
-          status: 'notChecked',
-          detail: "No verification service checked the chip's signature. You signed this certificate yourself from what the chip returned.",
-        }
-      : {
-          label: 'Passive authentication',
-          code: 'PA',
-          status: 'pass',
-          detail:
-            'The country that issued this passport signed its contents, and the verification service checked that signature against the data read from the chip.',
-        },
+    { label: 'Active authentication', code: 'AA', ...aaRow(found) },
+    { label: 'Passive authentication', code: 'PA', ...paRow(self, found) },
   ];
   return { optical, chip };
+}
+
+type Row = Pick<DocCheck, 'status' | 'detail'>;
+
+// Rows without findings are for certificates made before the chip evidence was kept: they say
+// what the app knew then, and claim nothing it didn't check.
+
+function bacRow(found: ChipFindings | null): Row {
+  if (found === null) {
+    return {
+      status: 'pass',
+      detail:
+        "The key made from the code lines opened the chip, which shows the chip belongs to this photo page. The chip may have used PACE for this instead; this phone's reader doesn't say which.",
+    };
+  }
+  switch (found.accessControl) {
+    case 'BAC':
+      return { status: 'pass', detail: 'The key made from the code lines opened the chip, which shows the chip belongs to this photo page.' };
+    case 'PACE':
+      return { status: 'notChecked', detail: 'Not needed: the chip opened with PACE, the newer way, using the same details from the photo page.' };
+    case 'none':
+      return { status: 'notChecked', detail: 'This chip opened without access control, so anyone close enough could read it. Older passports work this way.' };
+  }
+}
+
+function paceRow(found: ChipFindings | null): Row {
+  if (found === null) {
+    return { status: 'notChecked', detail: "The newer way to open a chip. This phone's reader didn't report whether it was used, so it isn't counted." };
+  }
+  return found.accessControl === 'PACE'
+    ? { status: 'pass', detail: 'The details from the photo page opened the chip over PACE, which shows the chip belongs to this page and protects the read better than BAC.' }
+    : { status: 'notChecked', detail: "Not used: this chip doesn't offer PACE, or didn't accept it." };
+}
+
+function caRow(found: ChipFindings | null): Row {
+  switch (found?.chipAuthentication) {
+    case undefined:
+      return { status: 'notChecked', detail: "Not run when this certificate was made. It has the chip prove it holds a key that can't be copied out of it." };
+    case 'passed':
+      return {
+        status: 'pass',
+        detail: "The chip proved it holds the private key its signed data names, so it isn't a copy. Checked on this phone; the result can't be shown to anyone else.",
+      };
+    case 'failed':
+      return { status: 'fail', detail: "The chip didn't prove it holds the key its signed data names. That can mean a copied chip." };
+    case 'notSupported':
+      return { status: 'notChecked', detail: "This chip doesn't support chip authentication." };
+    case 'notRun':
+      return { status: 'notChecked', detail: 'Not run on this read.' };
+  }
+}
+
+function aaRow(found: ChipFindings | null): Row {
+  switch (found?.active) {
+    case undefined:
+      return { status: 'notChecked', detail: 'Not run when this certificate was made. It has the chip sign a challenge, proving it is the original chip and not a copy.' };
+    case 'verified':
+      return {
+        status: 'pass',
+        detail:
+          "The chip signed a challenge made from your wallet's key with a key that can't be copied out of it, so it isn't a copy. The signature is kept on this phone, so it can be checked again by someone else.",
+      };
+    case 'not-verified':
+      return {
+        status: 'fail',
+        detail: "The chip's signature didn't check out on this phone. That can mean a copied chip, or a chip that doesn't say how its signature should be checked.",
+      };
+    case 'not-signed':
+      return { status: 'fail', detail: "The chip has a key for this check but didn't sign. A copied chip can't sign either." };
+    case 'no-key':
+      return { status: 'notChecked', detail: 'This chip has no key for this check. Many passports only support chip authentication.' };
+  }
+}
+
+function paRow(self: boolean, found: ChipFindings | null): Row {
+  if (!self) {
+    // A certified certificate's PA is the verification service's, whatever this phone found.
+    return {
+      status: 'pass',
+      detail: 'The country that issued this passport signed its contents, and the verification service checked that signature against the data read from the chip.',
+    };
+  }
+  if (found === null) {
+    return { status: 'notChecked', detail: "No verification service checked the chip's signature. You signed this certificate yourself from what the chip returned." };
+  }
+  const { signature, dataGroups, issuer } = found.passive;
+  if (!signature || !dataGroups) {
+    return { status: 'fail', detail: "The chip's data didn't match the signature over it, checked on this phone." };
+  }
+  return issuer
+    ? {
+        status: 'pass',
+        detail:
+          "The country that issued this passport signed its contents, and that signature was checked on this phone against the country's certificate in this app's list. No verification service checked it.",
+      }
+    : {
+        status: 'notChecked',
+        detail:
+          "The data matches its signature, but the signing key couldn't be traced to the issuing country's certificate on this phone. Anyone can sign their own data, so on its own this proves little.",
+      };
 }
 
 export type LevelSummary = {

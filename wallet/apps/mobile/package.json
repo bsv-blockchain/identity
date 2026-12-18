@@ -22,7 +22,7 @@
     "expo-image-manipulator": "~57.0.23",
     "expo-linking": "~57.0.14",
     "expo-local-authentication": "~57.0.3",
-    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#f2eb2946cc0e36d2845d84f38f928901fc5f7890",
+    "expo-nfc-passport-reader": "github:bsv-blockchain/expo-nfc-passport-reader#549cd474d7714620613b6898b985d185294bdb73",
     "expo-router": "~57.0.32",
     "expo-screen-capture": "~57.0.4",
     "expo-secure-store": "~57.0.4",

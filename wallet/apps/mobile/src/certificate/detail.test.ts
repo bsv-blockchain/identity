@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentCells, documentChecks, faceChecks, levelSummary } from './detail';
+import { documentCells, documentChecks, faceChecks, levelSummary, type ChipFindings } from './detail';
 
 const CERTIFIED = {
   givenNames: 'SANNE MARIJKE',
@@ -52,6 +52,87 @@ describe('documentChecks', () => {
   it('every row explains itself', () => {
     const { optical, chip } = documentChecks(CERTIFIED, TODAY);
     for (const c of [...optical, ...chip]) expect(c.detail.length).toBeGreaterThan(20);
+  });
+
+  describe('with the chip evidence kept at issuance', () => {
+    const CHIP: ChipFindings = {
+      accessControl: 'PACE',
+      chipAuthentication: 'passed',
+      passive: { signature: true, dataGroups: true, issuer: true },
+      active: 'verified',
+    };
+    const row = (code: string, chip: ChipFindings, fields = SELF) => documentChecks(fields, TODAY, chip).chip.find((c) => c.code === code)!;
+
+    it('shows what the chip did on this read', () => {
+      expect(documentChecks(SELF, TODAY, CHIP).chip.map((c) => [c.code, c.status])).toEqual([
+        ['BAC', 'notChecked'],
+        ['PACE', 'pass'],
+        ['CA', 'pass'],
+        ['TA', 'notChecked'],
+        ['AA', 'pass'],
+        ['PA', 'pass'],
+      ]);
+    });
+
+    it('BAC passes when it opened the chip, and PACE then says it was not used', () => {
+      const bac = { ...CHIP, accessControl: 'BAC' as const };
+      expect(row('BAC', bac).status).toBe('pass');
+      expect(row('PACE', bac).status).toBe('notChecked');
+      expect(row('BAC', CHIP).detail).toMatch(/PACE/);
+    });
+
+    it('a chip with no access control is not a pass for either', () => {
+      const open = { ...CHIP, accessControl: 'none' as const };
+      expect([row('BAC', open).status, row('PACE', open).status]).toEqual(['notChecked', 'notChecked']);
+      expect(row('BAC', open).detail).toMatch(/without/);
+    });
+
+    it.each<[ChipFindings['chipAuthentication'], string]>([
+      ['passed', 'pass'],
+      ['failed', 'fail'],
+      ['notSupported', 'notChecked'],
+      ['notRun', 'notChecked'],
+    ])('chip authentication %s -> %s', (ca, status) => {
+      expect(row('CA', { ...CHIP, chipAuthentication: ca }).status).toBe(status);
+    });
+
+    it.each<[ChipFindings['active'], string, RegExp]>([
+      ['verified', 'pass', /can be checked again/],
+      ['not-verified', 'fail', /copied chip/],
+      ['not-signed', 'fail', /didn't sign/],
+      ['no-key', 'notChecked', /no key/],
+    ])('active authentication %s -> %s', (active, status, says) => {
+      const aa = row('AA', { ...CHIP, active });
+      expect(aa.status).toBe(status);
+      expect(aa.detail).toMatch(says);
+    });
+
+    it('self-signed: passive authentication passes on this phone once the issuing country is confirmed', () => {
+      const pa = row('PA', CHIP);
+      expect(pa.status).toBe('pass');
+      expect(pa.detail).toMatch(/on this phone/);
+    });
+
+    it("self-signed: an unconfirmed issuing country is not a pass, since anyone can sign their own data", () => {
+      const pa = row('PA', { ...CHIP, passive: { signature: true, dataGroups: true, issuer: false } });
+      expect(pa.status).toBe('notChecked');
+      expect(pa.detail).toMatch(/country/);
+    });
+
+    it('self-signed: a signature or data group that did not match fails', () => {
+      expect(row('PA', { ...CHIP, passive: { signature: false, dataGroups: true, issuer: true } }).status).toBe('fail');
+      expect(row('PA', { ...CHIP, passive: { signature: true, dataGroups: false, issuer: true } }).status).toBe('fail');
+    });
+
+    it('certified: passive authentication stays the verification service\'s result', () => {
+      const pa = row('PA', { ...CHIP, passive: { signature: true, dataGroups: true, issuer: false } }, CERTIFIED);
+      expect(pa.status).toBe('pass');
+      expect(pa.detail).toMatch(/verification service/);
+    });
+
+    it('every row still explains itself', () => {
+      for (const c of documentChecks(SELF, TODAY, CHIP).chip) expect(c.detail.length).toBeGreaterThan(20);
+    });
   });
 
   it('expiry: valid through its last day, failed the day after, unknown without a date', () => {

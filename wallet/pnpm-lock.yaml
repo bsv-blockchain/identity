@@ -71,8 +71,8 @@ importers:
         specifier: ~57.0.3
         version: 57.0.3(expo@57.0.34)
       expo-nfc-passport-reader:
-        specifier: github:bsv-blockchain/expo-nfc-passport-reader#f2eb2946cc0e36d2845d84f38f928901fc5f7890
-        version: https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/f2eb2946cc0e36d2845d84f38f928901fc5f7890(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        specifier: github:bsv-blockchain/expo-nfc-passport-reader#549cd474d7714620613b6898b985d185294bdb73
+        version: https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/549cd474d7714620613b6898b985d185294bdb73(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       expo-router:
         specifier: ~57.0.32
         version: 57.0.32(d8085b8ef4c3d393446badf611d45156)
@@ -2925,8 +2925,8 @@ packages:
     peerDependencies:
       react-native: '*'
 
-  expo-nfc-passport-reader@https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/f2eb2946cc0e36d2845d84f38f928901fc5f7890:
-    resolution: {gitHosted: true, integrity: sha512-PspYgmy64ZnIF932Ic3hBccl2jrsezxRV0WhUyhnoOI48/FRkPrMUQiduIzeZsG4LUzGfWyhxINGhMkJL/6o/A==, tarball: https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/f2eb2946cc0e36d2845d84f38f928901fc5f7890}
+  expo-nfc-passport-reader@https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/549cd474d7714620613b6898b985d185294bdb73:
+    resolution: {gitHosted: true, integrity: sha512-eQTJFNI3wUUGQejSh2wupOZ2+y9hj1iIG0Q89CrHUNDB3Ui5o8hNOJSqzuQtVPLRfT4H2xUJXmuFgL0R01BiRw==, tarball: https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/549cd474d7714620613b6898b985d185294bdb73}
     version: 0.1.0
     peerDependencies:
       expo: '*'
@@ -8328,7 +8328,7 @@ snapshots:
     dependencies:
       react-native: 0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3)
 
-  expo-nfc-passport-reader@https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/f2eb2946cc0e36d2845d84f38f928901fc5f7890(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  expo-nfc-passport-reader@https://codeload.github.com/bsv-blockchain/expo-nfc-passport-reader/tar.gz/549cd474d7714620613b6898b985d185294bdb73(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       expo: 57.0.34(@babel/core@7.29.16)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.16)(@react-native/metro-config@0.86.3(@babel/core@7.29.16))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
       react: 19.2.3

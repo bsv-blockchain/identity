@@ -9,7 +9,7 @@ import {
   stopReading,
 } from 'expo-nfc-passport-reader';
 import { Redirect, router } from 'expo-router';
-import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
+import { aaChallenge, certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
@@ -24,6 +24,7 @@ import { DocumentGrid } from '@/components/DocumentGrid';
 import { Portrait } from '@/components/home/IdentityCard';
 import { Section } from '@/components/Section';
 import { IdCard } from '@/components/icons';
+import { aaBindingNow } from '@/flow/aaBinding';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
 import { masterListPath } from '@/flow/masterList';
@@ -36,6 +37,7 @@ import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
 import { currentIssuer } from '@/platform/issuerStore';
 import { readerToCore } from '@/platform/readerErrorCode.check';
+import { loadWallet } from '@/platform/wallet';
 
 /** What Continue does with the read. `host` names the certifier set in Settings. */
 function disclosure(issuer: IssuerMode, host: string | null): string {
@@ -100,14 +102,18 @@ export default function Chip() {
     setError(null);
     try {
       const path = await masterListPath();
+      // The chip signs a challenge made from this wallet's key (kept as evidence with the
+      // certificate); without the key it signs a random one.
+      const aaBinding = await aaBindingNow(async () => (await (await loadWallet()).wallet.getPublicKey({ identityKey: true })).publicKey, new Date());
       const result = await readPassport({
         bacKey,
         // The photo is read only if the holder chose to keep it on their card.
         includeImages: photo === 'keep',
         ...(path !== undefined ? { masterListPath: path } : {}),
+        ...(aaBinding !== null ? { activeAuthChallenge: aaChallenge(aaBinding) } : {}),
       });
       void haptic.success();
-      setFlow({ read: result, sponsored: null });
+      setFlow({ read: result, sponsored: null, aaBinding });
     } catch (e) {
       const err = readerError(e);
       // Cancelling is not a failure: back to the start, without an error.

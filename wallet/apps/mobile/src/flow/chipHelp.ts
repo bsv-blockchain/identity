@@ -16,6 +16,7 @@ export type ReaderCode =
   | 'NFC_DISABLED'
   | 'NFC_UNSUPPORTED'
   | 'BUSY'
+  | 'INVALID_CHALLENGE'
   | 'PA_FAILED'
   | 'READ_FAILED';
 
@@ -49,6 +50,7 @@ export function failureHelp(code: ReaderCode, os: 'ios' | 'android' | string): s
       return "The chip's data didn't pass the signature check on this phone.";
     case 'USER_CANCELED':
     case 'BUSY':
+    case 'INVALID_CHALLENGE':
     case 'READ_FAILED':
       return null;
   }

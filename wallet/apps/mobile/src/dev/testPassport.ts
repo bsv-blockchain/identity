@@ -38,6 +38,11 @@ export function testPassportFlow(p: TestPassport): { bacKey: BacKey; read: Passp
         errors: [],
         securityObject: { sod: p.sod, hashAlgorithm: 'SHA-256', dataGroupHashes: [] },
       },
+      // The test passports have no DG14 or DG15: no chip keys, so no Chip or Active
+      // Authentication, as on a passport whose chip has neither.
+      accessControl: 'BAC',
+      chipAuthentication: 'notSupported',
+      dataGroups: {},
     },
   };
 }

@@ -161,7 +161,10 @@ Phase-0 linkable encodings only.
   that was not itself consented into a credential); the single exemption is
   evidence a COMPLETED credential legitimately owns — a self-issued Tier-1
   credential's revalidation bundle (DSC→CSCA chain, SOD, DG hashes plus the
-  authenticated disclosed-group bytes, per the credentials spec) may retain
+  authenticated disclosed-group bytes, per the credentials spec, and where the
+  chip has them DG14, DG15 and the Active Authentication challenge, its
+  binding and the chip's signature — Requirement: Chip evidence on the
+  device) may retain
   the byte-identical SOD a later read would also have produced, and must be enumerated in the terminal-outcome table
   and removed with that credential, never silently — the allowed verdict
   fields of the terminal-outcome table are still present and usable, and an
@@ -451,6 +454,16 @@ of inferring a mode, and the definitive negotiated field arrives with the
 P1 evidence-handle extension (task 3.6)**. Any locally observed CA success
 still confers `chipFreshness: none` remotely (Spec §12, F.2(b)).
 
+From reader `549cd47` the module reports the negotiated mode
+(`accessControl`: `PACE`, `BAC` or `none`), the Chip Authentication result,
+raw DG11/DG14/DG15, and Active Authentication over a caller-supplied challenge
+(`activeAuthChallenge`, or `authenticateChip` for a read without DG1/DG2). The
+wallet records these with the credential (Requirement: Chip evidence on the
+device). An AA signature over a challenge the wallet derived itself is
+evidence the holder can show, not registry evidence: until the registry or
+certifier supplies the challenge, the registry-facing assurance stays
+`chipFreshness: none`.
+
 #### Scenario: Cloned chip caveat surfaced
 
 - **WHEN** the enrolment summary renders a BAC/PA-only read
@@ -589,3 +602,66 @@ failed enrolment keeps no portrait (terminal-outcome table).
 - **THEN** no read takes DG2 from then on, any sealed photo is gone (checked
   after the delete), and the card shows initials until the holder turns it
   on and a new read and issuance bring a photo back.
+
+### Requirement: Chip evidence on the device
+
+Once a credential is issued, the wallet SHALL keep what the chip proved on
+that read, as that credential's revalidation bundle: on the device only,
+sealed under the wallet state key, bound to the credential's serial number,
+never logged, and never a field of the credential. It holds two parts:
+
+- **This phone's findings**, for the document screen: the negotiated access
+  control, the Chip Authentication result, the three Passive Authentication
+  checks (SOD signature, data-group hashes, CSCA chain) and the Active
+  Authentication outcome (`verified`, `not-verified`, `not-signed` when DG15
+  is present but the chip gave no signature, `no-key` without DG15). These
+  convince the holder's phone only.
+- **Evidence a verifier can check again** without trusting the phone: the
+  EF.SOD, the full MRZ (DG1's content, so the evidence names its document),
+  DG14 and DG15 when the chip has them, and, when the chip signed, the AA
+  challenge, the chip's signature and the binding the challenge was derived
+  from.
+
+It MUST NOT hold DG11 (it can carry a personal number and an address), the
+DG2 portrait (Requirement: Card photo on the device), or the `tag`. One bundle
+is kept at a time: a newer credential's replaces it, and a newer credential
+whose read carried no SOD removes it. It SHALL be removed by deleting the
+wallet from the device and by replacing the wallet with a different one. A
+cancelled, abandoned, refused or failed enrolment keeps none
+(terminal-outcome table). Nothing in it is transmitted unless the holder
+chooses to show it.
+
+The AA challenge SHALL be bound to the wallet: the first 8 bytes of
+`SHA-256(scheme ‖ 0x00 ‖ identityKey ‖ 0x00 ‖ timestamp)`, with `scheme` =
+`assert-aa-v1` (UTF-8), `identityKey` the wallet's compressed identity key
+(33 bytes) and `timestamp` the phone's ISO-8601 UTC time of the read (UTF-8).
+The signature then shows the chip signed for that identity key. The timestamp
+is the phone's claim, not proof of time: whoever holds the chip can sign any
+timestamp. A later scheme MAY bind a block hash instead; the scheme name keeps
+them apart. When the identity key cannot be read, the chip signs a random
+challenge, the bundle records no binding, and the read proceeds.
+
+#### Scenario: Kept only once the credential exists
+
+- **WHEN** a read is abandoned before issuance, and another read of the same
+  passport completes with an issued credential
+- **THEN** no evidence from the abandoned read persists, and the completed
+  read's bundle is stored sealed under that credential's serial.
+
+#### Scenario: A verifier recomputes the challenge
+
+- **WHEN** a verifier receives the bundle's SOD, DG15, AA challenge,
+  signature and binding
+- **THEN** it recomputes the challenge from the binding, checks DG15's hash
+  against the SOD and the SOD against the CSCA, and verifies the signature
+  with the DG15 key, without trusting the phone; a binding that does not
+  recompute to the stored challenge is recorded as no binding.
+
+#### Scenario: Document screen shows the chip's own results
+
+- **WHEN** the holder opens a credential that has a bundle
+- **THEN** the chip rows show the recorded access control, Chip
+  Authentication and Active Authentication results, and a self-signed
+  credential's Passive Authentication passes only when the CSCA chain was
+  confirmed on the phone; a credential without a bundle shows what was known
+  when it was issued and claims nothing more.

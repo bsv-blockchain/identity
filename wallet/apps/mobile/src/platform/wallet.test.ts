@@ -85,6 +85,10 @@ vi.mock('../face/faceCheckStore', () => ({
   deleteFaceCheck: async () => void h.calls.push('delete face check'),
 }));
 
+vi.mock('../identity/chipEvidence', () => ({
+  deleteChipEvidence: async () => void h.calls.push('delete chip evidence'),
+}));
+
 vi.mock('expo-sqlite', () => ({
   deleteDatabaseAsync: async (name: string) => {
     h.calls.push(`delete db ${name}`);
@@ -290,6 +294,7 @@ describe('restoreWallet', () => {
     expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
     expect(h.calls).toContain('delete portrait');
     expect(h.calls).toContain('delete face check');
+    expect(h.calls).toContain('delete chip evidence');
     expect(h.deleteDatabaseAsync).not.toHaveBeenCalled();
     expect(await vaultRoot()).toBe(ROOT);
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
@@ -498,6 +503,7 @@ describe('deleteWalletFromDevice', () => {
     expect(h.store).toEqual(before);
     expect(h.calls).not.toContain('delete portrait');
     expect(h.calls).not.toContain('delete face check');
+    expect(h.calls).not.toContain('delete chip evidence');
   });
 
   it('forgets the photo choice, so a new wallet asks again', async () => {
@@ -517,6 +523,8 @@ describe('deleteWalletFromDevice', () => {
     expect(at('delete portrait')).toBeLessThan(at('delete kek'));
     expect(at('delete face check')).toBeGreaterThanOrEqual(0);
     expect(at('delete face check')).toBeLessThan(at(`delete ${MARKER}`));
+    expect(at('delete chip evidence')).toBeGreaterThanOrEqual(0);
+    expect(at('delete chip evidence')).toBeLessThan(at(`delete ${MARKER}`));
   });
 
   it('drops the open wallet and the held phrase, so the next load finds no wallet and create makes a new key', async () => {
