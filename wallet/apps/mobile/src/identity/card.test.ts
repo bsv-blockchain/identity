@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIP_LEVEL, SCAN_NOTE, SCAN_NOTE_SELF, SELF_SIGNED, UNPROVED, cardFromFields, formatDocDate, isSelfSigned } from './card';
+import { CHIP_LEVEL, SCAN_NOTE, SCAN_NOTE_SELF, SELF_SIGNED, UNPROVED, cardFromFields, expiryLabel, expiryState, formatDocDate, isSelfSigned } from './card';
 
 describe('formatDocDate', () => {
   // The reader (fromMrzDate) and so the certificate's documentExpiry give YYYY-MM-DD.
@@ -31,6 +31,7 @@ describe('cardFromFields', () => {
       initials: 'AE',
       document: 'UTO passport',
       goodUntil: '15 Apr 2034',
+      expires: '2034-04-15',
       selfSigned: false,
     });
   });
@@ -53,9 +54,10 @@ describe('cardFromFields', () => {
       initials: 'T',
       document: 'Passport',
       goodUntil: null,
+      expires: null,
       selfSigned: false,
     });
-    expect(cardFromFields({})).toEqual({ name: 'Passport holder', initials: '?', document: 'Passport', goodUntil: null, selfSigned: false });
+    expect(cardFromFields({})).toEqual({ name: 'Passport holder', initials: '?', document: 'Passport', goodUntil: null, expires: null, selfSigned: false });
   });
 
   it('never carries the birth date onto the card', () => {
@@ -84,5 +86,27 @@ describe('home copy', () => {
 
   it('is level 3 of the four-step meter', () => {
     expect(CHIP_LEVEL.level).toBe(3);
+  });
+});
+
+describe('expiryState', () => {
+  const now = new Date(2026, 11, 18);
+  it('is valid well before the date, soon within 90 days, expired after it', () => {
+    expect(expiryState('2034-04-15', now)?.kind).toBe('valid');
+    expect(expiryState('2027-03-01', now)).toEqual({ kind: 'soon', days: 73 });
+    expect(expiryState('2026-12-18', now)).toEqual({ kind: 'soon', days: 0 });
+    expect(expiryState('2026-12-17', now)).toEqual({ kind: 'expired', days: -1 });
+  });
+
+  it('has no state without a valid date', () => {
+    expect(expiryState(null, now)).toBeNull();
+    expect(expiryState('340415', now)).toBeNull();
+  });
+
+  it('says it in words', () => {
+    expect(expiryLabel({ kind: 'valid', days: 900 }, '15 Apr 2034')).toBe('Good until 15 Apr 2034');
+    expect(expiryLabel({ kind: 'soon', days: 1 }, '19 Dec 2026')).toBe('Passport expires in 1 day');
+    expect(expiryLabel({ kind: 'soon', days: 0 }, '18 Dec 2026')).toBe('Passport expires today');
+    expect(expiryLabel({ kind: 'expired', days: -3 }, '15 Dec 2026')).toBe('Passport expired on 15 Dec 2026');
   });
 });

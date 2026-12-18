@@ -124,7 +124,7 @@ export default function Scan() {
         icon={ScanLine}
         progress={<FlowSteps current={0} />}
         title="Scan your passport"
-        body="Open it at the photo page. Assert reads the two lines of code at the bottom of the page."
+        body="Open it at the photo page. Assert reads the two lines of code at the bottom. Scanning and reading the chip take about two minutes."
         primary={{
           label: 'Start scanning',
           onPress: () => {

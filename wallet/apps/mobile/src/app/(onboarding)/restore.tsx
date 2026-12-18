@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { LifeBuoy } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
+import { PhraseWarning } from '@/components/PhraseWarning';
 import { toast } from '@/components/Toast';
 import { haptic } from '@/platform/haptics';
 import { Body, Field } from '@/components/ui';
@@ -101,6 +102,7 @@ export default function Restore() {
         style={{ minHeight: 120 }}
       />
       {error !== null && <Body tone="error">{error}</Body>}
+      <PhraseWarning restoring />
     </OnboardingStep>
   );
 }

@@ -20,6 +20,10 @@ New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained
 
 `(onboarding)/welcome` is the prototype's introduction (`src/components/welcome/`): four screens, with the prototype's motion ported to Reanimated 4 CSS animations (`motion.ts`, `slides.tsx`; finished states with reduced motion on), then "Get started" or "Skip for now". Both go to `(onboarding)/create-wallet`, which makes the wallet on this phone and opens home; on the last screen the second action is "Restore it" instead of Skip. The copy is rewritten to what 0.1 does (`content.ts`); `welcome.test.ts` fails if the prototype's claims that 0.1 cannot make come back (nothing leaves the device, offline, face match, handles, ...). The read slide uses a light sweep, not the prototype's `DocumentReveal`.
 
+## Wallet patterns from national eID apps
+
+After itsme, Singpass, NL Wallet, IT-Wallet and the EUDI wallet design guide, kept on the phone: the identity card and the certificate show the passport's expiry, a pill from 90 days before it and a notice on the certificate saying to scan the renewed passport (`expiryState` in `src/identity/card.ts`); the recovery phrase, its reveal and restore carry the rule that stops the common scam (`PhraseWarning.tsx`: Assert never asks for the words); Settings says what a lost phone means without a server (restore on a new phone, the old one stays behind its screen lock); "Share with a business" draws a sample request as the consent screen will look (who asks, why, required and optional answers, whether it is kept); the scan intro gives a time estimate and the certificate screens say what is next.
+
 ## Try first, back up later
 
 The recovery phrase is not part of first run, so people can look around before the hard part. The `(main)` group opens once this phone has a wallet (`walletPresent()`), backed up or not. Home shows a sample identity card (the specimen passport, marked Sample) until there is a certificate, and "Finish setting up" (save your recovery phrase, scan your passport) until both are done. Settings > Recovery phrase says Not backed up and opens the backup flow; Settings also has Restore from a recovery phrase.

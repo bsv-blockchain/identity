@@ -5,6 +5,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming
 import { holdWords, heldWords } from '@/backup/session';
 import { Fingerprint, PenLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
+import { PhraseWarning } from '@/components/PhraseWarning';
 import { usePalette } from '@/components/welcome/motion';
 import { haptic } from '@/platform/haptics';
 import { revealBackupPhrase } from '@/platform/wallet';
@@ -93,6 +94,7 @@ export default function Reveal() {
         ))}
       </View>
       {words === null && <HoldToReveal onDone={reveal} busy={busy} />}
+      <PhraseWarning />
       {error !== null && <Text className="text-[13px] text-destructive">{error}</Text>}
     </OnboardingStep>
   );

@@ -9,6 +9,18 @@ export type Preview = {
   summary: string;
   /** Example lines, shown greyed out as a sketch of the future screen. */
   sketch: { heading: string; lines: string[] }[];
+  /**
+   * A sample request, drawn as the consent screen will look (after the EUDI wallet's data-sharing
+   * guidance and the NL Wallet): who asks, why, what is required, what is optional and off by
+   * default, and whether they keep it. Static: nothing on it does anything.
+   */
+  request?: {
+    from: string;
+    purpose: string;
+    required: { label: string; shows: string }[];
+    optional: { label: string; shows: string }[];
+    keeps: string;
+  };
 };
 
 export const PREVIEWS: readonly Preview[] = [
@@ -19,11 +31,18 @@ export const PREVIEWS: readonly Preview[] = [
       'Later you will be able to answer a business that asks about you, and choose how much it sees: a yes or no, a range, or the value itself.',
     sketch: [
       {
-        heading: 'A request, as you would see it',
-        lines: ['Example Bank asks: are you over 18?', 'You choose: yes or no only', 'You choose how long it can ask again'],
+        heading: 'You choose',
+        lines: ['How much it sees: yes or no only', 'How long it can ask again'],
       },
       { heading: 'What you have shared', lines: ['A list of who asked, what they saw and until when'] },
     ],
+    request: {
+      from: 'Example Bank',
+      purpose: 'To open an account',
+      required: [{ label: 'Over 18', shows: 'Yes or no' }],
+      optional: [{ label: 'Nationality', shows: 'The country' }],
+      keeps: 'Not stored after the check',
+    },
   },
   {
     key: 'recovery',

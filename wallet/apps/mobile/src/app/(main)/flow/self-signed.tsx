@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
 import { IdentityCard } from '@/components/home/IdentityCard';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { Text } from 'react-native';
+import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -110,6 +111,12 @@ export default function SelfSigned() {
           <IdentityCard card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null} />
 
           <DidDetails did={issued.did} local serial={issued.serial} />
+
+          <Card>
+            <Label>What&apos;s next</Label>
+            <Text className="text-[15px] leading-relaxed text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
+            <Text className="text-[13px] leading-relaxed text-muted-foreground">Sharing it with a business comes in a later version.</Text>
+          </Card>
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

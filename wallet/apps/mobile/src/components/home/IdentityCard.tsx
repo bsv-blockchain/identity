@@ -1,11 +1,11 @@
 import { Image, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, type IdentityCardData } from '@/identity/card';
+import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
 import { ShieldQuestion } from '../icons';
 
 const SAMPLE_PHOTO = require('../../../assets/images/welcome/document-photo.jpg');
 
-const SAMPLE_CARD: IdentityCardData = { name: 'Vzorka Specimen', initials: 'VS', document: 'Passport', goodUntil: '18 Sep 2034', selfSigned: false };
+const SAMPLE_CARD: IdentityCardData = { name: 'Vzorka Specimen', initials: 'VS', document: 'Passport', goodUntil: '18 Sep 2034', expires: '2034-09-18', selfSigned: false };
 
 /**
  * Home before any certificate: the card as it looks once a passport is checked, filled with the
@@ -98,7 +98,7 @@ export function IdentityCard({
       <Text className="mt-4 text-[13px] leading-relaxed text-white/85">{CHIP_LEVEL.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-white/20 pt-3">
         <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-white/70">{card.document}</Text>
-        {card.goodUntil !== null && <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-white/70">Good until {card.goodUntil}</Text>}
+        <Expiry card={card} onGradient />
       </View>
     </View>
   );
@@ -133,7 +133,7 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
       <Text className="mt-4 text-[13px] leading-relaxed text-muted-foreground">{SELF_SIGNED.meaning}</Text>
       <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-3">
         <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-muted-foreground">{card.document}</Text>
-        {card.goodUntil !== null && <Text maxFontSizeMultiplier={1.3} className="text-[11px] text-muted-foreground">Good until {card.goodUntil}</Text>}
+        <Expiry card={card} />
       </View>
     </View>
   );
@@ -187,6 +187,30 @@ export function LevelMeter({ level, showLabel = true }: { level: 0 | 3; showLabe
       {showLabel && (
         <Text className="text-xs text-muted-foreground">{level === 0 ? UNPROVED.title : `Level ${level} of 4, ${CHIP_LEVEL.name.toLowerCase()}`}</Text>
       )}
+    </View>
+  );
+}
+
+/**
+ * The card's expiry: a quiet "Good until" while the passport is valid, a pill once it expires
+ * within 90 days or has expired, so the holder sees it in time to renew (identity/card.ts).
+ */
+function Expiry({ card, onGradient = false }: { card: IdentityCardData; onGradient?: boolean }) {
+  const state = expiryState(card.expires, new Date());
+  if (state === null) return null;
+  const label = expiryLabel(state, card.goodUntil);
+  if (state.kind === 'valid') {
+    return (
+      <Text maxFontSizeMultiplier={1.3} className={onGradient ? 'text-[11px] text-white/70' : 'text-[11px] text-muted-foreground'}>
+        {label}
+      </Text>
+    );
+  }
+  return (
+    <View className={state.kind === 'expired' ? 'rounded-full bg-destructive px-2 py-0.5' : 'rounded-full bg-warning px-2 py-0.5'}>
+      <Text maxFontSizeMultiplier={1.3} className={state.kind === 'expired' ? 'text-[11px] font-semibold text-white' : 'text-[11px] font-semibold text-black'}>
+        {label}
+      </Text>
     </View>
   );
 }

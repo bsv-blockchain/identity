@@ -164,7 +164,8 @@ export default function SettingsScreen() {
         </View>
 
         {/* recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity */}
-        <Group>
+        {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
+        <Group footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
           <Row
             icon={LifeBuoy}
             title="Recovery phrase"

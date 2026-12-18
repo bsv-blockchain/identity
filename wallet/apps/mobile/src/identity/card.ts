@@ -47,6 +47,8 @@ export type IdentityCardData = {
   initials: string;
   document: string;
   goodUntil: string | null;
+  /** The passport's expiry as YYYY-MM-DD, for the expiry state (expiryState); null when unknown. */
+  expires: string | null;
   /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
   selfSigned: boolean;
 };
@@ -97,6 +99,34 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
     initials: initials || '?',
     document: fields.issuingState ? `${country(fields.issuingState).name} passport` : 'Passport',
     goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
+    expires: fields.documentExpiry && formatDocDate(fields.documentExpiry) !== null ? fields.documentExpiry : null,
     selfSigned: isSelfSigned(fields),
   };
+}
+
+/** How soon a passport expires counts as "soon": early enough to renew it before it lapses. */
+export const EXPIRY_WARNING_DAYS = 90;
+
+export type ExpiryState = { kind: 'valid' | 'soon' | 'expired'; days: number };
+
+/**
+ * Whether the passport behind a card is still valid, from its YYYY-MM-DD expiry and today's
+ * local date: expired from the day after it, "soon" within EXPIRY_WARNING_DAYS. As the EUDI wallet
+ * guidance asks, the holder sees this on the card before it matters, not after.
+ */
+export function expiryState(expires: string | null, now: Date): ExpiryState | null {
+  if (expires === null || formatDocDate(expires) === null) return null;
+  const [y, m, d] = expires.split('-').map(Number) as [number, number, number];
+  const end = Date.UTC(y, m - 1, d);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((end - today) / 86_400_000);
+  if (days < 0) return { kind: 'expired', days };
+  return { kind: days <= EXPIRY_WARNING_DAYS ? 'soon' : 'valid', days };
+}
+
+/** The line a card or certificate shows for its expiry state. */
+export function expiryLabel(state: ExpiryState, goodUntil: string | null): string {
+  if (state.kind === 'expired') return goodUntil === null ? 'Passport expired' : `Passport expired on ${goodUntil}`;
+  if (state.kind === 'soon') return state.days === 0 ? 'Passport expires today' : `Passport expires in ${state.days} day${state.days === 1 ? '' : 's'}`;
+  return goodUntil === null ? 'Valid' : `Good until ${goodUntil}`;
 }
