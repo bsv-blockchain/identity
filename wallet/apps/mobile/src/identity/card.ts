@@ -13,7 +13,7 @@ export const CHIP_LEVEL = {
   level: 3,
   name: 'Chip verified',
   meaning:
-    "Your passport's chip data is signed by the country that issued it and has not been altered. It does not prove the chip is not a copy, or that you are its holder.",
+    "The country that issued your passport signed the data on its chip, and that data hasn't been changed. It can't yet prove the chip is the original, or that the passport is yours.",
 } as const;
 
 /** A certificate the wallet signed itself (testing and dev phase): no level, no checks by anyone else. */
@@ -25,11 +25,11 @@ export const SELF_SIGNED = {
 
 export const UNPROVED = {
   title: 'Nothing proved yet',
-  body: 'Scan your passport and Assert will tell you exactly what it could check, and what it could not.',
+  body: "Scan your passport and Assert shows you exactly what it could check, and what it couldn't.",
 } as const;
 
-export const SCAN_NOTE =
-  'Your passport is read on this phone. A verification service checks its chip signature and issues the certificate; it keeps only your DID and certificate number.';
+/** Under "Scan a document": two lines at most, so it reads at a glance. */
+export const SCAN_NOTE = 'A verification service checks your chip and keeps only your DID and certificate number.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
 export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
@@ -39,14 +39,15 @@ export const PHOTO_QUESTION =
   "Assert can read the photo from your passport's chip and keep it on this phone, to show on your card. It isn't sent anywhere. You can change this later in Settings.";
 
 /** Self-signed mode: the read is signed on the phone and the passport details are not sent anywhere. */
-export const SCAN_NOTE_SELF =
-  'Your passport is read on this phone and your certificate is signed here too. Its details are not sent to a verification service.';
+export const SCAN_NOTE_SELF = 'Read and signed on this phone. Your details are not sent to a verification service.';
 
 export type IdentityCardData = {
   name: string;
   initials: string;
   document: string;
   goodUntil: string | null;
+  /** The passport's expiry as YYYY-MM-DD, for the expiry state (expiryState); null when unknown. */
+  expires: string | null;
   /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
   selfSigned: boolean;
 };
@@ -97,6 +98,34 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
     initials: initials || '?',
     document: fields.issuingState ? `${country(fields.issuingState).name} passport` : 'Passport',
     goodUntil: fields.documentExpiry ? formatDocDate(fields.documentExpiry) : null,
+    expires: fields.documentExpiry && formatDocDate(fields.documentExpiry) !== null ? fields.documentExpiry : null,
     selfSigned: isSelfSigned(fields),
   };
+}
+
+/** How soon a passport expires counts as "soon": early enough to renew it before it lapses. */
+export const EXPIRY_WARNING_DAYS = 90;
+
+export type ExpiryState = { kind: 'valid' | 'soon' | 'expired'; days: number };
+
+/**
+ * Whether the passport behind a card is still valid, from its YYYY-MM-DD expiry and today's
+ * local date: expired from the day after it, "soon" within EXPIRY_WARNING_DAYS. As the EUDI wallet
+ * guidance asks, the holder sees this on the card before it matters, not after.
+ */
+export function expiryState(expires: string | null, now: Date): ExpiryState | null {
+  if (expires === null || formatDocDate(expires) === null) return null;
+  const [y, m, d] = expires.split('-').map(Number) as [number, number, number];
+  const end = Date.UTC(y, m - 1, d);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((end - today) / 86_400_000);
+  if (days < 0) return { kind: 'expired', days };
+  return { kind: days <= EXPIRY_WARNING_DAYS ? 'soon' : 'valid', days };
+}
+
+/** The line a card or certificate shows for its expiry state. */
+export function expiryLabel(state: ExpiryState, goodUntil: string | null): string {
+  if (state.kind === 'expired') return goodUntil === null ? 'Passport expired' : `Passport expired on ${goodUntil}`;
+  if (state.kind === 'soon') return state.days === 0 ? 'Passport expires today' : `Passport expires in ${state.days} day${state.days === 1 ? '' : 's'}`;
+  return goodUntil === null ? 'Valid' : `Good until ${goodUntil}`;
 }

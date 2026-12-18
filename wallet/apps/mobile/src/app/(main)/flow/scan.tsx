@@ -5,9 +5,16 @@ import { findMrz } from 'expo-nfc-passport-reader';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Accelerometer } from 'expo-sensors';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ChipSymbol } from '@/components/flow/ChipSymbol';
+import { FlowSteps } from '@/components/flow/FlowSteps';
+import { EyeOff, Flashlight, FlashlightOff, ScanLine, Sun } from '@/components/icons';
+import { OnboardingStep } from '@/components/OnboardingStep';
 import { Page } from '@/components/Page';
-import { Body, Button, Card, Screen, TextButton, Title } from '@/components/ui';
+import { Sheet } from '@/components/Sheet';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { usePalette } from '@/components/welcome/motion';
+import { haptic } from '@/platform/haptics';
 import { chooseCaptureSize } from '@/flow/captureSize';
 import { fromSensor, guideRotation, guideSize, type Rotation } from '@/flow/guideRotation';
 import { exitFlow } from '@/flow/exitFlow';
@@ -41,7 +48,21 @@ export default function Scan() {
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [pictureSize, setPictureSize] = useState<string | undefined>();
-  const [message, setMessage] = useState('Fit the document in the frame, about 20 cm away');
+  const [message, setMessage] = useState('Fit the photo page in the frame');
+  // The intro comes first each time: what to have ready, before the camera opens.
+  const [started, setStarted] = useState(false);
+  const [torch, setTorch] = useState(false);
+  // After a while without a lock: offer tips and manual entry ("Having trouble?").
+  const [struggling, setStruggling] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const { positive, mutedForeground: muted } = usePalette();
+
+  useEffect(() => {
+    if (!started || !ready) return;
+    const t = setTimeout(() => setStruggling(true), 20000);
+    return () => clearTimeout(t);
+  }, [started, ready]);
   // Which way the guide is turned (the app stays portrait; see guideRotation.ts), and the camera area's size.
   const [rotation, setRotation] = useState<Rotation>(0);
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
@@ -53,7 +74,7 @@ export default function Scan() {
   }, []);
 
   useEffect(() => {
-    if (!ready || !permission?.granted) return;
+    if (!started || !ready || !permission?.granted) return;
     let cancelled = false;
     (async () => {
       while (!cancelled) {
@@ -69,13 +90,17 @@ export default function Scan() {
             if (mrz !== null && mrz.valid && mrz.format === 'TD3') {
               cancelled = true;
               setFlow({ bacKey: mrz.bacKey, read: null, sponsored: null, did: null });
-              router.replace('/flow/chip');
+              // A beat on the green frame, so the lock is seen and felt before the next step.
+              setLocked(true);
+              setMessage('Got it');
+              void haptic.success();
+              setTimeout(() => router.replace('/flow/chip'), 450);
               return;
             }
             setMessage(
               mrz === null
-                ? 'Looking for the code lines below the photo…'
-                : 'Almost there. Hold still and avoid glare.'
+                ? 'Looking for the code lines at the bottom'
+                : 'Almost there. Hold still, avoid glare'
             );
           }
         } catch {
@@ -89,9 +114,34 @@ export default function Scan() {
     return () => {
       cancelled = true;
     };
-  }, [ready, permission?.granted]);
+  }, [started, ready, permission?.granted]);
 
   if (permission === null) return null;
+
+  if (!started) {
+    return (
+      <OnboardingStep
+        icon={ScanLine}
+        progress={<FlowSteps current={0} />}
+        title="Scan your passport"
+        body="Open it at the photo page. Assert reads the two lines of code at the bottom. Scanning and reading the chip take about two minutes."
+        primary={{
+          label: 'Start scanning',
+          onPress: () => {
+            // Asked here, after saying why, rather than the moment the screen opens.
+            if (!permission.granted) void requestPermission().then((p) => p.granted && setStarted(true));
+            else setStarted(true);
+          },
+        }}
+        secondary={{ label: 'Enter details manually', onPress: () => router.replace('/flow/manual-entry') }}
+      >
+        <Tip icon={<Sun className="text-muted-foreground" size={16} />} title="Good light, no glare" body="Daylight or a bright room. Tilt the page if light reflects off it." />
+        <Tip icon={<ScanLine className="text-muted-foreground" size={16} />} title="Flat and about 20 cm away" body="The whole photo page in the frame. Keep your fingers off the code lines." />
+        <Tip icon={<ChipSymbol size={18} color={muted} />} title="Check it has a chip" body="Look for this symbol on the front cover. A passport without it can't be read by a phone." />
+        <Tip icon={<EyeOff className="text-muted-foreground" size={16} />} title="Nothing is saved" body="Each picture is read on this phone and deleted straight away." />
+      </OnboardingStep>
+    );
+  }
 
   if (!permission.granted) {
     return (
@@ -106,55 +156,117 @@ export default function Scan() {
   }
 
   return (
-    <Page
-      scroll={false}
-      footer={
-        <View className="gap-3 px-4 pb-4 pt-4">
-          {/* What can be scanned, as on the prototype's scan screen. Passports only for now. */}
-          <Card row>
-            <View className="mt-2 size-1.5 rounded-full bg-muted-foreground" />
-            <View className="min-w-0 flex-1">
-              <Text className="text-[15px] font-medium text-foreground">Passport</Text>
-              <Text className="text-[13px] text-muted-foreground">Open at your photo. The two code lines below it are read</Text>
+    // The capture surface is dark whatever the theme, so the page and the guide stand out.
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <Page
+        scroll={false}
+        dark
+        footer={
+          <View className="gap-1 px-4 pb-4 pt-3">
+            {struggling && !locked && (
+              <Pressable accessibilityRole="button" onPress={() => setHelpOpen(true)} className="h-11 items-center justify-center self-center rounded-full bg-white/15 px-5">
+                <Text textBreakStrategy="balanced" className="text-callout font-semibold text-white">Having trouble?</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" onPress={() => router.replace('/flow/manual-entry')} className="h-11 items-center justify-center self-center px-4">
+              <Text textBreakStrategy="balanced" className="text-callout font-medium text-white/80">Enter details manually</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={exitFlow} className="h-11 items-center justify-center self-center px-4">
+              <Text textBreakStrategy="balanced" className="text-callout font-medium text-white/60">Cancel</Text>
+            </Pressable>
+          </View>
+        }
+      >
+        <View style={{ flex: 1, overflow: 'hidden', backgroundColor: '#000' }} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+          <CameraView
+            ref={camera}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            autofocus="off"
+            animateShutter={false}
+            enableTorch={torch}
+            pictureSize={pictureSize}
+            onCameraReady={async () => {
+              try {
+                setPictureSize(chooseCaptureSize((await camera.current?.getAvailablePictureSizesAsync()) ?? []));
+              } catch {
+                // The device default: slower frames, still works.
+              }
+              setReady(true);
+            }}
+          />
+          {area !== null && (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+              {/* Corner brackets in the document's shape (TD3, 125 x 88 mm), after the prototype's scan
+                  screen; turned a quarter when the phone is on its side, so it keeps the document's shape.
+                  The band at the foot marks where the code lines go. Green once they are read. */}
+              <View style={{ ...guideSize(area, rotation), transform: [{ rotate: `${rotation}deg` }] }}>
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: 10,
+                    right: 10,
+                    bottom: 10,
+                    height: '18%',
+                    borderRadius: 8,
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                    borderColor: locked ? positive : 'rgba(255,255,255,0.55)',
+                    backgroundColor: locked ? 'rgba(66,203,128,0.18)' : 'rgba(255,255,255,0.06)',
+                  }}
+                />
+                <Corner at="top-left" color={locked ? positive : '#ffffff'} />
+                <Corner at="top-right" color={locked ? positive : '#ffffff'} />
+                <Corner at="bottom-left" color={locked ? positive : '#ffffff'} />
+                <Corner at="bottom-right" color={locked ? positive : '#ffffff'} />
+              </View>
             </View>
-          </Card>
-          <Text className="text-center text-[16px] font-semibold text-foreground">{ready ? message : 'Starting camera…'}</Text>
-          <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
-          <TextButton label="Cancel" onPress={exitFlow} />
-        </View>
-      }
-    >
-      <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setArea(e.nativeEvent.layout)}>
-        <CameraView
-          ref={camera}
-          style={StyleSheet.absoluteFill}
-          facing="back"
-          autofocus="off"
-          animateShutter={false}
-          pictureSize={pictureSize}
-          onCameraReady={async () => {
-            try {
-              setPictureSize(chooseCaptureSize((await camera.current?.getAvailablePictureSizesAsync()) ?? []));
-            } catch {
-              // The device default: slower frames, still works.
-            }
-            setReady(true);
-          }}
-        />
-        {area !== null && (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            {/* Corner brackets in the document's shape (TD3, 125 x 88 mm), after the prototype's scan
-                screen; turned a quarter when the phone is on its side, so it keeps the document's shape. */}
-            <View style={{ ...guideSize(area, rotation), transform: [{ rotate: `${rotation}deg` }] }}>
-              <Corner at="top-left" />
-              <Corner at="top-right" />
-              <Corner at="bottom-left" />
-              <Corner at="bottom-right" />
+          )}
+          {/* What to do now, over the image, where the eyes already are. */}
+          <View pointerEvents="none" style={{ position: 'absolute', top: 16, left: 16, right: 16, alignItems: 'center' }}>
+            <View accessibilityLiveRegion="polite" className="rounded-full bg-black/60 px-4 py-2">
+              <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.4} className="text-center text-body font-semibold text-white">
+                {ready ? message : 'Starting camera…'}
+              </Text>
             </View>
           </View>
-        )}
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Torch"
+            accessibilityState={{ checked: torch }}
+            onPress={() => {
+              void haptic.select();
+              setTorch((t) => !t);
+            }}
+            hitSlop={8}
+            className={torch ? 'absolute bottom-4 right-4 size-12 items-center justify-center rounded-full bg-white' : 'absolute bottom-4 right-4 size-12 items-center justify-center rounded-full bg-black/60'}
+          >
+            {torch ? <FlashlightOff color="#000000" size={20} /> : <Flashlight color="#ffffff" size={20} />}
+          </Pressable>
+        </View>
+      </Page>
+      <Sheet
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Tips for scanning"
+        body="Lay the passport flat in good light, open at the photo page, about 20 cm from the phone. Tilt it a little if the light reflects off the page, and keep your fingers off the two code lines. The torch can help in a dark room, but can also cause glare."
+      >
+        <Button size="lg" label="Keep scanning" onPress={() => setHelpOpen(false)} />
+        <TextButton tone="quiet" label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
+      </Sheet>
+    </View>
+  );
+}
+
+function Tip({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
+  return (
+    <View className="flex-row items-start gap-3">
+      <View className="mt-0.5 size-9 items-center justify-center rounded-xl bg-secondary">{icon}</View>
+      <View className="min-w-0 flex-1">
+        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
+        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
       </View>
-    </Page>
+    </View>
   );
 }
 
@@ -165,7 +277,7 @@ const CORNER: Record<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right', 
   'bottom-right': { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 12 },
 };
 
-/** One corner bracket of the scan frame. White on the camera image, whatever the theme. */
-function Corner({ at }: { at: keyof typeof CORNER }) {
-  return <View style={[{ position: 'absolute', width: 28, height: 28, borderColor: '#ffffff' }, CORNER[at]]} />;
+/** One corner bracket of the scan frame. White on the camera image, whatever the theme; green once read. */
+function Corner({ at, color }: { at: keyof typeof CORNER; color: string }) {
+  return <View style={[{ position: 'absolute', width: 28, height: 28, borderColor: color }, CORNER[at]]} />;
 }

@@ -7,13 +7,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: 'assert',
   ios: {
     ...config.ios,
-    supportsTablet: false,
+    // A real iPad app: full width, any orientation, Split View and Stage Manager left on (no
+    // requireFullScreen). The iPhone stays portrait (app.json `orientation`).
+    supportsTablet: true,
     bundleIdentifier: process.env.ASSERT_BUNDLE_ID ?? 'org.bsvassociation.assert.dev',
     infoPlist: {
       // Standard algorithms only (HTTPS, ECDSA, AES-GCM via @bsv/sdk), as in bsv-ticker and bsv-wallet.
       ITSAppUsesNonExemptEncryption: false,
       // LAN http for dev services. Not the certifier: the SDK requires HTTPS on a public hostname for issuance.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+      'UISupportedInterfaceOrientations~ipad': [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationPortraitUpsideDown',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
     },
   },
   android: {
@@ -45,5 +53,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-dev-client',
     // onnxruntime-c from a local pod: the trunk pod's download host is broken (plugins/withOnnxruntimeLocalPod.js).
     './plugins/withOnnxruntimeLocalPod',
+    // No app snapshot in Android's recent-apps switcher; screenshots still work outside the phrase and passport screens.
+    './plugins/withRecentsPrivacy',
+    // Phones stay portrait, tablets rotate (decided on the device's shorter edge at launch).
+    './plugins/withTabletOrientation',
   ],
 });

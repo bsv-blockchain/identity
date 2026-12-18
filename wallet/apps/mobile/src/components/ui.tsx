@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
+import { haptic } from '@/platform/haptics';
 import { Page } from './Page';
 
 /**
@@ -19,7 +20,7 @@ export function useTheme(): ThemeTokens {
 /** A scrolling page with the standard padding and spacing; `back` adds the back button on top. */
 export function Screen({ children, back }: { children: ReactNode; back?: boolean | (() => void) }) {
   return (
-    <Page contentContainerClassName="gap-5 px-4 pb-10 pt-4">
+    <Page contentContainerClassName="gap-6 px-5 pb-12 pt-4">
       {back !== undefined && back !== false && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
       {children}
     </Page>
@@ -40,7 +41,7 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
 }
 
 export function Title({ children }: { children: ReactNode }) {
-  return <Text className="font-heading text-[28px] font-semibold text-foreground">{children}</Text>;
+  return <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{children}</Text>;
 }
 
 export type Tone = 'default' | 'muted' | 'error';
@@ -53,18 +54,18 @@ const TONE: Record<Tone, string> = {
 
 /** A paragraph. `muted` for explanations, `error` for a failure that isn't in a status card. */
 export function Body({ children, tone = 'default' }: { children: ReactNode; tone?: Tone }) {
-  return <Text className={`text-[15px] leading-relaxed ${TONE[tone]}`}>{children}</Text>;
+  return <Text textBreakStrategy="balanced" className={`text-body ${TONE[tone]}`}>{children}</Text>;
 }
 
 /** The small uppercase label above a value or a card's contents (TYPE, YOUR DID, WHAT HAPPENS NEXT). */
 export function Label({ children }: { children: ReactNode }) {
-  return <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</Text>;
+  return <Text className="text-caption font-medium uppercase tracking-wider text-muted-foreground">{children}</Text>;
 }
 
 /** A value the user may want to copy (a DID, a serial number). */
 export function Value({ children, small }: { children: ReactNode; small?: boolean }) {
   return (
-    <Text selectable className={small ? 'text-[12px] leading-relaxed text-muted-foreground' : 'text-[14px] leading-relaxed text-foreground'}>
+    <Text textBreakStrategy="balanced" selectable className={small ? 'text-caption text-muted-foreground' : 'text-callout text-foreground'}>
       {children}
     </Text>
   );
@@ -73,7 +74,7 @@ export function Value({ children, small }: { children: ReactNode; small?: boolea
 /** Inline link text, e.g. a transaction on the block explorer. */
 export function Link({ children, onPress }: { children: ReactNode; onPress: () => void }) {
   return (
-    <Text accessibilityRole="link" onPress={onPress} className="text-[14px] font-medium text-bolt">
+    <Text textBreakStrategy="balanced" accessibilityRole="link" onPress={onPress} className="text-callout font-medium text-bolt">
       {children}
     </Text>
   );
@@ -91,6 +92,7 @@ export function Button({
   disabled,
   variant = 'primary',
   busy,
+  size = 'md',
 }: {
   label: string;
   onPress: () => void;
@@ -98,30 +100,57 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'destructive';
   /** Shows a spinner in place of the label. */
   busy?: boolean;
+  /** `lg` for a screen's one main action, pinned at the bottom (the welcome flow's size). */
+  size?: 'md' | 'lg';
 }) {
   const s = BUTTON[variant];
+  const box = size === 'lg' ? 'h-[52px] w-full' : 'h-11';
+  const text = size === 'lg' ? 'text-body' : 'text-body';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled === true, busy: busy === true }}
-      onPress={onPress}
+      onPress={() => {
+        void haptic.tap();
+        onPress();
+      }}
       disabled={disabled === true || busy === true}
-      className={`h-11 items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${box} items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
     >
-      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`text-[15px] font-semibold ${s.text}`}>{label}</Text>}
+      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
   );
 }
 
-export function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+const TEXT_BUTTON: Record<'link' | 'quiet' | 'destructive', string> = {
+  link: 'text-body font-semibold text-bolt',
+  quiet: 'text-callout font-medium text-muted-foreground',
+  destructive: 'text-callout font-medium text-destructive',
+};
+
+/**
+ * A text-only action. `link` (bolt blue) in a page's body; `quiet` and `destructive` for the
+ * alternative under a pinned main button, as the welcome flow's "Skip for now".
+ */
+export function TextButton({
+  label,
+  onPress,
+  disabled,
+  tone = 'link',
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'link' | 'quiet' | 'destructive';
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      className={`items-center py-3 ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${tone === 'link' ? 'py-3' : 'h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
     >
-      <Text className="text-[15px] font-semibold text-bolt">{label}</Text>
+      <Text className={TEXT_BUTTON[tone]}>{label}</Text>
     </Pressable>
   );
 }
@@ -155,7 +184,7 @@ export function Segmented<T extends string>({
           onPress={() => onChange(o.value)}
           className={value === o.value ? 'flex-1 items-center rounded-full bg-card py-1.5' : 'flex-1 items-center rounded-full py-1.5'}
         >
-          <Text className={value === o.value ? 'text-[13px] font-semibold text-foreground' : 'text-[13px] font-medium text-muted-foreground'}>{o.label}</Text>
+          <Text textBreakStrategy="balanced" className={value === o.value ? 'text-footnote font-semibold text-foreground' : 'text-footnote font-medium text-muted-foreground'}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -168,14 +197,14 @@ export function Field({ label, ...input }: TextInputProps & { label?: string }) 
   const field = (
     <TextInput
       placeholderTextColor={t.onSurfaceMuted}
-      className="rounded-xl border border-border bg-card px-3 py-2.5 text-[15px] text-foreground"
+      className="rounded-xl border border-border bg-card px-3 py-2.5 text-body text-foreground"
       {...input}
     />
   );
   if (label === undefined) return field;
   return (
     <View className="gap-2">
-      <Text className="text-[13px] font-semibold text-foreground">{label}</Text>
+      <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-foreground">{label}</Text>
       {field}
     </View>
   );
@@ -203,7 +232,7 @@ export function PhraseGrid({ words }: { words: string[] }) {
             return i < words.length ? (
               <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
                 {/* Wraps rather than truncates: a cut-off word written down is a lost wallet. */}
-                <Text className="text-[15px] text-foreground">
+                <Text textBreakStrategy="balanced" className="text-body text-foreground">
                   <Text className="text-muted-foreground">{i + 1}. </Text>
                   {words[i]}
                 </Text>

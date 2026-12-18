@@ -2,11 +2,16 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
-import { IdentityCard } from '@/components/home/IdentityCard';
+import { IdentityCard, SampleIdentityCard } from '@/components/home/IdentityCard';
+import { HomeSkeleton } from '@/components/home/HomeSkeleton';
+import { SetupChecklist } from '@/components/home/SetupChecklist';
+import { Sheet } from '@/components/Sheet';
 import { Page } from '@/components/Page';
-import { Spinner, TextButton } from '@/components/ui';
-import { ChevronRight, IdCard, ScanLine } from '@/components/icons';
-import { AssertLogo } from '@/components/welcome/AssertLogo';
+import { Button, TextButton } from '@/components/ui';
+import { ChevronRight, IdCard, LifeBuoy, ScanLine } from '@/components/icons';
+import { setAfterBackup, takeAfterBackup } from '@/backup/session';
+import { useBackedUp } from '@/platform/backupGate';
+import { haptic } from '@/platform/haptics';
 import { clearFlow } from '@/flow/useFlowStore';
 import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
 import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
@@ -37,6 +42,9 @@ export default function Home() {
   const [notice, setNotice] = useState(false);
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
+  const backedUp = useBackedUp();
+  // Scanning puts an identity in this wallet: its recovery phrase is saved first.
+  const [askBackup, setAskBackup] = useState(false);
 
   // Bumped by "Try again": a cancelled or failed unlock is not cached, so loading again asks again.
   const [attempt, setAttempt] = useState(0);
@@ -83,33 +91,45 @@ export default function Home() {
     open();
   };
 
-  const ready = identityKey !== null && held !== null;
+  const ready = identityKey !== null && held !== null && backedUp !== null;
   // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
   const current = currentOf(held);
-  const scan = () => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan'));
+  const startScan = useCallback(() => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan')), []);
+  const scan = () => {
+    void haptic.tap();
+    if (backedUp === true) startScan();
+    else setAskBackup(true);
+  };
+  const backUp = (after: 'scan' | null) => {
+    setAskBackup(false);
+    setAfterBackup(after);
+    router.push('/backup');
+  };
+
+  // Back from a backup that "Scan a document" asked for: carry on with the scan.
+  useFocusEffect(
+    useCallback(() => {
+      if (backedUp === true && takeAfterBackup() === 'scan') startScan();
+    }, [backedUp, startScan])
+  );
 
   return (
-    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
-        <View className="h-9 flex-row items-center">
-          <AssertLogo />
-        </View>
-
+    <Page edges={['top']} contentContainerClassName="gap-7 px-5 pb-12 pt-4">
         {error !== null && (
           <View className="items-start">
-            <Text className="text-[13px] text-destructive">{error}</Text>
+            <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>
             <TextButton label="Try again" onPress={retry} />
           </View>
         )}
-        {notice && <Text className="text-[13px] text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
+        {notice && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
 
-        {/* Listing decrypts each certificate through the wallet's storage. */}
-        {!ready && error === null && (
-          <View accessibilityLabel="Loading your certificates" className="items-center py-16">
-            <Spinner />
-          </View>
-        )}
+        {/* Listing decrypts each certificate through the wallet's storage. The skeleton has the
+            page's shape, so nothing jumps when it fills in. */}
+        {!ready && error === null && <HomeSkeleton />}
 
-        {ready && <IdentityCard card={current?.card ?? null} photo={current?.photo ?? null} />}
+        {ready && (current === null ? <SampleIdentityCard /> : <IdentityCard card={current.card} photo={current.photo} />)}
+
+        {ready && <SetupChecklist backedUp={backedUp === true} scanned={current !== null} onBackUp={() => backUp(null)} onScan={scan} />}
 
         {ready && (
           <View className="gap-2">
@@ -123,12 +143,12 @@ export default function Home() {
               }
             >
               <ScanLine className={current === null ? 'text-bolt-foreground' : 'text-foreground'} size={18} />
-              <Text className={current === null ? 'text-base font-semibold text-bolt-foreground' : 'text-base font-semibold text-foreground'}>
+              <Text textBreakStrategy="balanced" className={current === null ? 'text-body font-semibold text-bolt-foreground' : 'text-body font-semibold text-foreground'}>
                 {current === null ? 'Scan a document' : 'Scan another document'}
               </Text>
             </Pressable>
             {current === null && (
-              <Text className="px-1 pt-1 text-[13px] leading-relaxed text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
+              <Text textBreakStrategy="balanced" className="px-4 pt-1 text-center text-footnote text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
             )}
           </View>
         )}
@@ -147,10 +167,10 @@ export default function Home() {
                   <IdCard className="text-foreground" size={16} />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
+                  <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
                     {card.document} certificate{card.selfSigned ? ', self-signed' : ''}
                   </Text>
-                  <Text className="text-[12px] text-muted-foreground" numberOfLines={1}>
+                  <Text className="text-caption text-muted-foreground" numberOfLines={1}>
                     {shortSerial(serial)}
                   </Text>
                 </View>
@@ -169,7 +189,7 @@ export default function Home() {
               onPress={() => router.push({ pathname: '/previews/[key]', params: { key: p.key } })}
               className="flex-row items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-3 active:bg-secondary/40"
             >
-              <Text className="min-w-0 flex-1 text-[13px] font-medium text-muted-foreground">{p.title}</Text>
+              <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-footnote font-medium text-muted-foreground">{p.title}</Text>
               <ChevronRight className="text-muted-foreground" size={16} />
             </Pressable>
           ))}
@@ -177,11 +197,25 @@ export default function Home() {
 
         {/* Dev builds show the identity key on screen (never logged) for the relaunch check in docs/release-0.1-checklist.md. */}
         {__DEV__ && identityKey !== null && (
-          <Text selectable className="px-1 text-[11px] text-muted-foreground">
+          <Text selectable className="px-1 text-caption text-muted-foreground">
             Identity key: {identityKey}
           </Text>
         )}
       {TestPassportSheet !== null && <TestPassportSheet open={picking} onClose={() => setPicking(false)} />}
+      <Sheet
+        open={askBackup}
+        onClose={() => setAskBackup(false)}
+        icon={
+          <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
+            <LifeBuoy className="text-foreground" size={22} />
+          </View>
+        }
+        title="Save your recovery phrase first"
+        body="Scanning a passport puts your identity in this wallet. Save its recovery phrase first, so you can get it back if you lose this phone."
+      >
+        <Button size="lg" label="Save recovery phrase" onPress={() => backUp('scan')} />
+        <TextButton tone="quiet" label="Not now" onPress={() => setAskBackup(false)} />
+      </Sheet>
     </Page>
   );
 }
@@ -189,7 +223,7 @@ export default function Home() {
 function SectionHeader({ title }: { title: string }) {
   return (
     <View className="px-1">
-      <Text className="font-heading text-lg font-semibold text-foreground">{title}</Text>
+      <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{title}</Text>
     </View>
   );
 }

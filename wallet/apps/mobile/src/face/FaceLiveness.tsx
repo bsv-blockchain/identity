@@ -39,7 +39,7 @@ export type LivenessResult = {
 
 /** Human-readable guidance for a frame we could not judge. */
 const PROBLEM_HINTS: Record<FrameProblem, string> = {
-  'no-face': 'No face detected — centre your face in the frame.',
+  'no-face': 'No face found. Put your face in the middle of the frame.',
   'multiple-faces': 'More than one face in shot. Only you should be visible.',
   'face-too-small': 'Move closer to the camera.',
   'face-turned-away': 'Look towards the camera.',
@@ -86,7 +86,7 @@ async function normaliseCapture(
 
 /** Formats a value ML Kit may not have computed. */
 function fmt(value: number | undefined, digits = 0): string {
-  return Number.isFinite(value) ? (value as number).toFixed(digits) : '—';
+  return Number.isFinite(value) ? (value as number).toFixed(digits) : '-';
 }
 
 /** Deletes a temp capture, ignoring failures — cleanup must never break a scan. */
@@ -228,8 +228,8 @@ export function FaceLiveness({
             });
             setProbe(
               permissive.length > 0
-                ? `probe: fast mode found ${permissive.length} — the strict options are the problem`
-                : 'probe: fast mode also found none — the image is the problem, not the options'
+                ? `probe: fast mode found ${permissive.length}: the strict options are the problem`
+                : 'probe: fast mode also found none: the image is the problem, not the options'
             );
           }
         }
@@ -242,7 +242,8 @@ export function FaceLiveness({
       // If the current challenge's signal is absent, say which one rather than stalling.
       const absent = missingSignal(progress.current.challenges[progress.current.index]?.kind ?? 'blink', face);
       if (absent) {
-        setHint(`Cannot read ${absent} — try brighter, even lighting and face the camera.`);
+        const part = absent.startsWith('eye') ? 'eyes' : absent.startsWith('smile') ? 'smile' : 'head';
+        setHint(`Can't see your ${part} clearly. Try brighter, even light and look at the camera.`);
         return false;
       }
 
@@ -396,7 +397,7 @@ export function FaceLiveness({
 
       <View style={styles.controls}>
         <Text style={styles.tip}>
-          {ready ? `Checking — ${frames} frame(s)` : 'Starting camera…'}
+          {ready ? `Checking (${frames} frames)` : 'Starting camera…'}
         </Text>
         <Text style={styles.diagnostic}>{detail || 'no frame analysed yet'}</Text>
         {probe ? <Text style={styles.diagnostic}>{probe}</Text> : null}

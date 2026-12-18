@@ -109,7 +109,8 @@ export default function FaceCheck() {
           <StatusCard
             status={FACE_OUTCOME[phase.match].status}
             title={FACE_OUTCOME[phase.match].title}
-            text={`${FACE_OUTCOME[phase.match].text} Score ${phase.score.toFixed(2)}, checked on this phone.`}
+            text={`${FACE_OUTCOME[phase.match].text} Checked on this phone.`}
+            detail={`Score ${phase.score.toFixed(2)}`}
           />
           <Button label={fromDocument ? 'Done' : 'Back to your passport'} onPress={() => router.back()} />
         </>

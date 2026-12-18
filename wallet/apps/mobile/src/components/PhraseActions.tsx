@@ -17,11 +17,11 @@ export function PhraseActions({ phrase }: { phrase: string }) {
         onPress={() => void copyPhrase(phrase).then(() => setResult('copied'), () => setResult('failed'))}
       />
       {result !== null && (
-        <Text className={`text-[13px] ${result === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+        <Text textBreakStrategy="balanced" className={`text-footnote ${result === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
           {result === 'copied' ? 'Copied. It is cleared from the clipboard after a minute.' : "That didn't work. Write the words down instead."}
         </Text>
       )}
-      <Text className="text-[12px] leading-relaxed text-muted-foreground">{EXPOSURE}</Text>
+      <Text className="text-caption text-muted-foreground">{EXPOSURE}</Text>
     </View>
   );
 }

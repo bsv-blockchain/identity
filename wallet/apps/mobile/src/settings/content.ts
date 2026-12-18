@@ -24,7 +24,7 @@ export function maskKey(key: string): string {
 
 /** The footer under Delete everything: where the data is. */
 export function settingsFooter(): string {
-  return 'Your wallet key and certificates are on this phone, and a did:bsv you create through the certifier is recorded on the BSV blockchain. If the app is removed, your recovery phrase brings back the key, not the certificates.';
+  return 'Your wallet key and certificates are on this phone. If you used a certifier, your DID (your digital ID) is also recorded on the BSV blockchain. If you remove the app, your recovery phrase brings back the key, not the certificates.';
 }
 
 export const PHOTO_OFF_COPY = {

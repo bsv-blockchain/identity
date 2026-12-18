@@ -19,8 +19,8 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
         <View className="gap-4 px-5 pb-4 pt-5">
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <Text className="font-heading text-xl font-semibold text-foreground">Scan a document</Text>
-              <Text className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+              <Text textBreakStrategy="balanced" className="font-heading text-title font-semibold text-foreground">Scan a document</Text>
+              <Text textBreakStrategy="balanced" className="mt-1 text-footnote text-muted-foreground">
                 Dev build: scan a real passport, or pick a test passport to skip the camera and the chip read. Test passports are synthetic, trusted only by a
                 certifier running with the test CSCA.
               </Text>
@@ -42,12 +42,12 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
                 <ScanLine className="text-foreground" size={16} />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-sm font-medium text-foreground">Scan a real passport</Text>
-                <Text className="text-[12px] text-muted-foreground">Camera, then the chip</Text>
+                <Text textBreakStrategy="balanced" className="text-callout font-medium text-foreground">Scan a real passport</Text>
+                <Text className="text-caption text-muted-foreground">Camera, then the chip</Text>
               </View>
               <ChevronRight className="text-muted-foreground" size={16} />
             </Pressable>
-            <Text className="mt-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Test passports</Text>
+            <Text className="mt-2 px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">Test passports</Text>
             {TEST_PASSPORTS.map((p) => (
               <Pressable
                 key={p.documentNo}
@@ -66,17 +66,17 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
                   <IdCard className="text-foreground" size={16} />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
+                  <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
                     {p.label}
                   </Text>
-                  <Text className="text-[12px] text-muted-foreground" numberOfLines={1}>
+                  <Text className="text-caption text-muted-foreground" numberOfLines={1}>
                     {p.documentNo}
                   </Text>
                 </View>
                 <ChevronRight className="text-muted-foreground" size={16} />
               </Pressable>
             ))}
-            <Text className="mt-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Screen previews</Text>
+            <Text className="mt-2 px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">Screen previews</Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -91,8 +91,8 @@ export function TestPassportSheet({ open, onClose }: { open: boolean; onClose: (
                 <BadgeCheck className="text-foreground" size={16} />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-sm font-medium text-foreground">Certifier certificate issued</Text>
-                <Text className="text-[12px] text-muted-foreground">The last flow step, without a certifier. Nothing is saved.</Text>
+                <Text textBreakStrategy="balanced" className="text-callout font-medium text-foreground">Certifier certificate issued</Text>
+                <Text className="text-caption text-muted-foreground">The last flow step, without a certifier. Nothing is saved.</Text>
               </View>
               <ChevronRight className="text-muted-foreground" size={16} />
             </Pressable>

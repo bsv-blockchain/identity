@@ -9,9 +9,9 @@ export function Steps({ title, steps }: { title: string; steps: string[] }) {
       {steps.map((s, i) => (
         <View key={s} className="flex-row items-start gap-3">
           <View className="size-6 items-center justify-center rounded-full bg-secondary">
-            <Text className="text-[12px] font-semibold text-foreground">{i + 1}</Text>
+            <Text className="text-caption font-semibold text-foreground">{i + 1}</Text>
           </View>
-          <Text className="min-w-0 flex-1 text-[15px] leading-relaxed text-foreground">{s}</Text>
+          <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-body text-foreground">{s}</Text>
         </View>
       ))}
     </Card>

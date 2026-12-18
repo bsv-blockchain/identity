@@ -14,7 +14,7 @@ import { decryptOwnFields, listPassportCertificates } from '@/certificate/decryp
 import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
 import { faceCheckEnabled } from '@/config';
 import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
-import { cardFromFields, isSelfSigned } from '@/identity/card';
+import { cardFromFields, expiryLabel, expiryState, isSelfSigned } from '@/identity/card';
 import { loadCardPhoto } from '@/identity/photoChoice';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
@@ -29,6 +29,9 @@ type Loaded = {
   summary: LevelSummary;
   cells: DocCell[];
   checks: { optical: DocCheck[]; chip: DocCheck[] };
+  /** The passport's expiry (YYYY-MM-DD) and how it reads, for the expiry notice. */
+  expires: string | null;
+  goodUntil: string | null;
 };
 
 /**
@@ -79,6 +82,8 @@ export default function CertificateScreen() {
             summary: levelSummary(fields),
             cells: documentCells(fields),
             checks: documentChecks(fields, new Date()),
+            expires: cardFromFields(fields).expires,
+            goodUntil: cardFromFields(fields).goodUntil,
           });
         }
       } catch {
@@ -98,11 +103,12 @@ export default function CertificateScreen() {
       {error !== null && <StatusCard status="fail" title="Certificate not opened" text={error} />}
       {data !== null && (
         <View className="gap-7">
+          <ExpiryNotice expires={data.expires} goodUntil={data.goodUntil} />
           <Summary summary={data.summary} />
 
           <Section icon={IdCard} title="Document">
             <DocumentGrid cells={data.cells} />
-            <Text className="px-1 text-[12px] text-muted-foreground">Only you can read these details.</Text>
+            <Text className="px-1 text-caption text-muted-foreground">Only you can read these details.</Text>
           </Section>
 
           <Section icon={IdCard} title="Document verification">
@@ -155,11 +161,11 @@ export default function CertificateScreen() {
 function Summary({ summary: s }: { summary: LevelSummary }) {
   return (
     <Card dashed={s.level === null}>
-      <Text className="font-heading text-lg font-semibold text-foreground">{s.title}</Text>
+      <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{s.title}</Text>
       {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
-      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.meaning}</Text>
-      <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.evidence}</Text>
-      {s.goodUntil !== null && <Text className="text-[13px] leading-relaxed text-muted-foreground">{s.goodUntil}</Text>}
+      <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.meaning}</Text>
+      <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.evidence}</Text>
+      {s.goodUntil !== null && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.goodUntil}</Text>}
     </Card>
   );
 }
@@ -171,9 +177,29 @@ function ChipSummary({ checks }: { checks: DocCheck[] }) {
       {checks.map((c) => (
         <View key={c.code} className="items-center gap-1.5">
           <StatusBadge status={c.status} />
-          <Text className="text-[11px] font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
+          <Text className="text-caption font-semibold tracking-wide text-muted-foreground">{c.code}</Text>
         </View>
       ))}
     </View>
+  );
+}
+
+/**
+ * Near or past the passport's expiry: say so, and what to do about it (renew the passport, then
+ * scan the new one), before the holder finds out from someone else.
+ */
+function ExpiryNotice({ expires, goodUntil }: { expires: string | null; goodUntil: string | null }) {
+  const state = expiryState(expires, new Date());
+  if (state === null || state.kind === 'valid') return null;
+  return (
+    <StatusCard
+      status={state.kind === 'expired' ? 'fail' : 'warning'}
+      title={expiryLabel(state, goodUntil)}
+      text={
+        state.kind === 'expired'
+          ? 'This certificate is about a passport that is no longer valid. Once you have a new passport, scan it to get a new certificate.'
+          : 'Once you have renewed your passport, scan the new one to get a new certificate.'
+      }
+    />
   );
 }

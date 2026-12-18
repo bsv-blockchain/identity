@@ -1,8 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { InvalidPhrase } from 'identity-core';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
-import { Body, Button, Field, Screen, TextButton, Title } from '@/components/ui';
+import { Alert } from 'react-native';
+import { LifeBuoy } from '@/components/icons';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { PhraseWarning } from '@/components/PhraseWarning';
+import { toast } from '@/components/Toast';
+import { haptic } from '@/platform/haptics';
+import { Body, Field } from '@/components/ui';
 import { normalizePhrase, phraseErrorCopy, replaceCopy } from '@/onboarding/restore';
 import { DifferentWallet, deleteWalletFromDevice, restoreWallet } from '@/platform/wallet';
 
@@ -26,6 +31,8 @@ export default function Restore() {
     try {
       await restoreWallet(normalizePhrase(phrase), { replace });
       setPhrase('');
+      void haptic.success();
+      toast('Wallet restored');
       router.replace('/');
     } catch (e) {
       if (e instanceof DifferentWallet) {
@@ -63,17 +70,20 @@ export default function Restore() {
   }
 
   return (
-    <Screen back={!lost}>
-      <View className="gap-2">
-        <Title>Restore your wallet</Title>
-        <Body tone="muted">
-          {reason === 'nocheck'
-            ? "This phone can't check your fingerprint, so your wallet key can't be unlocked. Add a fingerprint in Settings and reopen the app, or enter your recovery phrase."
-            : lost
-              ? "Your wallet key can't be unlocked on this phone any more. Enter your recovery phrase to get it back."
-              : 'Enter the 24 words of your recovery phrase, in order, separated by spaces.'}
-        </Body>
-      </View>
+    <OnboardingStep
+      icon={LifeBuoy}
+      back={!lost}
+      title="Restore your wallet"
+      body={
+        reason === 'nocheck'
+          ? "This phone can't check your fingerprint, so your wallet key can't be unlocked. Add a fingerprint in Settings and reopen the app, or enter your recovery phrase."
+          : lost
+            ? "Your wallet key can't be unlocked on this phone any more. Enter your recovery phrase to get it back."
+            : 'Enter the 24 words of your recovery phrase, in order, separated by spaces.'
+      }
+      primary={{ label: 'Restore', onPress: () => void run(false), busy, disabled: phrase.trim() === '' }}
+      secondary={lost ? { label: 'Delete everything instead', onPress: deleteInstead, disabled: busy, tone: 'destructive' } : undefined}
+    >
       <Field
         label="Recovery phrase"
         value={phrase}
@@ -92,8 +102,7 @@ export default function Restore() {
         style={{ minHeight: 120 }}
       />
       {error !== null && <Body tone="error">{error}</Body>}
-      <Button label="Restore" onPress={() => void run(false)} busy={busy} disabled={phrase.trim() === ''} />
-      {lost && <TextButton label="Delete everything instead" onPress={deleteInstead} disabled={busy} />}
-    </Screen>
+      <PhraseWarning restoring />
+    </OnboardingStep>
   );
 }

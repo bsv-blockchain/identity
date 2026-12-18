@@ -13,6 +13,6 @@ describe('txUrl', () => {
   });
 
   it('labels testnet DIDs as not production', () => {
-    expect(TESTNET_LABEL).toBe('Test network — not a production did:bsv');
+    expect(TESTNET_LABEL).toBe('Test network: not a real did:bsv');
   });
 });

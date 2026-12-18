@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { DidDetails } from '@/components/DidDetails';
 import { StatusCard } from '@/components/StatusCard';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { Text } from 'react-native';
+import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
@@ -13,6 +14,7 @@ import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
 import { requireCertifier } from '@/platform/certifierStore';
 import { loadWallet } from '@/platform/wallet';
+import { haptic } from '@/platform/haptics';
 
 /**
  * Acquires the passport certificate (BRC-53 issuance). The certifier consumes its
@@ -51,8 +53,13 @@ export default function Certificate() {
         // The certificate is in the wallet: keep the card photo and any face check result with it.
         if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
         if (cancelled) return;
-        if (r.ok) setSerial(r.serial);
-        else setError(r.title);
+        if (r.ok) {
+          void haptic.success();
+          setSerial(r.serial);
+        } else {
+          void haptic.error();
+          setError(r.title);
+        }
       } catch {
         if (!cancelled) setError(CERT_CONNECTION);
       }
@@ -106,6 +113,12 @@ export default function Certificate() {
           <IdentityCard card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null} />
 
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} serial={serial} />
+
+          <Card>
+            <Label>What&apos;s next</Label>
+            <Text textBreakStrategy="balanced" className="text-body text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
+            <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">Sharing it with a business comes in a later version.</Text>
+          </Card>
           <Button label="Done" onPress={exitFlow} />
         </>
       )}

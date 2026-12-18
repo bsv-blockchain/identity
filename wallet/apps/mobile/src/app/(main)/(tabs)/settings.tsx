@@ -1,11 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
-import { Body, Button, Segmented, Title } from '@/components/ui';
-import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { Sheet } from '@/components/Sheet';
+import { StatusCard } from '@/components/StatusCard';
+import { copiedToast } from '@/components/Toast';
+import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
+import { useBackedUp } from '@/platform/backupGate';
+import { haptic } from '@/platform/haptics';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -34,6 +39,7 @@ export default function SettingsScreen() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
+  const backedUp = useBackedUp();
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -123,66 +129,74 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Page edges={['top']} contentContainerClassName="gap-6 px-4 pb-10 pt-4">
+    <Page edges={['top']} contentContainerClassName="gap-8 px-5 pb-14 pt-4">
         <Title>Settings</Title>
 
-        {/* who */}
-        <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
-          <View className="size-[52px] items-center justify-center rounded-full bg-secondary">
-            <Text className="font-heading text-lg font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
+        {/* who: an open header, not another card */}
+        <View className="flex-row items-center gap-4 px-1">
+          <View className="size-14 items-center justify-center rounded-full bg-secondary">
+            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[16px] font-semibold text-foreground" numberOfLines={1}>
+            <Text className="text-headline font-semibold text-foreground" numberOfLines={1}>
               {current?.card.name ?? 'No passport yet'}
             </Text>
-            {current !== null && (
-              <Text className="text-[13px] text-muted-foreground" numberOfLines={1}>
-                {current.card.document}
-              </Text>
-            )}
+            <Text className="text-footnote text-muted-foreground" numberOfLines={current !== null ? 1 : 2}>
+              {current !== null ? current.card.document : 'Scan your passport to add it here.'}
+            </Text>
           </View>
           {current !== null ? (
             <View
               className="rounded-full bg-secondary px-2 py-0.5"
               accessibilityLabel={current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
             >
-              <Text className="text-[11px] font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
+              <Text className="text-caption font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
             </View>
           ) : (
             held !== null && (
-              <Pressable accessibilityRole="button" onPress={() => router.navigate('/')}>
-                <Text className="text-[13px] font-semibold text-bolt">Verify</Text>
+              <Pressable accessibilityRole="button" onPress={() => router.navigate('/')} hitSlop={8} className="rounded-full bg-bolt/10 px-3.5 py-1.5 active:bg-bolt/20">
+                <Text className="text-footnote font-semibold text-bolt">Verify</Text>
               </Pressable>
             )
           )}
         </View>
 
-        {/* recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity */}
-        <Group>
+        {/* Recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity. */}
+        {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
+        <Group title="Recovery" footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
           <Row
             icon={LifeBuoy}
             title="Recovery phrase"
-            onPress={() => router.push('/recovery-phrase')}
+            // Not saved yet: the backup flow (show, write down, check) rather than just the words.
+            onPress={() => router.push(backedUp === false ? '/backup' : '/recovery-phrase')}
             value={
-              <View className="flex-row items-center gap-1.5">
-                <View className="size-2 rounded-full bg-positive" />
-                <Text className="text-[13px] text-muted-foreground">Backed up</Text>
-              </View>
+              backedUp === null ? undefined : (
+                <View className="flex-row items-center gap-1.5">
+                  <View className={backedUp ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
+                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
+                </View>
+              )
             }
           />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
           <Row
+            icon={ImageOff}
+            title="Passport photo"
+            onPress={togglePhoto}
+            value={<Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
+          />
+          <Row
             icon={KeyRound}
             title="Identity key"
             onPress={() => setShowKey((v) => !v)}
-            value={<Text className="text-[12px] text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
+            value={<Text className="text-caption text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
           />
           {showKey && identityKey !== null && (
             // Never truncated once shown: a key you cannot read in full is a key you cannot check.
             <View className="flex-row items-start gap-2 px-4 pb-3.5">
-              <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-[12px] leading-relaxed text-foreground">
+              <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-caption text-foreground">
                 {identityKey}
               </Text>
               <Pressable
@@ -190,6 +204,8 @@ export default function SettingsScreen() {
                 accessibilityLabel={copied ? 'Key copied' : 'Copy the key'}
                 onPress={async () => {
                   await Clipboard.setStringAsync(identityKey);
+                  void haptic.tap();
+                  copiedToast('Identity key copied');
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
@@ -199,19 +215,13 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           )}
-          <Row
-            icon={ImageOff}
-            title="Passport photo"
-            onPress={togglePhoto}
-            value={<Text className="text-[13px] text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
-          />
         </Group>
 
         <Group title="App">
-          <View className="gap-3 px-4 py-3">
-            <View className="flex-row items-center gap-3">
+          <View className="gap-3.5 px-4 py-3.5">
+            <View className="flex-row items-center gap-4">
               <RowIcon icon={Moon} />
-              <Text className="flex-1 text-[15px] font-medium text-foreground">Appearance</Text>
+              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Appearance</Text>
             </View>
             <Segmented
               options={APPEARANCES}
@@ -232,18 +242,18 @@ export default function SettingsScreen() {
             title="Certifier"
             onPress={() => router.push('/certifier')}
             value={
-              <Text className="max-w-[45%] text-[13px] text-muted-foreground" numberOfLines={1}>
+              <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
                 {certifier === undefined ? '…' : certifierLabel(certifier)}
               </Text>
             }
           />
-          <View className="gap-3 px-4 py-3">
-            <View className="flex-row items-center gap-3">
+          <View className="gap-3.5 px-4 py-3.5">
+            <View className="flex-row items-center gap-4">
               <RowIcon icon={BadgeCheck} />
-              <Text className="flex-1 text-[15px] font-medium text-foreground">Certificate issuer</Text>
+              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
               {toggle.hint !== null && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
-                  <Text className="text-[13px] font-semibold text-bolt">Why?</Text>
+                  <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
                 </Pressable>
               )}
             </View>
@@ -266,35 +276,37 @@ export default function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer={settingsFooter()}>
+        {/* Last, together: both replace or remove the wallet on this phone. */}
+        <Group title="Wallet on this phone" footer={settingsFooter()}>
+          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 
-      <Modal visible={confirming} transparent animationType="fade" onRequestClose={() => setConfirming(false)}>
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full gap-4 rounded-3xl bg-background p-6">
-            <View className="gap-2">
-              <Text className="font-heading text-xl font-semibold text-foreground">{DELETE_COPY.title}</Text>
-              <Body tone="muted">{DELETE_COPY.body}</Body>
-              {deleteError !== null && <Body tone="error">{deleteError}</Body>}
-            </View>
-            <View className="gap-2">
-              <Button label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
-              <Button label={DELETE_COPY.keep} variant="secondary" onPress={() => setConfirming(false)} />
-            </View>
+      <Sheet
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        icon={
+          <View className="size-12 items-center justify-center rounded-2xl bg-destructive/10">
+            <Trash2 className="text-destructive" size={22} />
           </View>
-        </View>
-      </Modal>
+        }
+        title={DELETE_COPY.title}
+        body={DELETE_COPY.body}
+      >
+        {backedUp === false && (
+          <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
+        )}
+        {deleteError !== null && <Body tone="error">{deleteError}</Body>}
+        <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
+        <TextButton tone="quiet" label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
+      </Sheet>
     </Page>
   );
 }
 
+/** A row's icon: plain, no tile behind it, so the list reads as text first. */
 function RowIcon({ icon: Icon, destructive }: { icon: typeof ShieldCheck; destructive?: boolean }) {
-  return (
-    <View className={destructive ? 'size-8 items-center justify-center rounded-lg bg-destructive/10' : 'size-8 items-center justify-center rounded-lg bg-secondary'}>
-      <Icon className={destructive ? 'text-destructive' : 'text-muted-foreground'} size={16} />
-    </View>
-  );
+  return <Icon className={destructive ? 'text-destructive' : 'text-muted-foreground'} size={20} strokeWidth={1.8} />;
 }
 
 function Row({
@@ -311,13 +323,13 @@ function Row({
   destructive?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50">
+    <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-4 rounded-3xl px-4 py-3.5 active:bg-secondary/60">
       <RowIcon icon={icon} destructive={destructive} />
-      <Text className={destructive ? 'min-w-0 flex-1 text-[15px] font-medium text-destructive' : 'min-w-0 flex-1 text-[15px] font-medium text-foreground'} numberOfLines={1}>
+      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'} numberOfLines={1}>
         {title}
       </Text>
       {value}
-      {onPress !== undefined && !destructive && <ChevronRight className="text-muted-foreground/70" size={16} />}
+      {onPress !== undefined && !destructive && <ChevronRight className="text-muted-foreground/60" size={18} />}
     </Pressable>
   );
 }
