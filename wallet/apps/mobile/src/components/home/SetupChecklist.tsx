@@ -41,7 +41,7 @@ export function SetupChecklist({
           onPress={s.onPress}
           className="flex-row items-center gap-3 rounded-2xl px-3 py-3 active:bg-secondary"
         >
-          <View className={s.done ? 'size-7 items-center justify-center rounded-full bg-positive' : 'size-7 rounded-full border-2 border-border'}>
+          <View className={s.done ? 'size-7 items-center justify-center rounded-full bg-positive' : 'size-7 rounded-full border-2 border-muted-foreground/60'}>
             {s.done && <Check className="text-positive-foreground" size={14} strokeWidth={3} />}
           </View>
           <View className="min-w-0 flex-1">

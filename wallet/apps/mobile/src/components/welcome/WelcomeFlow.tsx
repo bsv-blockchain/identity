@@ -51,8 +51,9 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
         </View>
       }
       footer={
-        // The dots and buttons keep a phone's width on a wide screen, centred under the text.
-        <View className="w-full max-w-sm gap-5 self-center">
+        // The dots and buttons keep a phone's width on a wide screen, centred under the text. In
+        // pixels: NativeWind's rem is 14, so max-w-sm would be 336 and narrow them on a phone too.
+        <View className="w-full max-w-[420px] gap-5 self-center">
           <View className="flex-row justify-center gap-1.5">
             {SLIDES.map((s, i) => (
               <Pressable

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, TriangleAlert } from './icons';
@@ -21,6 +21,15 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 function set(item: Item | null) {
   current = item;
   for (const l of listeners) l(item);
+}
+
+/**
+ * After copying: Android 13 and later show their own clipboard preview, so a toast there would say
+ * the same thing twice. Elsewhere (iOS, older Android) the app confirms the copy itself.
+ */
+export function copiedToast(message: string) {
+  if (Platform.OS === 'android' && typeof Platform.Version === 'number' && Platform.Version >= 33) return;
+  toast(message);
 }
 
 /** Shows a toast; replaces the one on screen. */

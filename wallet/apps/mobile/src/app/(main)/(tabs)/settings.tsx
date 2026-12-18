@@ -6,7 +6,7 @@ import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { StatusCard } from '@/components/StatusCard';
-import { toast } from '@/components/Toast';
+import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
@@ -200,7 +200,7 @@ export default function SettingsScreen() {
                 onPress={async () => {
                   await Clipboard.setStringAsync(identityKey);
                   void haptic.tap();
-                  toast('Identity key copied');
+                  copiedToast('Identity key copied');
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
