@@ -612,10 +612,16 @@ never logged, and never a field of the credential. It holds two parts:
 
 - **This phone's findings**, for the document screen: the negotiated access
   control, the Chip Authentication result, the three Passive Authentication
-  checks (SOD signature, data-group hashes, CSCA chain) and the Active
+  checks (SOD signature, data-group hashes, CSCA chain), the Active
   Authentication outcome (`verified`, `not-verified`, `not-signed` when DG15
-  is present but the chip gave no signature, `no-key` without DG15). These
-  convince the holder's phone only.
+  is present but the chip gave no signature, `no-key` without DG15), and,
+  when the photo page was scanned rather than typed, which code-line fields
+  the camera read and which of those disagree with DG1 (fields the camera
+  did not observe are not compared). These convince the holder's phone only.
+  A disagreement is recorded and shown as a failed check rather than blocking
+  issuance: names carry no check digit, so a camera misread and a page that
+  does not belong to the chip look the same here; `E_MRZ_DG1_MISMATCH` stays
+  the enrolment-path error once the evidence handle lands.
 - **Evidence a verifier can check again** without trusting the phone: the
   EF.SOD, the full MRZ (DG1's content, so the evidence names its document),
   DG14 and DG15 when the chip has them, and, when the chip signed, the AA

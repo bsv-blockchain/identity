@@ -35,7 +35,7 @@ export default function Certificate() {
 
   useEffect(() => {
     // Captured once: Android back can clear the flow while issuance is still running.
-    const { read, did, faceCheck, aaBinding } = getFlow();
+    const { read, did, faceCheck, aaBinding, scanned } = getFlow();
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
@@ -51,7 +51,7 @@ export default function Certificate() {
               .serialNumber,
         });
         // The certificate is in the wallet: keep the card photo, any face check result and the chip's evidence with it.
-        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck, aaBinding });
+        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck, aaBinding, scanned });
         if (cancelled) return;
         if (r.ok) {
           void haptic.success();

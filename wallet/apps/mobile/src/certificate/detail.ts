@@ -11,6 +11,7 @@ import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned, i
 import type { FaceCheckRecord } from '../face/faceCheckStore';
 import type { MatchVerdict } from '../face/faceEmbed';
 import { country } from './country';
+import type { CodeLineField } from '../flow/codeLines';
 import type { ChipEvidenceRecord } from '../identity/chipEvidence';
 
 export type CheckStatus = 'pass' | 'fail' | 'notChecked';
@@ -39,7 +40,7 @@ function expiryCheck(f: Fields, today: Date): DocCheck {
 }
 
 /** What the chip did on the read, from the evidence kept with the certificate. */
-export type ChipFindings = Pick<ChipEvidenceRecord, 'accessControl' | 'chipAuthentication' | 'passive' | 'active'>;
+export type ChipFindings = Pick<ChipEvidenceRecord, 'accessControl' | 'chipAuthentication' | 'passive' | 'active' | 'codeLines'>;
 
 export function documentChecks(f: Fields, today: Date, found: ChipFindings | null = null): { optical: DocCheck[]; chip: DocCheck[] } {
   const self = isSelfSigned(f);
@@ -49,11 +50,7 @@ export function documentChecks(f: Fields, today: Date, found: ChipFindings | nul
       status: 'notChecked',
       detail: "The page layout isn't checked. The camera only looks for the two code lines, and the details come from the chip.",
     },
-    {
-      label: 'Text fields',
-      status: 'notChecked',
-      detail: "The printed fields aren't compared with the code lines. The details on this screen come from the chip.",
-    },
+    { label: 'Text fields', ...textFieldsRow(found) },
     {
       label: 'Image quality',
       status: 'notChecked',
@@ -91,6 +88,49 @@ type Row = Pick<DocCheck, 'status' | 'detail'>;
 
 // Rows without findings are for certificates made before the chip evidence was kept: they say
 // what the app knew then, and claim nothing it didn't check.
+
+const FIELD_NAMES: Record<CodeLineField, string> = {
+  documentCode: 'document type',
+  issuingState: 'issuing country',
+  surname: 'surname',
+  givenNames: 'given names',
+  documentNumber: 'document number',
+  nationality: 'nationality',
+  birthDate: 'date of birth',
+  sex: 'sex',
+  expiryDate: 'date of expiry',
+  personalNumber: 'personal number',
+};
+
+/** "a", "a and b", "a, b and c". */
+function listed(fields: CodeLineField[]): string {
+  const names = fields.map((f) => FIELD_NAMES[f]);
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The code lines on the photo page, as the camera read them, against the chip's (flow/codeLines.ts). */
+function textFieldsRow(found: ChipFindings | null): Row {
+  if (found === null) {
+    return { status: 'notChecked', detail: "The printed fields aren't compared with the code lines. The details on this screen come from the chip." };
+  }
+  const lines = found.codeLines;
+  if (lines === undefined) {
+    return {
+      status: 'notChecked',
+      detail: 'The details were typed in rather than scanned, so only the document number and dates were compared, by opening the chip with them.',
+    };
+  }
+  if (lines.mismatched.length > 0) {
+    return {
+      status: 'fail',
+      detail: `The code lines on the photo page don't match the chip in the ${listed(lines.mismatched)}. The camera can misread a name, which has no check digit; scan the page again for a new certificate.`,
+    };
+  }
+  return {
+    status: 'pass',
+    detail: `The code lines the camera read on the photo page match the chip: ${listed(lines.compared)}.`,
+  };
+}
 
 function bacRow(found: ChipFindings | null): Row {
   if (found === null) {

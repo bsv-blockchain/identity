@@ -22,6 +22,16 @@ describe('flow store', () => {
     expect(getFlow().aaBinding).toBeNull();
   });
 
+  it('the scanned code lines belong to the scan: a chip re-read keeps them, new details drop them', () => {
+    const scanned = { documentCode: 'P', issuingState: 'UTO', surname: 'ERIKSSON', givenNames: 'ANNA', documentNumber: 'L898902C3', nationality: 'UTO', birthDate: '1974-08-12', sex: 'F', expiryDate: '2032-04-15' };
+    const bacKey = { documentNo: 'L898902C3', birthDate: '1974-08-12', expiryDate: '2032-04-15' };
+    setFlow({ bacKey, scanned, read: null });
+    setFlow({ read: null, sponsored: null });
+    expect(getFlow().scanned).toEqual(scanned);
+    setFlow({ bacKey, read: null });
+    expect(getFlow().scanned).toBeNull();
+  });
+
   it('setting the read and the result together keeps the result', () => {
     setFlow({ read: null, faceCheck: { match: 'no-match', score: 0.1 } });
     expect(getFlow().faceCheck).toEqual({ match: 'no-match', score: 0.1 });

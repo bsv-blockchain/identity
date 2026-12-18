@@ -25,13 +25,13 @@ let pending: { read: Read; result: Promise<Issued> } | null = null;
 function issue(read: Read): Promise<Issued> {
   if (pending?.read !== read) {
     // Captured now: Android back can clear the flow while issuance is still running.
-    const { faceCheck, aaBinding } = getFlow();
+    const { faceCheck, aaBinding, scanned } = getFlow();
     const result = (async () => {
       const { wallet } = await loadWallet();
       const did = await localDid(wallet);
       const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
       // The card photo, any face check result and the chip's evidence, once the certificate exists.
-      await keepWithCertificate(serial, { read, faceCheck, aaBinding });
+      await keepWithCertificate(serial, { read, faceCheck, aaBinding, scanned });
       return { did, serial };
     })();
     pending = { read, result };

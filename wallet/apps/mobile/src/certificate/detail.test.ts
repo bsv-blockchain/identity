@@ -130,6 +130,29 @@ describe('documentChecks', () => {
       expect(pa.detail).toMatch(/verification service/);
     });
 
+    describe('text fields: the code lines on the page against the chip', () => {
+      const text = (chip: ChipFindings) => documentChecks(SELF, TODAY, chip).optical.find((c) => c.label === 'Text fields')!;
+
+      it('pass when every field the camera read matches the chip', () => {
+        const row = text({ ...CHIP, codeLines: { compared: ['surname', 'givenNames', 'nationality', 'sex'], mismatched: [] } });
+        expect(row.status).toBe('pass');
+        expect(row.detail).toMatch(/match the chip/);
+      });
+
+      it('fail, naming the fields, when the page and the chip disagree', () => {
+        const row = text({ ...CHIP, codeLines: { compared: ['surname', 'sex'], mismatched: ['surname', 'sex'] } });
+        expect(row.status).toBe('fail');
+        expect(row.detail).toMatch(/surname and sex/);
+        expect(row.detail).toMatch(/misread/);
+      });
+
+      it('typed-in details: only the number and dates, by opening the chip', () => {
+        const row = text(CHIP);
+        expect(row.status).toBe('notChecked');
+        expect(row.detail).toMatch(/typed/);
+      });
+    });
+
     it('every row still explains itself', () => {
       for (const c of documentChecks(SELF, TODAY, CHIP).chip) expect(c.detail.length).toBeGreaterThan(20);
     });

@@ -1,5 +1,6 @@
 import type { PassportResult } from 'expo-nfc-passport-reader';
 import { AA_CHALLENGE_SCHEME, aaChallenge, type AaBinding } from 'identity-core';
+import { CODE_LINE_FIELDS, type CodeLineField, type CodeLineMatch } from '../flow/codeLines';
 import { isoDate } from './card';
 import { deleteRecord, loadRecord, saveRecord, sealedFile, type SealedFileDeps } from './sealedRecord';
 
@@ -42,12 +43,20 @@ export type ChipEvidenceRecord = {
   dg15?: string;
   /** Present when the chip signed. `binding` is null when the challenge was not derived from one. */
   aa?: { challenge: string; signature: string; binding: AaBinding | null };
+  /** How the code lines the camera read compared with the chip's (flow/codeLines.ts). Absent when they were typed in. */
+  codeLines?: CodeLineMatch;
 };
 
 const nativeDeps = () => sealedFile('chip-evidence.sealed', 'chipEvidence');
 
 /** The record for a read, or null when the read carries no SOD: then there is no evidence. */
-export function chipEvidenceRecord(serial: string, read: PassportResult, binding: AaBinding | null, now: Date): ChipEvidenceRecord | null {
+export function chipEvidenceRecord(
+  serial: string,
+  read: PassportResult,
+  binding: AaBinding | null,
+  now: Date,
+  codeLines: CodeLineMatch | null = null
+): ChipEvidenceRecord | null {
   const sod = read.verification.securityObject?.sod;
   if (sod === undefined || sod === '') return null;
   const { DG14: dg14, DG15: dg15 } = read.dataGroups;
@@ -71,6 +80,7 @@ export function chipEvidenceRecord(serial: string, read: PassportResult, binding
     ...(aa !== undefined
       ? { aa: { challenge: aa.challenge, signature: aa.signature, binding: binding !== null && signedFor(binding, aa.challenge) ? binding : null } }
       : {}),
+    ...(codeLines !== null ? { codeLines } : {}),
   };
 }
 
@@ -108,6 +118,12 @@ function parse(v: unknown): ChipEvidenceRecord | null {
     if (!str(r.aa.challenge) || !str(r.aa.signature) || binding === undefined) return null;
     aa = { challenge: r.aa.challenge, signature: r.aa.signature, binding };
   }
+  let codeLines: CodeLineMatch | undefined;
+  if (r.codeLines !== undefined) {
+    const fields = (v: unknown): v is CodeLineField[] => Array.isArray(v) && v.every((f) => CODE_LINE_FIELDS.includes(f));
+    if (!fields(r.codeLines.compared) || !fields(r.codeLines.mismatched)) return null;
+    codeLines = { compared: r.codeLines.compared, mismatched: r.codeLines.mismatched };
+  }
   return {
     v: 1,
     serial: r.serial,
@@ -121,6 +137,7 @@ function parse(v: unknown): ChipEvidenceRecord | null {
     ...(r.dg14 !== undefined ? { dg14: r.dg14 } : {}),
     ...(r.dg15 !== undefined ? { dg15: r.dg15 } : {}),
     ...(aa !== undefined ? { aa } : {}),
+    ...(codeLines !== undefined ? { codeLines } : {}),
   };
 }
 

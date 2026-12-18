@@ -2,6 +2,7 @@ import type { BacKey, PassportResult } from 'expo-nfc-passport-reader';
 import type { AaBinding } from 'identity-core';
 import { useSyncExternalStore } from 'react';
 import type { MatchVerdict } from '../face/faceEmbed';
+import type { ScannedCodeLines } from './codeLines';
 
 /**
  * Passport flow state. In memory only, by design: the read (names, dates, SOD,
@@ -23,9 +24,11 @@ export type FlowState = {
   faceCheck: { match: MatchVerdict; score: number } | null;
   /** What the read's Active Authentication challenge was derived from; null when the chip signed a random one. */
   aaBinding: AaBinding | null;
+  /** The code lines the camera read, to compare with the chip's (flow/codeLines.ts); null when typed in. */
+  scanned: ScannedCodeLines | null;
 };
 
-const EMPTY: FlowState = { bacKey: null, read: null, sponsored: null, did: null, faceCheck: null, aaBinding: null };
+const EMPTY: FlowState = { bacKey: null, read: null, sponsored: null, did: null, faceCheck: null, aaBinding: null, scanned: null };
 
 let state: FlowState = EMPTY;
 const listeners = new Set<() => void>();
@@ -40,7 +43,8 @@ export function getFlow(): FlowState {
 
 /**
  * A face check result and an AA binding belong to the read they came with: changing the read
- * drops whichever the patch doesn't set again.
+ * drops whichever the patch doesn't set again. The scanned code lines belong to the scan: new
+ * details (scanned or typed) drop them unless the patch sets them again.
  */
 export function setFlow(patch: Partial<FlowState>): void {
   const newRead = 'read' in patch;
@@ -48,6 +52,7 @@ export function setFlow(patch: Partial<FlowState>): void {
     ...state,
     ...(newRead && !('faceCheck' in patch) ? { faceCheck: null } : {}),
     ...(newRead && !('aaBinding' in patch) ? { aaBinding: null } : {}),
+    ...('bacKey' in patch && !('scanned' in patch) ? { scanned: null } : {}),
     ...patch,
   };
   emit();

@@ -82,6 +82,12 @@ describe('chipEvidenceRecord', () => {
     if (active === 'not-signed' || active === 'no-key') expect(rec.aa).toBeUndefined();
   });
 
+  it('keeps how the scanned code lines compared with the chip, when they were scanned', () => {
+    const codeLines = { compared: ['surname' as const, 'sex' as const], mismatched: ['sex' as const] };
+    expect(chipEvidenceRecord('s1', read(), BINDING, NOW, codeLines)!.codeLines).toEqual(codeLines);
+    expect(chipEvidenceRecord('s1', read(), BINDING, NOW, null)!).not.toHaveProperty('codeLines');
+  });
+
   it('keeps nothing without the signed data: there is no evidence to keep', () => {
     const noSod = read({ verification: { ...read().verification, securityObject: undefined } });
     expect(chipEvidenceRecord('s1', noSod, BINDING, NOW)).toBeNull();
@@ -119,8 +125,17 @@ describe('chip evidence store', () => {
     expect(await loadChipEvidence('s1', d)).toEqual(bare);
   });
 
+  it('reads back the code line comparison', async () => {
+    const { d } = deps();
+    const withLines = chipEvidenceRecord('s1', read(), BINDING, NOW, { compared: ['surname'], mismatched: [] })!;
+    await saveChipEvidence(withLines, d);
+    expect(await loadChipEvidence('s1', d)).toEqual(withLines);
+  });
+
   it('a record that is not chip evidence reads as none and is removed', async () => {
     const { d, box } = deps();
+    box.file = `sealed:${JSON.stringify({ ...REC, codeLines: { compared: ['shoeSize'], mismatched: [] } })}`;
+    expect(await loadChipEvidence('s1', d)).toBeNull();
     box.file = `sealed:${JSON.stringify({ ...REC, active: 'probably' })}`;
     expect(await loadChipEvidence('s1', d)).toBeNull();
     expect(box.file).toBeNull();
