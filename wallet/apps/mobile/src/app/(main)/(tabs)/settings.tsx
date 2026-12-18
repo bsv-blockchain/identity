@@ -161,9 +161,9 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity */}
+        {/* Recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity. */}
         {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
-        <Group footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
+        <Group title="Recovery" footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
           <Row
             icon={LifeBuoy}
             title="Recovery phrase"
@@ -178,10 +178,15 @@ export default function SettingsScreen() {
               )
             }
           />
-          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
+          <Row
+            icon={ImageOff}
+            title="Passport photo"
+            onPress={togglePhoto}
+            value={<Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
+          />
           <Row
             icon={KeyRound}
             title="Identity key"
@@ -210,12 +215,6 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           )}
-          <Row
-            icon={ImageOff}
-            title="Passport photo"
-            onPress={togglePhoto}
-            value={<Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{photoChoice === 'keep' ? 'On' : 'Off'}</Text>}
-          />
         </Group>
 
         <Group title="App">
@@ -277,7 +276,9 @@ export default function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer={settingsFooter()}>
+        {/* Last, together: both replace or remove the wallet on this phone. */}
+        <Group title="Wallet on this phone" footer={settingsFooter()}>
+          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 
