@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { MODEL, checkModel, wantsModel } from './fetch-face-model.mjs';
 
 describe('face model build hook', () => {
-  it('fetches the model for development and preview builds only', () => {
-    expect(wantsModel('development')).toBe(true);
-    expect(wantsModel('preview')).toBe(true);
-    expect(wantsModel('production')).toBe(false);
-    expect(wantsModel(undefined)).toBe(true); // a local run
+  it('fetches the model for development and preview builds', () => {
+    expect(wantsModel('development', undefined)).toBe(true);
+    expect(wantsModel('preview', '1')).toBe(true);
+    expect(wantsModel(undefined, undefined)).toBe(true); // a local run
+  });
+
+  it('fetches it for production only while the face check is on there, so the app and the model go together', () => {
+    expect(wantsModel('production', '1')).toBe(true);
+    expect(wantsModel('production', undefined)).toBe(false);
+    expect(wantsModel('production', '0')).toBe(false);
   });
 
   it('refuses a Git LFS pointer, which downloads "successfully" as 133 bytes', () => {

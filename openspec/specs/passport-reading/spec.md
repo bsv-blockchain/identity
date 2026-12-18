@@ -536,7 +536,9 @@ and MUST NOT alter `n`, the verdicts, or any RP-facing assurance claim
 
 The wallet's face check follows this. It is opt-in, and offered only in
 development and test builds until its match bands are calibrated on consented
-pairs. It runs either after the read, against the DG2 portrait just read, or
+pairs; production builds count as test builds while they go to TestFlight
+only. A build submitted for App Store or Play review MUST NOT offer it until
+the bands are calibrated. It runs either after the read, against the DG2 portrait just read, or
 later, against the card photo (Requirement: Card photo on the device). It
 needs a portrait, so it is offered only when the holder chose to keep the card
 photo; it never causes DG2 to be read on its own. An active liveness run (randomised challenges) comes first, then a comparison of
