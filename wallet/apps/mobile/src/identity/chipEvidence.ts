@@ -1,4 +1,5 @@
 import type { PassportResult } from 'expo-nfc-passport-reader';
+import { Utils } from '@bsv/sdk';
 import { AA_CHALLENGE_SCHEME, aaChallenge, type AaBinding } from 'identity-core';
 import { CODE_LINE_FIELDS, type CodeLineField, type CodeLineMatch } from '../flow/codeLines';
 import { isoDate } from './card';
@@ -13,7 +14,8 @@ import { deleteRecord, loadRecord, saveRecord, sealedFile, type SealedFileDeps }
  *  - What this phone found (access control, Chip Authentication, the Passive Authentication
  *    checks, Active Authentication). For the document screen; worth nothing to anyone else.
  *  - What anyone can check again without trusting the phone: the SOD (the issuing state's
- *    signature over the data group hashes), the code lines (DG1 rebuilds from them), DG14 and
+ *    signature over the data group hashes), the code lines as the reader returns them (on Android
+ *    rebuilt from DG1's parsed fields, so not byte-exact DG1; raw DG1 is a reader follow-up), DG14 and
  *    DG15 (the chip's keys, hashed in the SOD), and the chip's AA signature with what its
  *    challenge was derived from.
  *
@@ -31,11 +33,13 @@ export type ChipEvidenceRecord = {
   /** The three Passive Authentication checks, as this phone ran them. */
   passive: { signature: boolean; dataGroups: boolean; issuer: boolean };
   /**
-   * Active Authentication on this phone. `not-signed`: the chip has an AA key (DG15) but gave no
-   * signature, which a copied chip would also do. `no-key`: the chip has no AA key.
+   * Active Authentication on this phone. `not-verified`: the signature was checked and failed.
+   * `unverifiable`: an EC key whose hash DG14 doesn't name, so the reader checked nothing (issue
+   * 13 counts it as no supported AA). `not-signed`: the chip has an AA key (DG15) but gave no
+   * signature on this read, which a copied chip would also do. `no-key`: the chip has no AA key.
    */
-  active: 'verified' | 'not-verified' | 'not-signed' | 'no-key';
-  /** The full machine-readable zone: DG1's content. */
+  active: 'verified' | 'not-verified' | 'unverifiable' | 'not-signed' | 'no-key';
+  /** The machine-readable zone as the reader returns it; on Android rebuilt from DG1's parsed fields. */
   mrz: string;
   /** EF.SOD, base64 DER. */
   sod: string;
@@ -72,7 +76,16 @@ export function chipEvidenceRecord(
       dataGroups: read.verification.passportDataNotTampered,
       issuer: read.verification.passportCorrectlySigned,
     },
-    active: aa !== undefined ? (aa.verified ? 'verified' : 'not-verified') : dg15 !== undefined ? 'not-signed' : 'no-key',
+    active:
+      aa !== undefined
+        ? aa.verified
+          ? 'verified'
+          : dg15 !== undefined && hashUnnamed(dg15, dg14)
+            ? 'unverifiable'
+            : 'not-verified'
+        : dg15 !== undefined
+          ? 'not-signed'
+          : 'no-key',
     mrz: read.mrz,
     sod,
     ...(dg14 !== undefined ? { dg14 } : {}),
@@ -82,6 +95,25 @@ export function chipEvidenceRecord(
       : {}),
     ...(codeLines !== null ? { codeLines } : {}),
   };
+}
+
+// DER-encoded OIDs, found by their bytes: the groups are small and the OIDs unambiguous, so no
+// ASN.1 parser is needed to tell an EC key, or DG14's ActiveAuthenticationInfo, apart.
+const EC_PUBLIC_KEY = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01]; // 1.2.840.10045.2.1
+const ID_AA = [0x06, 0x06, 0x67, 0x81, 0x08, 0x01, 0x01, 0x05]; // 2.23.136.1.1.5
+
+function contains(base64: string, needle: number[]): boolean {
+  const hay = Utils.toArray(base64, 'base64');
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** An EC AA key needs DG14 to name its hash (ICAO 9303-11); without it the reader checks nothing. */
+function hashUnnamed(dg15: string, dg14: string | undefined): boolean {
+  return contains(dg15, EC_PUBLIC_KEY) && (dg14 === undefined || !contains(dg14, ID_AA));
 }
 
 function signedFor(binding: AaBinding, challenge: string): boolean {
@@ -94,7 +126,7 @@ function signedFor(binding: AaBinding, challenge: string): boolean {
 
 const ACCESS = ['PACE', 'BAC', 'none'];
 const CA = ['passed', 'failed', 'notSupported', 'notRun'];
-const ACTIVE = ['verified', 'not-verified', 'not-signed', 'no-key'];
+const ACTIVE = ['verified', 'not-verified', 'unverifiable', 'not-signed', 'no-key'];
 const str = (v: unknown): v is string => typeof v === 'string';
 const optStr = (v: unknown): boolean => v === undefined || str(v);
 

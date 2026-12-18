@@ -43,6 +43,15 @@ describe('compareCodeLines', () => {
     expect(result.mismatched).toEqual([]);
   });
 
+  it("reads sex X on the page and '<' from the chip as the same: Android's reader writes anything but M or F as '<'", () => {
+    const page = { ...SCANNED, sex: 'X' };
+    const chip = `${LINE1}\n${LINE2.replace('UTO7408122F', 'UTO7408122<')}`;
+    const result = compareCodeLines(page, chip)!;
+    expect(result.compared).toContain('sex');
+    expect(result.mismatched).toEqual([]);
+    expect(compareCodeLines({ ...SCANNED, sex: 'F' }, chip)!.mismatched).toEqual(['sex']);
+  });
+
   it('compares regardless of case and spacing', () => {
     expect(compareCodeLines({ ...SCANNED, givenNames: ' anna  maria ' }, ANDROID)!.mismatched).toEqual([]);
   });

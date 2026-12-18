@@ -84,8 +84,8 @@ let loading: Promise<{ session: InferenceSession; info: ModelInfo }> | null = nu
  */
 export function loadModel(): Promise<{ session: InferenceSession; info: ModelInfo }> {
   loading ??= (async () => {
-    // Optional, as the master list is: the model is gitignored (38MB) and only dev and preview
-    // builds fetch it (scripts/fetch-face-model.mjs). Metro only treats a require inside try as optional.
+    // Optional, as the master list is: the model is gitignored (38MB) and only builds with the
+    // face check fetch it (scripts/fetch-face-model.mjs). Metro only treats a require inside try as optional.
     let mod: number;
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports

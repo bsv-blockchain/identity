@@ -80,6 +80,12 @@ describe('keepWithCertificate', () => {
     expect(h.calls).toContainEqual(['chip', expect.not.objectContaining({ codeLines: expect.anything() })]);
   });
 
+  it("scanned, but the chip's code lines don't parse: records that nothing compared, not that they were typed", async () => {
+    const scanned = scannedCodeLines(parseMrz(read().mrz.replace(/(.{44})/, '$1\n')));
+    await keepWithCertificate('s9', { read: read({ mrz: 'unreadable' }), faceCheck: null, aaBinding: null, scanned });
+    expect(h.calls).toContainEqual(['chip', expect.objectContaining({ codeLines: { compared: [], mismatched: [] } })]);
+  });
+
   it('a read with no signed data removes older evidence rather than leaving it on a new certificate', async () => {
     const noSod = read({ verification: { ...read().verification, securityObject: undefined } });
     await keepWithCertificate('s9', { read: noSod, faceCheck: null, aaBinding: null, scanned: null });

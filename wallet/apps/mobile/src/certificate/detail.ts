@@ -40,7 +40,7 @@ function expiryCheck(f: Fields, today: Date): DocCheck {
 }
 
 /** What the chip did on the read, from the evidence kept with the certificate. */
-export type ChipFindings = Pick<ChipEvidenceRecord, 'accessControl' | 'chipAuthentication' | 'passive' | 'active' | 'codeLines'>;
+export type ChipFindings = Pick<ChipEvidenceRecord, 'accessControl' | 'chipAuthentication' | 'passive' | 'active' | 'aa' | 'codeLines'>;
 
 export function documentChecks(f: Fields, today: Date, found: ChipFindings | null = null): { optical: DocCheck[]; chip: DocCheck[] } {
   const self = isSelfSigned(f);
@@ -86,8 +86,10 @@ export function documentChecks(f: Fields, today: Date, found: ChipFindings | nul
 
 type Row = Pick<DocCheck, 'status' | 'detail'>;
 
-// Rows without findings are for certificates made before the chip evidence was kept: they say
-// what the app knew then, and claim nothing it didn't check.
+// Rows without findings are for certificates whose chip results this phone doesn't keep: ones
+// made before this app version, and older ones a newer certificate's results replaced. They say
+// what is known regardless, and claim nothing more.
+const NOT_KEPT = "This phone keeps the chip's results for the newest certificate only, and certificates made before this app version have none.";
 
 const FIELD_NAMES: Record<CodeLineField, string> = {
   documentCode: 'document type',
@@ -111,7 +113,7 @@ function listed(fields: CodeLineField[]): string {
 /** The code lines on the photo page, as the camera read them, against the chip's (flow/codeLines.ts). */
 function textFieldsRow(found: ChipFindings | null): Row {
   if (found === null) {
-    return { status: 'notChecked', detail: "The printed fields aren't compared with the code lines. The details on this screen come from the chip." };
+    return { status: 'notChecked', detail: `Not recorded for this certificate. ${NOT_KEPT}` };
   }
   const lines = found.codeLines;
   if (lines === undefined) {
@@ -125,6 +127,9 @@ function textFieldsRow(found: ChipFindings | null): Row {
       status: 'fail',
       detail: `The code lines on the photo page don't match the chip in the ${listed(lines.mismatched)}. The camera can misread a name, which has no check digit; scan the page again for a new certificate.`,
     };
+  }
+  if (lines.compared.length === 0) {
+    return { status: 'notChecked', detail: "The photo page was scanned, but its code lines and the chip's couldn't be compared field by field." };
   }
   return {
     status: 'pass',
@@ -152,7 +157,7 @@ function bacRow(found: ChipFindings | null): Row {
 
 function paceRow(found: ChipFindings | null): Row {
   if (found === null) {
-    return { status: 'notChecked', detail: "The newer way to open a chip. This phone's reader didn't report whether it was used, so it isn't counted." };
+    return { status: 'notChecked', detail: `The newer way to open a chip. Not recorded for this certificate. ${NOT_KEPT}` };
   }
   return found.accessControl === 'PACE'
     ? { status: 'pass', detail: 'The details from the photo page opened the chip over PACE, which shows the chip belongs to this page and protects the read better than BAC.' }
@@ -162,7 +167,7 @@ function paceRow(found: ChipFindings | null): Row {
 function caRow(found: ChipFindings | null): Row {
   switch (found?.chipAuthentication) {
     case undefined:
-      return { status: 'notChecked', detail: "Not run when this certificate was made. It has the chip prove it holds a key that can't be copied out of it." };
+      return { status: 'notChecked', detail: `It has the chip prove it holds a key that can't be copied out of it. Not recorded for this certificate. ${NOT_KEPT}` };
     case 'passed':
       return {
         status: 'pass',
@@ -180,20 +185,36 @@ function caRow(found: ChipFindings | null): Row {
 function aaRow(found: ChipFindings | null): Row {
   switch (found?.active) {
     case undefined:
-      return { status: 'notChecked', detail: 'Not run when this certificate was made. It has the chip sign a challenge, proving it is the original chip and not a copy.' };
-    case 'verified':
       return {
-        status: 'pass',
-        detail:
-          "The chip signed a challenge made from your wallet's key with a key that can't be copied out of it, so it isn't a copy. The signature is kept on this phone, so it can be checked again by someone else.",
+        status: 'notChecked',
+        detail: `It has the chip sign a challenge, proving it is the original chip and not a copy. Not recorded for this certificate. ${NOT_KEPT}`,
       };
+    case 'verified':
+      return found.aa?.binding
+        ? {
+            status: 'pass',
+            detail:
+              "The chip signed a challenge made from your wallet's key with a key that can't be copied out of it, so it isn't a copy. The signature is kept on this phone, so it can be checked again by someone else.",
+          }
+        : {
+            status: 'pass',
+            detail: "The chip signed a random challenge with a key that can't be copied out of it, so it isn't a copy. That proves the chip to this phone only.",
+          };
     case 'not-verified':
       return {
         status: 'fail',
-        detail: "The chip's signature didn't check out on this phone. That can mean a copied chip, or a chip that doesn't say how its signature should be checked.",
+        detail: "The chip's signature didn't check out on this phone. That can mean a copied chip.",
+      };
+    case 'unverifiable':
+      return {
+        status: 'notChecked',
+        detail: "The chip signed, but its data doesn't say which hash its signature uses, so this phone couldn't check it. Nothing here guesses one.",
       };
     case 'not-signed':
-      return { status: 'fail', detail: "The chip has a key for this check but didn't sign. A copied chip can't sign either." };
+      return {
+        status: 'notChecked',
+        detail: 'The chip has a key for this check but gave no signature on this read. Reading it again can fix that; a copied chip can never sign.',
+      };
     case 'no-key':
       return { status: 'notChecked', detail: 'This chip has no key for this check. Many passports only support chip authentication.' };
   }

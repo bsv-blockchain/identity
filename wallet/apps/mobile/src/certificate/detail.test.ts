@@ -49,6 +49,12 @@ describe('documentChecks', () => {
     expect(pa.detail).toMatch(/No verification service/);
   });
 
+  it("without the chip's results: says they aren't kept for this certificate, not that nothing ran", () => {
+    const { optical, chip } = documentChecks(SELF, TODAY);
+    for (const code of ['PACE', 'CA', 'AA']) expect(chip.find((c) => c.code === code)!.detail).toMatch(/newest certificate/);
+    expect(optical.find((c) => c.label === 'Text fields')!.detail).toMatch(/newest certificate/);
+  });
+
   it('every row explains itself', () => {
     const { optical, chip } = documentChecks(CERTIFIED, TODAY);
     for (const c of [...optical, ...chip]) expect(c.detail.length).toBeGreaterThan(20);
@@ -60,6 +66,7 @@ describe('documentChecks', () => {
       chipAuthentication: 'passed',
       passive: { signature: true, dataGroups: true, issuer: true },
       active: 'verified',
+      aa: { challenge: '0011223344556677', signature: 'c2ln', binding: { scheme: 'assert-aa-v1', identityKey: '02' + 'ab'.repeat(32), timestamp: '2026-12-18T10:15:00.000Z' } },
     };
     const row = (code: string, chip: ChipFindings, fields = SELF) => documentChecks(fields, TODAY, chip).chip.find((c) => c.code === code)!;
 
@@ -99,12 +106,20 @@ describe('documentChecks', () => {
     it.each<[ChipFindings['active'], string, RegExp]>([
       ['verified', 'pass', /can be checked again/],
       ['not-verified', 'fail', /copied chip/],
-      ['not-signed', 'fail', /didn't sign/],
+      ['unverifiable', 'notChecked', /doesn't say/],
+      ['not-signed', 'notChecked', /no signature/],
       ['no-key', 'notChecked', /no key/],
     ])('active authentication %s -> %s', (active, status, says) => {
       const aa = row('AA', { ...CHIP, active });
       expect(aa.status).toBe(status);
       expect(aa.detail).toMatch(says);
+    });
+
+    it("a verified signature over a random challenge proves the chip to this phone only, not that it signed for the wallet", () => {
+      const aa = row('AA', { ...CHIP, aa: { ...CHIP.aa!, binding: null } });
+      expect(aa.status).toBe('pass');
+      expect(aa.detail).not.toMatch(/wallet/);
+      expect(aa.detail).toMatch(/this phone only/);
     });
 
     it('self-signed: passive authentication passes on this phone once the issuing country is confirmed', () => {
@@ -144,6 +159,12 @@ describe('documentChecks', () => {
         expect(row.status).toBe('fail');
         expect(row.detail).toMatch(/surname and sex/);
         expect(row.detail).toMatch(/misread/);
+      });
+
+      it("scanned, but nothing could be compared field by field: not a pass, and not 'typed'", () => {
+        const row = text({ ...CHIP, codeLines: { compared: [], mismatched: [] } });
+        expect(row.status).toBe('notChecked');
+        expect(row.detail).not.toMatch(/typed/);
       });
 
       it('typed-in details: only the number and dates, by opening the chip', () => {

@@ -14,8 +14,9 @@ export function chain(): Chain {
 
 /**
  * The opt-in face check (src/face): dev builds, and builds with EXPO_PUBLIC_FACE_CHECK=1 (eas.json:
- * preview, and production while production builds go to TestFlight only). Its match bands are not
- * calibrated yet, so before any App Store or Play submission it is calibrated or the flag comes
+ * preview, and production while production builds go to internal testers only). Its match bands
+ * are not calibrated yet, so before a build goes beyond internal testers (a store release,
+ * external TestFlight, a Play closed, open or production track) it is calibrated or the flag comes
  * off production; without the flag those builds also leave the model out
  * (scripts/fetch-face-model.mjs).
  */

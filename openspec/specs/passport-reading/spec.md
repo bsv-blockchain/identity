@@ -125,7 +125,7 @@ table across all persisted stores, not only the handle directory (round 4).
 
 | Terminal outcome | raw/base64 SOD | DG bytes | DG2 portrait | parsed verdict record | credential-owned revalidation bundle |
 |---|---|---|---|---|---|
-| Registry success + consented credential | session copy deleted | deleted except disclosed-group bytes inside the bundle | deleted unless face-check consented it or the holder chose to keep it as the card photo (Requirement: Card photo on the device) | retained (verdict booleans/codes only — NOT the `tag`: C.4 records the tag ONCE, in the registry-side registration record; the wallet keeps no durable copy, plaintext or encrypted) | **retained** — removed only with the credential itself |
+| Registry success + consented credential | session copy deleted | deleted except disclosed-group bytes, DG14 and DG15 inside the bundle (Requirement: Chip evidence on the device) | deleted unless face-check consented it or the holder chose to keep it as the card photo (Requirement: Card photo on the device) | retained (verdict booleans/codes only — NOT the `tag`: C.4 records the tag ONCE, in the registry-side registration record; the wallet keeps no durable copy, plaintext or encrypted) | **retained** — removed with the credential, when a newer credential's bundle replaces it (one at a time), or with the wallet |
 | User cancelled / abandoned read | session copies deleted in all stores; the credential-owned bundle copy of an EARLIER completed read survives its own deletion rule | deleted (same exemption) | deleted | retained (booleans + codes only) | untouched — belongs to the completed credential |
 | Registry refusal | deleted | deleted | deleted | retained with refusal code | n/a |
 | Orphaned past boot deadline | deleted on boot | deleted | deleted | **parsed verdict record survives** (booleans + codes); raw-evidence deadline fields cleared | untouched |
@@ -536,9 +536,9 @@ and MUST NOT alter `n`, the verdicts, or any RP-facing assurance claim
 
 The wallet's face check follows this. It is opt-in, and offered only in
 development and test builds until its match bands are calibrated on consented
-pairs; production builds count as test builds while they go to TestFlight
-only. A build submitted for App Store or Play review MUST NOT offer it until
-the bands are calibrated. It runs either after the read, against the DG2 portrait just read, or
+pairs; production builds count as test builds while they go to internal
+testers only. A build distributed beyond internal testers (an App Store or Play release, external TestFlight testing, which goes through Beta App Review, or a Play closed, open or production track) MUST NOT offer it until the bands
+are calibrated. It runs either after the read, against the DG2 portrait just read, or
 later, against the card photo (Requirement: Card photo on the device). It
 needs a portrait, so it is offered only when the holder chose to keep the card
 photo; it never causes DG2 to be read on its own. An active liveness run (randomised challenges) comes first, then a comparison of
@@ -615,17 +615,24 @@ never logged, and never a field of the credential. It holds two parts:
 - **This phone's findings**, for the document screen: the negotiated access
   control, the Chip Authentication result, the three Passive Authentication
   checks (SOD signature, data-group hashes, CSCA chain), the Active
-  Authentication outcome (`verified`, `not-verified`, `not-signed` when DG15
-  is present but the chip gave no signature, `no-key` without DG15), and,
+  Authentication outcome (`verified`; `not-verified` when the signature was
+  checked and failed; `unverifiable` for an EC key whose hash DG14 does not
+  name, which is never guessed; `not-signed` when DG15 is present but the chip
+  gave no signature on this read; `no-key` without DG15; only `not-verified`
+  is shown as a failure), and,
   when the photo page was scanned rather than typed, which code-line fields
   the camera read and which of those disagree with DG1 (fields the camera
-  did not observe are not compared). These convince the holder's phone only.
+  did not observe are not compared; an unspecified sex compares equal whether
+  written `<` or `X`, since the Android reader writes anything but M or F
+  back as `<`). These convince the holder's phone only.
   A disagreement is recorded and shown as a failed check rather than blocking
   issuance: names carry no check digit, so a camera misread and a page that
   does not belong to the chip look the same here; `E_MRZ_DG1_MISMATCH` stays
   the enrolment-path error once the evidence handle lands.
 - **Evidence a verifier can check again** without trusting the phone: the
-  EF.SOD, the full MRZ (DG1's content, so the evidence names its document),
+  EF.SOD, the MRZ as the reader returns it (it names the document; on
+  Android it is rebuilt from DG1's parsed fields, so it is not byte-exact DG1
+  and cannot be hashed against the SOD: raw DG1 bytes are a reader follow-up),
   DG14 and DG15 when the chip has them, and, when the chip signed, the AA
   challenge, the chip's signature and the binding the challenge was derived
   from.

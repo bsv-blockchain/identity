@@ -29,7 +29,8 @@ export async function keepWithCertificate(
     ? deleteFaceCheck()
     : saveFaceCheck({ serial, liveness: 'passed', match: fc.match, score: fc.score, source: 'flow', checkedAt: isoDate(new Date()) })
   ).catch(() => undefined);
-  const codeLines = flow.scanned === null ? null : compareCodeLines(flow.scanned, flow.read.mrz);
+  // Scanned but the chip's lines don't parse: nothing compared, which is not the same as typed in.
+  const codeLines = flow.scanned === null ? null : (compareCodeLines(flow.scanned, flow.read.mrz) ?? { compared: [], mismatched: [] });
   const evidence = chipEvidenceRecord(serial, flow.read, flow.aaBinding, new Date(), codeLines);
   await (evidence === null ? deleteChipEvidence() : saveChipEvidence(evidence)).catch(() => undefined);
 }

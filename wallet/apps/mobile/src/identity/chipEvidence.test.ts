@@ -88,6 +88,35 @@ describe('chipEvidenceRecord', () => {
     expect(chipEvidenceRecord('s1', read(), BINDING, NOW, null)!).not.toHaveProperty('codeLines');
   });
 
+  describe("a signature this phone couldn't check is not a failed one", () => {
+    const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
+    // DER OIDs: id-ecPublicKey 1.2.840.10045.2.1, rsaEncryption 1.2.840.113549.1.1.1, id-AA 2.23.136.1.1.5.
+    const EC_KEY = b64([0x6f, 0x10, 0x30, 0x0e, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x05, 0x00]);
+    const RSA_KEY = b64([0x6f, 0x0f, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]);
+    const DG14_WITH_AA_INFO = b64([0x6e, 0x0a, 0x31, 0x08, 0x30, 0x06, 0x06, 0x06, 0x67, 0x81, 0x08, 0x01, 0x01, 0x05]);
+    const DG14_WITHOUT = b64([0x6e, 0x04, 0x31, 0x02, 0x30, 0x00]);
+    const unverified = (dg15: string, dg14?: string) =>
+      chipEvidenceRecord(
+        's1',
+        read({
+          dataGroups: { DG15: dg15, ...(dg14 !== undefined ? { DG14: dg14 } : {}) },
+          activeAuthentication: { challenge: aaChallenge(BINDING), signature: 'c2ln', verified: false },
+        }),
+        BINDING,
+        NOW
+      )!.active;
+
+    it('an EC key whose hash DG14 does not name is unverifiable, as the reader never guesses one', () => {
+      expect(unverified(EC_KEY, DG14_WITHOUT)).toBe('unverifiable');
+      expect(unverified(EC_KEY)).toBe('unverifiable');
+    });
+
+    it('an EC key with the hash named, or an RSA key, that did not verify, did not verify', () => {
+      expect(unverified(EC_KEY, DG14_WITH_AA_INFO)).toBe('not-verified');
+      expect(unverified(RSA_KEY, DG14_WITHOUT)).toBe('not-verified');
+    });
+  });
+
   it('keeps nothing without the signed data: there is no evidence to keep', () => {
     const noSod = read({ verification: { ...read().verification, securityObject: undefined } });
     expect(chipEvidenceRecord('s1', noSod, BINDING, NOW)).toBeNull();
