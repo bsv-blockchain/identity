@@ -39,3 +39,20 @@ export function buildQuiz(words: readonly string[], rand: () => number = Math.ra
     return { index, answer, choices: shuffle([answer, ...decoys], rand) as [string, string, string] };
   });
 }
+
+/**
+ * Where a check stands: on a question, failed, or passed. A wrong pick fails the whole attempt
+ * rather than leaving the question open: with three choices, letting the user tap until one is
+ * right would pass anyone who tries all three, written down or not.
+ */
+export type CheckState = { step: number; status: 'asking' | 'failed' | 'passed'; wrong: string | null };
+
+export const START: CheckState = { step: 0, status: 'asking', wrong: null };
+
+export function answer(quiz: readonly Question[], state: CheckState, word: string): CheckState {
+  if (state.status !== 'asking') return state;
+  const q = quiz[state.step];
+  if (q === undefined) return state;
+  if (word !== q.answer) return { ...state, status: 'failed', wrong: word };
+  return state.step < quiz.length - 1 ? { step: state.step + 1, status: 'asking', wrong: null } : { ...state, status: 'passed', wrong: null };
+}
