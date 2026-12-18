@@ -21,6 +21,7 @@ export function Page({
   contentContainerClassName,
   contentContainerStyle,
   scroll = true,
+  dark = false,
 }: {
   children: ReactNode;
   /** Fixed above the scroll area. */
@@ -35,9 +36,11 @@ export function Page({
   contentContainerStyle?: StyleProp<ViewStyle>;
   /** false: no scroll view, the children fill the space between header and footer. */
   scroll?: boolean;
+  /** A black page whatever the theme (the camera), safe areas included. */
+  dark?: boolean;
 }) {
   return (
-    <SafeAreaView edges={edges} className="flex-1 bg-background">
+    <SafeAreaView edges={edges} className={dark ? 'flex-1 bg-black' : 'flex-1 bg-background'}>
       <View className={className === undefined ? 'flex-1' : `flex-1 ${className}`}>
         {header}
         {scroll ? (
@@ -52,7 +55,7 @@ export function Page({
             {children}
           </ScrollView>
         ) : (
-          <View className="flex-1 bg-background">{children}</View>
+          <View className={dark ? 'flex-1 bg-black' : 'flex-1 bg-background'}>{children}</View>
         )}
         {footer}
       </View>

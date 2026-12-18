@@ -89,6 +89,7 @@ export function usePalette() {
         bolt: 'rgb(14,133,255)',
         positive: 'rgb(66,203,128)',
         positiveForeground: 'rgb(6,16,9)',
+        mutedForeground: 'rgb(152,152,156)',
       }
     : {
         background: 'rgb(244,243,240)',
@@ -96,5 +97,6 @@ export function usePalette() {
         bolt: 'rgb(6,68,255)',
         positive: 'rgb(0,140,77)',
         positiveForeground: 'rgb(250,250,250)',
+        mutedForeground: 'rgb(99,99,104)',
       };
 }

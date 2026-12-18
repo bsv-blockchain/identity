@@ -1,8 +1,10 @@
 import { deriveBacCredentials, type BacKey } from 'expo-nfc-passport-reader';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Body, Button, Field, Screen, TextButton, Title } from '@/components/ui';
-import { exitFlow } from '@/flow/exitFlow';
+import { FlowSteps } from '@/components/flow/FlowSteps';
+import { Keyboard } from '@/components/icons';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Body, Field } from '@/components/ui';
 import { setFlow } from '@/flow/useFlowStore';
 
 
@@ -26,16 +28,18 @@ export default function ManualEntry() {
   }
 
   return (
-    <Screen>
-      <Title>Enter passport details</Title>
-      <Body>Copy these exactly as printed on your document, below the photo.</Body>
+    <OnboardingStep
+      icon={Keyboard}
+      progress={<FlowSteps current={0} />}
+      title="Enter passport details"
+      body="Copy these exactly as printed on your document, below the photo."
+      primary={{ label: 'Continue', onPress: next, disabled: documentNo.trim() === '' || birthDate.trim() === '' || expiryDate.trim() === '' }}
+      secondary={{ label: 'Scan with the camera instead', onPress: () => router.replace('/flow/scan') }}
+    >
       <Field label="Passport number" value={documentNo} onChangeText={setDocumentNo} placeholder="L898902C3" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
-      <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
-      <Field label="Expiry date" value={expiryDate} onChangeText={setExpiryDate} placeholder="YYYY-MM-DD" autoCapitalize="characters" autoCorrect={false} spellCheck={false} />
+      <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" autoCorrect={false} spellCheck={false} />
+      <Field label="Expiry date" value={expiryDate} onChangeText={setExpiryDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" autoCorrect={false} spellCheck={false} />
       {error !== null && <Body tone="error">{error}</Body>}
-      <Button label="Continue" onPress={next} />
-      <TextButton label="Scan with the camera instead" onPress={() => router.replace('/flow/scan')} />
-      <TextButton label="Cancel" onPress={exitFlow} />
-    </Screen>
+    </OnboardingStep>
   );
 }

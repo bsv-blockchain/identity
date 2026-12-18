@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { router } from 'expo-router';
-import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { Page } from './Page';
 import { BackButton, Button, TextButton } from './ui';
@@ -23,6 +25,7 @@ export function OnboardingStep({
   title,
   body,
   children,
+  progress,
   back = true,
   primary,
   secondary,
@@ -31,6 +34,8 @@ export function OnboardingStep({
   title: string;
   body: ReactNode;
   children?: ReactNode;
+  /** Above the icon: where this step sits in a longer flow (the passport flow's FlowSteps). */
+  progress?: ReactNode;
   /** `close` for a step presented as a modal (the backup flow): an X instead of the back arrow. */
   back?: boolean | 'close';
   /** Absent when the step's content is the action (the backup check's choices). */
@@ -38,8 +43,9 @@ export function OnboardingStep({
   secondary?: Action & { tone?: 'quiet' | 'destructive' };
 }) {
   const still = useStill();
+  const keyboard = useAndroidKeyboardInset();
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: keyboard }}>
       <Page
         className="gap-2 px-5 pb-6 pt-6"
         contentContainerStyle={{ gap: 24, paddingTop: 20, paddingBottom: 16 }}
@@ -69,6 +75,7 @@ export function OnboardingStep({
         }
       >
         <View className="gap-4">
+          {progress}
           <Animated.View style={enter(still, 0, 450)}>
             <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
               <Icon className="text-foreground" size={22} strokeWidth={1.9} />
@@ -107,4 +114,25 @@ function CloseButton() {
       <X className="text-foreground" size={18} />
     </Pressable>
   );
+}
+
+/**
+ * Android, edge-to-edge: the window no longer resizes for the keyboard, and KeyboardAvoidingView's
+ * padding was left stale after the keyboard closed (the footer's buttons then stopped taking
+ * taps). So on Android the step is padded by the keyboard's height from the keyboard events,
+ * less the bottom inset the page already keeps clear. iOS keeps KeyboardAvoidingView.
+ */
+function useAndroidKeyboardInset(): number {
+  const insets = useSafeAreaInsets();
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height === 0 ? 0 : Math.max(0, height - insets.bottom);
 }

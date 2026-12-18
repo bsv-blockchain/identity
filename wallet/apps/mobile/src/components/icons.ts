@@ -9,9 +9,12 @@ import {
   Eye,
   EyeOff,
   Fingerprint,
+  Flashlight,
+  FlashlightOff,
   IdCard,
   ImageOff,
   KeyRound,
+  Keyboard,
   LifeBuoy,
   ListChecks,
   Minus,
@@ -25,6 +28,7 @@ import {
   ShieldCheck,
   ShieldQuestion,
   Sparkles,
+  Sun,
   Timer,
   Trash2,
   TriangleAlert,
@@ -33,7 +37,7 @@ import {
 } from 'lucide-react-native';
 import { cssInterop } from 'nativewind';
 
-const ICONS = { BadgeCheck, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, Eye, EyeOff, Fingerprint, IdCard, ImageOff, KeyRound, LifeBuoy, ListChecks, Minus, Moon, PenLine, PlayCircle, RotateCcw, ScanFace, ScanLine, Settings, ShieldCheck, ShieldQuestion, Sparkles, Timer, Trash2, TriangleAlert, X, Zap };
+const ICONS = { BadgeCheck, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, Eye, EyeOff, Fingerprint, Flashlight, FlashlightOff, IdCard, ImageOff, KeyRound, Keyboard, LifeBuoy, ListChecks, Minus, Moon, PenLine, PlayCircle, RotateCcw, ScanFace, ScanLine, Settings, ShieldCheck, ShieldQuestion, Sparkles, Sun, Timer, Trash2, TriangleAlert, X, Zap };
 
 // Lets lucide icons take a NativeWind className: its `color` (text-*) and size become props.
 // Register every icon the app uses here, once.
@@ -41,4 +45,4 @@ for (const icon of Object.values(ICONS)) {
   cssInterop(icon, { className: { target: 'style', nativeStyleToProp: { color: true, width: true, height: true } } });
 }
 
-export { BadgeCheck, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, Eye, EyeOff, Fingerprint, IdCard, ImageOff, KeyRound, LifeBuoy, ListChecks, Minus, Moon, PenLine, PlayCircle, RotateCcw, ScanFace, ScanLine, Settings, ShieldCheck, ShieldQuestion, Sparkles, Timer, Trash2, TriangleAlert, X, Zap };
+export { BadgeCheck, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, Eye, EyeOff, Fingerprint, Flashlight, FlashlightOff, IdCard, ImageOff, KeyRound, Keyboard, LifeBuoy, ListChecks, Minus, Moon, PenLine, PlayCircle, RotateCcw, ScanFace, ScanLine, Settings, ShieldCheck, ShieldQuestion, Sparkles, Sun, Timer, Trash2, TriangleAlert, X, Zap };
