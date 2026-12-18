@@ -1,6 +1,7 @@
-// Fetches the face check's SFace model (OpenCV Zoo, Apache 2.0) into assets/models/ for
-// development and preview builds (EAS hook "eas-build-post-install", or run by hand for a local
-// dev build). Production builds skip it: the face check is off there until it is calibrated.
+// Fetches the face check's SFace model (OpenCV Zoo, Apache 2.0) into assets/models/ for every
+// build with the face check (EAS hook "eas-build-post-install", or run by hand for a local dev
+// build): development and preview always, production only while eas.json turns the check on
+// there (EXPO_PUBLIC_FACE_CHECK=1, the same flag the app reads), so the two can't drift apart.
 //
 // The model sits in Git LFS, which is the trap: a raw.githubusercontent.com URL returns a
 // 133-byte pointer file that looks like a successful download. So this fetches the LFS media URL
@@ -18,8 +19,8 @@ export const MODEL = {
   sha256: '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79',
 };
 
-export function wantsModel(profile) {
-  return profile !== 'production';
+export function wantsModel(profile, faceCheckFlag) {
+  return profile !== 'production' || faceCheckFlag === '1';
 }
 
 /** Throws unless `bytes` is exactly the published model. */
@@ -32,8 +33,8 @@ export function checkModel(bytes) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const profile = process.env.EAS_BUILD_PROFILE;
   const dest = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'models', MODEL.name);
-  if (!wantsModel(profile)) {
-    console.log('Face model skipped (production build: the face check is off).');
+  if (!wantsModel(profile, process.env.EXPO_PUBLIC_FACE_CHECK)) {
+    console.log('Face model skipped (production build without the face check).');
   } else if (existsSync(dest) && (() => { try { checkModel(readFileSync(dest)); return true; } catch { return false; } })()) {
     console.log('Face model already present and verified.');
   } else {

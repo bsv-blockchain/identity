@@ -19,7 +19,7 @@ import { hkdfSha256 } from './hkdf';
 
 export const ENVELOPE_INFO = 'assert-secret-envelope-v1';
 
-export type SecretName = 'rootKey' | 'didState' | 'pendingSponsor' | 'portrait' | 'faceCheck';
+export type SecretName = 'rootKey' | 'didState' | 'pendingSponsor' | 'portrait' | 'faceCheck' | 'chipEvidence';
 
 /** A sealed secret. Inert on its own: opening it needs the KEK. All binary as hex. */
 export type EnvelopeBlob = {

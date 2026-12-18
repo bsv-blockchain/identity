@@ -11,6 +11,7 @@ const RETRY: Record<ReaderErrorCode, 'chip' | 'scan' | 'none'> = {
   NFC_DISABLED: 'none',
   NFC_UNSUPPORTED: 'none',
   BUSY: 'chip',
+  INVALID_CHALLENGE: 'chip',
   PA_FAILED: 'none',
   READ_FAILED: 'chip'
 }
@@ -23,10 +24,10 @@ describe('readerErrorMessage', () => {
     expect(m.title).not.toMatch(/[A-Z]{2,}_|NFC|BAC|MRZ|PA\b/)
   })
 
-  it('covers exactly the 10 reader codes with distinct titles', () => {
+  it('covers exactly the 11 reader codes with distinct titles', () => {
     const titles = Object.keys(RETRY).map(c => readerErrorMessage(c as ReaderErrorCode).title)
-    expect(titles).toHaveLength(10)
-    expect(new Set(titles).size).toBe(10)
+    expect(titles).toHaveLength(11)
+    expect(new Set(titles).size).toBe(11)
   })
 
   it('throws on a code outside the union', () => {

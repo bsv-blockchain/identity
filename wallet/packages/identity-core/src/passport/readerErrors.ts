@@ -12,6 +12,7 @@ export type ReaderErrorCode =
   | 'NFC_DISABLED'
   | 'NFC_UNSUPPORTED'
   | 'BUSY'
+  | 'INVALID_CHALLENGE'
   | 'PA_FAILED'
   | 'READ_FAILED'
 
@@ -36,6 +37,10 @@ export function readerErrorMessage(code: ReaderErrorCode): { title: string; retr
       return { title: "This phone can't read passports", retry: 'none' }
     case 'BUSY':
       return { title: 'A reading is already in progress', retry: 'chip' }
+    // The chip's challenge was malformed before any reading began. A new
+    // challenge comes with the next attempt.
+    case 'INVALID_CHALLENGE':
+      return { title: "We couldn't start reading your passport", retry: 'chip' }
     case 'PA_FAILED':
       return { title: "We couldn't confirm this passport is genuine", retry: 'none' }
     case 'READ_FAILED':

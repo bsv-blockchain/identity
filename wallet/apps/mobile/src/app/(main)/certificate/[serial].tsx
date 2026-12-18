@@ -15,6 +15,7 @@ import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, 
 import { faceCheckEnabled } from '@/config';
 import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
 import { cardFromFields, expiryLabel, expiryState, isSelfSigned } from '@/identity/card';
+import { loadChipEvidence } from '@/identity/chipEvidence';
 import { loadCardPhoto } from '@/identity/photoChoice';
 import { didStore } from '@/platform/didStore';
 import { loadWallet } from '@/platform/wallet';
@@ -69,6 +70,8 @@ export default function CertificateScreen() {
         const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
         if (cert === undefined) throw new Error('missing');
         const fields = await decryptOwnFields(wallet, cert);
+        // What the chip proved when this certificate was made; none for older certificates.
+        const chip = await loadChipEvidence(serial).catch(() => null);
         const selfSigned = isSelfSigned(fields);
         const state = selfSigned ? null : await didStore.load();
         const done = state?.stage === 'done' ? state : null;
@@ -81,7 +84,7 @@ export default function CertificateScreen() {
             documentTxid: done?.documentTxid ?? null,
             summary: levelSummary(fields),
             cells: documentCells(fields),
-            checks: documentChecks(fields, new Date()),
+            checks: documentChecks(fields, new Date(), chip),
             expires: cardFromFields(fields).expires,
             goodUntil: cardFromFields(fields).goodUntil,
           });

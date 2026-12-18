@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { failureHelp, holdTips, type ReaderCode } from './chipHelp';
 
-const CODES: ReaderCode[] = ['INVALID_BAC_KEY', 'INVALID_MRZ_KEY', 'TAG_LOST', 'TIMEOUT', 'USER_CANCELED', 'NFC_DISABLED', 'NFC_UNSUPPORTED', 'BUSY', 'PA_FAILED', 'READ_FAILED'];
+const CODES: ReaderCode[] = ['INVALID_BAC_KEY', 'INVALID_MRZ_KEY', 'TAG_LOST', 'TIMEOUT', 'USER_CANCELED', 'NFC_DISABLED', 'NFC_UNSUPPORTED', 'BUSY', 'INVALID_CHALLENGE', 'PA_FAILED', 'READ_FAILED'];
 
 describe('chip help copy', () => {
   it('never says "tap": the phone is held near the passport, not tapped on it', () => {

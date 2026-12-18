@@ -18,6 +18,7 @@ import { haptic } from '@/platform/haptics';
 import { chooseCaptureSize } from '@/flow/captureSize';
 import { fromSensor, guideRotation, guideSize, type Rotation } from '@/flow/guideRotation';
 import { exitFlow } from '@/flow/exitFlow';
+import { scannedCodeLines } from '@/flow/codeLines';
 import { setFlow } from '@/flow/useFlowStore';
 
 /** The capture holds the photo page: delete it as soon as OCR is done. */
@@ -89,7 +90,8 @@ export default function Scan() {
             if (cancelled) return;
             if (mrz !== null && mrz.valid && mrz.format === 'TD3') {
               cancelled = true;
-              setFlow({ bacKey: mrz.bacKey, read: null, sponsored: null, did: null });
+              // The fields it read stay in memory, to compare with the chip once it is read.
+              setFlow({ bacKey: mrz.bacKey, scanned: scannedCodeLines(mrz), read: null, sponsored: null, did: null });
               // A beat on the green frame, so the lock is seen and felt before the next step.
               setLocked(true);
               setMessage('Got it');
