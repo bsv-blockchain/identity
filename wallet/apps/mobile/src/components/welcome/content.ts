@@ -43,7 +43,7 @@ export const BENEFITS: readonly Benefit[] = [
   {
     icon: 'LifeBuoy',
     title: 'Backed up by you',
-    body: 'Before anything else, you write down a 24-word recovery phrase. Keep it safe and offline.',
+    body: 'Before scanning your passport, write down your 24-word recovery phrase. Keep it safe and offline.',
   },
 ];
 

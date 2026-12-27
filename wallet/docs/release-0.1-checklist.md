@@ -9,15 +9,15 @@ Run on a physical iPhone with a device passcode and Face ID enrolled, using a de
 iOS keeps keychain items after the app is deleted, so "fresh install" here means a phone that never had the app with this bundle ID, or one where the `assert.*` keychain items were removed (for example by erasing the device, or by changing `ASSERT_BUNDLE_ID` for the build).
 
 1. Fresh install, launch. The app opens the Welcome screen, not the home screen.
-2. Tap "Create my wallet". The app continues to "Your recovery phrase" (on Android after one "Protect your wallet key" prompt; iOS needs no prompt to make a new key). Cancelling the Android prompt shows an error and creates nothing.
-3. The screen shows 24 numbered words and the line "If you lose this phone and this phrase, your DID can never be changed or revoked." Write the words down.
-4. Tap "I've written it down". The check screen asks for 3 words by number. Swiping back from the left edge does nothing; "Show my phrase again" returns to the words with no prompt.
-5. Enter one word wrong and tap Confirm. It says the words don't match and stays on the screen.
-6. Enter the 3 correct words and tap Confirm. The home screen opens with no further prompt (the wallet was unlocked in step 2 for this session) and shows "Identity key: 02…/03…". Note the key. Swiping back from home does not return to any onboarding screen.
+2. Check that “Restore or help” is legible and tappable on a small phone with large text. Return to Welcome, then choose “Skip for now” or finish the introduction. Complete any device prompts. Home opens with the backup still pending.
+3. Go to Settings → Recovery phrase → “I'm ready”. Write down the 24 numbered words, six at a time. Never use a real wallet for this test.
+4. Tap “I've written them all down”. The check asks for three words by position. Verify that swiping back is disabled and “Show my words again” returns to the words.
+5. Pick a wrong word. All three choices should lock. Check that tapping another answer cannot advance or mark the backup complete.
+6. Tap “Try a new check”. Answer all three questions correctly in a single attempt. Tap Done. Verify “Backed up” in Settings and note the masked identity key under “Move to a new phone”.
 7. Force-quit and relaunch. One Face ID prompt appears before the identity key is shown. Cancel it: home shows an error, no new key is made (relaunch again and the key from step 6 still appears after unlocking).
 8. Relaunch and unlock. The identity key is identical to step 6, and the Welcome screen is not shown.
 9. Face ID re-enrol: Settings > Face ID & Passcode > Reset Face ID, enrol again. Relaunch, unlock with the new Face ID (or the passcode). The same wallet loads: the identity key is identical to step 6.
-10. Passcode-only device (no Face ID enrolled, or Face ID turned off for the app): on a fresh install, "Create my wallet" asks for the device passcode, and setup completes through step 6. Relaunch asks for the passcode and shows the same identity key.
+10. Passcode-only device (no Face ID enrolled, or Face ID turned off for the app): complete steps 1–6 using the device passcode when prompted. Relaunch asks for the passcode and shows the same identity key.
 11. Settings > Testing has no Wallet storage row. Through setup and the whole Task 10 flow no request goes to any wallet storage host (only the certifier, the chain services and the header service).
 12. Over a build that had a storage server chosen under Wallet storage: the wallet opens on the phone with the same identity key; certificates kept on that server no longer show.
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
@@ -32,7 +32,7 @@ Use disposable data. The practice screens exchange public sample numbers by QR. 
 
 1. From Settings → Recovery contacts, try it on one phone. Confirm that a wrong number blocks progress, unsafe choices explain how to retry and finishing leaves the backup status unchanged.
 2. Start setup with another person. Record the sample number away from the phone and confirm it from paper. On a second phone, open Welcome → Restore or help → Help someone without creating a wallet. Decline once. A declined request must leave the owner unpaired.
-3. Scan a new invitation, compare both screens in person, agree and scan the reply. Try an unrelated QR, a reply from an earlier request and an expired request. None should add a contact. Pair another phone and check that each works alone.
+3. Scan a new invitation, compare both screens in person, agree and scan the reply. After a scan error, “End practice” should return a helper to “Help someone”. Try an unrelated QR, a reply from an earlier request and an expired request. None should add a contact. Pair another phone and check that each works alone.
 4. On an empty phone, open Try recovery contacts → I have a sample card. Enter the number and rehearse with either paired contact. A helper without that invitation should see a mismatch. Success must leave the phone without a wallet. On the original phone the same rehearsal updates the last practice date.
 5. Remove a card under Help someone and repeat. That phone should no longer recognize the request. Resetting the owner’s practice plan is local only. Check both phones after relaunch.
 6. On an empty phone, cancel out of I’ve lost everything and check that no wallet exists. With a wallet present this option should be hidden. After a phrase restore with no local DID state, check that certifier issuance pauses before creating a new DID.

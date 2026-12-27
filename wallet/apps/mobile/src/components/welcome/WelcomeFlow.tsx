@@ -35,13 +35,13 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
       className="gap-2 px-5 pb-6 pt-6"
       contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 28, paddingVertical: 16 }}
       header={
-        <View className="h-9 flex-row items-center">
+        <View className="min-h-9 flex-row items-center">
           {slide === 0 ? (
             <View className="flex-1 flex-row items-center justify-between">
               <AssertLogo />
               {onRestore && (
-                <Pressable accessibilityRole="button" onPress={onRestore} className="min-h-11 justify-center rounded-full px-3 active:bg-secondary">
-                  <Text className="text-callout font-semibold text-bolt">Restore or help</Text>
+                <Pressable accessibilityRole="button" onPress={onRestore} className="min-h-11 shrink justify-center rounded-full px-3 active:bg-secondary">
+                  <Text className="text-center text-callout font-semibold text-bolt">Restore or help</Text>
                 </Pressable>
               )}
             </View>

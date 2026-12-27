@@ -8,7 +8,7 @@ export function AssertLogo() {
       <View className="size-7 items-center justify-center rounded-lg bg-bolt">
         <BookOpenCheck className="text-bolt-foreground" size={17} strokeWidth={2.1} />
       </View>
-      <Text className="font-heading text-[19px] uppercase tracking-[3px] text-foreground">Assert</Text>
+      <Text allowFontScaling={false} className="font-heading text-[19px] uppercase tracking-[3px] text-foreground">Assert</Text>
     </View>
   );
 }

@@ -38,7 +38,9 @@ export function readRequest(raw: string, data: Practice, now: number): Request |
 }
 
 export function readReply(raw: string, request: Request, data: Practice, now: number): string | { next: Practice } {
+  if (request.until <= now) return expired;
   const parsed = parse(raw, now);
+  if (parsed === expired) return 'That reply expired. Scan the reply to your current request.';
   if (typeof parsed === 'string') return parsed;
   if (parsed.reply === 'ask' || encode(parsed.request) !== encode(request))
     return 'That reply is for a different request. Check both phones.';

@@ -44,11 +44,10 @@ export function CardEntry({
             inputMode="numeric"
             placeholder="0000  0000"
             autoComplete="off"
-            maxLength={8}
             value={number}
             style={{ letterSpacing: 4, fontSize: 22 }}
             onChangeText={(v) => {
-              setNumber(v.replace(/\D/g, ''));
+              setNumber(v.replace(/\D/g, '').slice(0, 8));
               setError(false);
             }}
           />

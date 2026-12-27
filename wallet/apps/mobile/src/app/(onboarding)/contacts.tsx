@@ -44,7 +44,7 @@ type Stage =
   | { page: 'card' | 'confirm' | 'solo'; card: string; solo: boolean }
   | { page: 'show' | 'scan' | 'consent'; request: Request }
   | { page: 'reply'; request: Request; id: string }
-  | { page: 'problem'; message: string; retry?: Stage };
+  | { page: 'problem'; message: string; retry?: Stage; helping?: boolean };
 
 export default function Contacts() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
@@ -55,6 +55,7 @@ export default function Contacts() {
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const request = 'request' in stage ? stage.request : undefined;
+  const isHelping = stage.page === 'read' || stage.page === 'consent' || stage.page === 'reply' || stage.page === 'help';
   useEffect(() => {
     let live = true;
     getState(PRACTICE)
@@ -71,9 +72,12 @@ export default function Contacts() {
 
   useEffect(() => {
     if (!request) return;
-    const timeout = setTimeout(() => go({ page: 'problem', message: expired }), Math.max(0, request.until - Date.now()));
+    const timeout = setTimeout(
+      () => go({ page: 'problem', message: expired, helping: isHelping }),
+      Math.max(0, request.until - Date.now())
+    );
     return () => clearTimeout(timeout);
-  }, [request]);
+  }, [request, isHelping]);
 
   async function save(next: Practice, target: Stage) {
     if (saving.current) return;
@@ -86,7 +90,7 @@ export default function Contacts() {
       void haptic.success();
       go(target);
     } catch {
-      go({ page: 'problem', message: 'Couldn’t save practice on this phone. Check that you have a screen lock and try again.' });
+      go({ page: 'problem', helping: isHelping, message: 'Couldn’t save practice on this phone. Check that you have a screen lock and try again.' });
     } finally {
       saving.current = false;
       setBusy(false);
@@ -381,7 +385,7 @@ export default function Contacts() {
               const result = reply ? readReply(raw, stage.request, data, Date.now()) : readRequest(raw, data, Date.now());
               if (typeof result === 'string') {
                 void haptic.error();
-                go({ page: 'problem', message: result, retry: result === expired && reply ? undefined : stage });
+                go({ page: 'problem', message: result, helping: !reply, retry: result === expired && reply ? undefined : stage });
               } else if ('next' in result) {
                 void save(result.next, { page: stage.page === 'scan' && stage.request.action === 'invite' ? 'home' : 'done' });
               } else go({ page: 'consent', request: result });
@@ -409,7 +413,7 @@ export default function Contacts() {
             busy,
             onPress: () => {
               if (stage.request.until <= Date.now()) {
-                go({ page: 'problem', message: expired });
+                go({ page: 'problem', message: expired, helping: true });
                 return;
               }
               const card = stage.request.card;
@@ -447,17 +451,23 @@ export default function Contacts() {
           <Body tone="muted">Your contact number ends in {stage.id.slice(-4)}. No wallet data was shared.</Body>
         </RecoveryPage>
       );
-    case 'problem':
+    case 'problem': {
+      const leave = stage.helping ? help : home;
+      const retryStage = stage.retry;
       return (
         <RecoveryPage
           key="problem"
-          {...common}
+          practice
+          back={leave}
           title="Practice paused"
           body={stage.message}
-          primary={{ label: stage.retry ? 'Try again' : 'Back to contacts', onPress: () => go(stage.retry ?? { page: 'home' }) }}
-          secondary={stage.retry ? { label: 'End practice', onPress: home } : undefined}
+          primary={retryStage
+            ? { label: 'Try again', onPress: () => go(retryStage) }
+            : { label: stage.helping ? 'Back to helping' : 'Back to contacts', onPress: leave }}
+          secondary={retryStage ? { label: 'End practice', onPress: leave } : undefined}
         />
       );
+    }
     case 'done':
       return (
         <RecoveryPage

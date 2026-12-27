@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { digits, encode, lifetime, readReply, readRequest, type Practice, type Request } from './practice';
+import { digits, encode, expired, lifetime, readReply, readRequest, type Practice, type Request } from './practice';
 
 const now = 1_800_000_000_000;
 const invite: Request = { action: 'invite', check: digits(1), card: digits(2), until: now + lifetime };
@@ -25,6 +25,12 @@ describe('disposable recovery rehearsal', () => {
     expect(typeof readRequest(encode(practice), empty, now)).toBe('string');
     expect(typeof readRequest(encode(invite), owner, now)).toBe('string');
     expect(readReply(encode(practice, digits(3)), practice, empty, now)).toEqual({ next: empty });
+  });
+
+  it('keeps a live request open after scanning an old reply, but stops when the request itself expires', () => {
+    const stale = encode({ ...practice, until: now }, digits(3));
+    expect(readReply(stale, practice, owner, now)).toMatch(/reply expired/);
+    expect(readReply('irrelevant', practice, owner, practice.until)).toBe(expired);
   });
 
   it('rejects malformed, reversed, stale, future and mismatched codes', () => {
