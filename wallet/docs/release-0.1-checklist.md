@@ -21,10 +21,21 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 11. Settings > Testing has no Wallet storage row. Through setup and the whole Task 10 flow no request goes to any wallet storage host (only the certifier, the chain services and the header service).
 12. Over a build that had a storage server chosen under Wallet storage: the wallet opens on the phone with the same identity key; certificates kept on that server no longer show.
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
-14. Restore on a fresh install: Welcome, then "I already have a wallet" on the create screen. A misspelled word says "Check the words…" without repeating any word. The right 24 words open the same identity key as before, with no backup check.
+14. Restore on a fresh install: Welcome → Restore or help → My 24 words. A misspelled word says "Check the words…" without repeating any word. Compare the masked key with Settings → Move to a new phone on the original phone before confirming. The words restore the wallet key. They do not transfer the original phone’s certificates.
 15. Replace (dev build, with a wallet set up: open `assert://restore`): enter a different phrase. It asks "Replace the wallet on this phone?", then a Face ID / passcode check, then opens the other wallet. Restoring the first phrase the same way shows its certificates again when its data was on this phone.
 16. Lost key: on iOS, remove the passcode (iOS deletes the wallet key) and set it again, or on Android remove the screen lock. Relaunch: the app opens "Restore your wallet" with "Your wallet key can't be unlocked on this phone any more", never a new wallet. The phrase brings the same identity key back; "Delete everything instead" removes the wallet and returns to Welcome.
 17. Settings > Recovery phrase asks Face ID / passcode every time it is opened, also right after unlocking. Delete everything asks once more and removes the wallet; Settings > Testing values stay.
+
+### Recovery contacts rehearsal
+
+Use disposable data. The practice screens exchange public sample numbers by QR. They never handle a wallet key or authenticate a real recovery. They need no network, issuer or address book.
+
+1. From Settings → Recovery contacts, try it on one phone. Confirm that a wrong number blocks progress, unsafe choices explain how to retry and finishing leaves the backup status unchanged.
+2. Start setup with another person. Record the sample number away from the phone and confirm it from paper. On a second phone, open Welcome → Restore or help → Help someone without creating a wallet. Decline once. A declined request must leave the owner unpaired.
+3. Scan a new invitation, compare both screens in person, agree and scan the reply. Try an unrelated QR, a reply from an earlier request and an expired request. None should add a contact. Pair another phone and check that each works alone.
+4. On an empty phone, open Try recovery contacts → I have a sample card. Enter the number and rehearse with either paired contact. A helper without that invitation should see a mismatch. Success must leave the phone without a wallet. On the original phone the same rehearsal updates the last practice date.
+5. Remove a card under Help someone and repeat. That phone should no longer recognize the request. Resetting the owner’s practice plan is local only. Check both phones after relaunch.
+6. On an empty phone, cancel out of I’ve lost everything and check that no wallet exists. With a wallet present this option should be hidden. After a phrase restore with no local DID state, check that certifier issuance pauses before creating a new DID.
 
 ### Task 10: passport to certificate
 
@@ -49,7 +60,7 @@ Same setup as Task 10, after completing the flow once so a certificate exists. T
 1. Home lists "Passport certificate" with a short serial. Force-quit, relaunch, unlock: the entry is still listed.
 2. Tap it. The screen shows your `did:bsv:…` (with "Test network — not a production did:bsv" on a testnet build), the "Created" and "Published" links, and the details you entered, labelled "Only you can read these details".
 3. Below that are exactly five rows: three with a tick ("Chip signature verified by the certifier", "Issued by a country we recognise", "Data not altered since issue") and two with a dash ("Chip freshness not proven (no Active Authentication)", "Does not prove you are the passport's holder"). The dashed rows are muted, not hidden.
-4. Back to home. Under "Coming later" are three dashed cards: Share with a business, Recovery contacts, National eID providers. Each opens a greyed sketch with a "Coming later" badge; nothing on the sketch responds to taps.
+4. Back to home. Under "Coming later" are two dashed cards, Share with a business and National eID providers. Each opens a greyed sketch with a "Coming later" badge; nothing on the sketch responds to taps.
 5. Nothing on these screens claims anonymity, unlinkability or zero-knowledge properties.
 
 ## TestFlight handoff (internal testers only)

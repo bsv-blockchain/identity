@@ -37,7 +37,14 @@ export function WelcomeFlow({ onFinish, onRestore }: { onFinish: () => void; /**
       header={
         <View className="h-9 flex-row items-center">
           {slide === 0 ? (
-            <AssertLogo />
+            <View className="flex-1 flex-row items-center justify-between">
+              <AssertLogo />
+              {onRestore && (
+                <Pressable accessibilityRole="button" onPress={onRestore} className="min-h-11 justify-center rounded-full px-3 active:bg-secondary">
+                  <Text className="text-callout font-semibold text-bolt">Restore or help</Text>
+                </Pressable>
+              )}
+            </View>
           ) : (
             <Pressable
               accessibilityRole="button"

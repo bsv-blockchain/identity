@@ -1,7 +1,7 @@
 // Preview screens for features that do not exist yet. Plain text only: nothing here is wired to anything.
-// Adapted from prototype/components/requests, recovery/recovery-hub.tsx and providers/provider-picker.tsx.
+// Adapted from prototype/components/requests and providers/provider-picker.tsx.
 
-export type PreviewKey = 'share' | 'recovery' | 'providers';
+export type PreviewKey = 'share' | 'providers';
 
 export type Preview = {
   key: PreviewKey;
@@ -43,19 +43,6 @@ export const PREVIEWS: readonly Preview[] = [
       optional: [{ label: 'Nationality', shows: 'The country' }],
       keeps: 'Not stored after the check',
     },
-  },
-  {
-    key: 'recovery',
-    title: 'Recovery contacts',
-    summary:
-      'Not available yet. You name people or devices that can help you get back in if you lose this phone. For now, your recovery phrase is the only way back.',
-    sketch: [
-      {
-        heading: 'Recovery status',
-        lines: ['Any 2 of 3 can get you back in', 'Last check, last practice run, last backup'],
-      },
-      { heading: 'Who can help', lines: ['People you trust', 'Your other devices', 'A printed recovery kit'] },
-    ],
   },
   {
     key: 'providers',

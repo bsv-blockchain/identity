@@ -30,7 +30,7 @@ import {
   unlock,
 } from './keyVault';
 import { createWalletMonitor, startMonitor, stopMonitor } from './monitor';
-import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, ROOT_KEY_PRESENT, deleteState, getState, markerOptions, stateOptions } from './secureStore';
+import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, ROOT_KEY_PRESENT, deleteState, getState, setState, markerOptions, stateOptions } from './secureStore';
 
 export { WalletKeyUnreadable } from './keyVault';
 
@@ -49,6 +49,19 @@ type Mode = 'load' | 'create';
 
 function identityOf(rootKeyHex: string): string {
   return new PrivateKey(rootKeyHex, 'hex').toPublicKey().toString();
+}
+
+/** Validate the phrase without touching the vault or replacing the current wallet. */
+export function recoveryIdentity(phrase: string): string {
+  return identityOf(phraseToRootKey(phrase));
+}
+
+const RESTORED = 'assert.restoredIdentity';
+
+/** A missing local DID after a restore is not evidence that the wallet never had a DID. */
+export async function wasRestored(): Promise<boolean> {
+  const identity = await getState(RESTORED);
+  return identity !== null && identity === await markerIdentity();
 }
 
 /** The identity key of the wallet this phone has (or had): `'1'` from before the marker held it, or null. */
@@ -208,6 +221,8 @@ export function forgetBackupPhrase(): void {
 export async function deleteWalletFromDevice(): Promise<void> {
   await checkUserForDestructive('Delete your wallet from this phone');
   await deleteState(BACKUP_CONFIRMED);
+  await deleteState(PRACTICE);
+  await deleteState(RESTORED);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
   await deletePortrait();
@@ -266,7 +281,9 @@ export async function restoreWallet(phrase: string, opts: { replace: boolean }):
   pending = null;
   if (open) await open.close();
   await provision(rootKeyHex, { replace: true });
+  await setState(RESTORED, identityOf(rootKeyHex));
   if (different) {
+    await deleteState(PRACTICE);
     await sealedDelete('didState');
     await sealedDelete('pendingSponsor');
     await deletePortrait();

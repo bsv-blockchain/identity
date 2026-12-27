@@ -10,7 +10,7 @@ import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -163,7 +163,7 @@ export default function SettingsScreen() {
 
         {/* Recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity. */}
         {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
-        <Group title="Recovery" footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
+        <Group title="Recovery" footer="Keep your 24 words offline. They’re the only way to restore your key if you lose this phone.">
           <Row
             icon={LifeBuoy}
             title="Recovery phrase"
@@ -178,6 +178,9 @@ export default function SettingsScreen() {
               )
             }
           />
+          <Row icon={UsersRound} title="Recovery contacts" onPress={() => router.push('/(onboarding)/contacts')}
+            value={<Text className="text-footnote font-medium text-bolt">Practice</Text>} />
+          <Row icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
@@ -278,7 +281,7 @@ export default function SettingsScreen() {
 
         {/* Last, together: both replace or remove the wallet on this phone. */}
         <Group title="Wallet on this phone" footer={settingsFooter()}>
-          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
+          <Row icon={RotateCcw} title="Restore a wallet" onPress={() => router.push('/(onboarding)/recover')} />
           <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
         </Group>
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PREVIEWS, previewByKey } from './content';
 
 describe('previews', () => {
-  it('has the three previews, resolvable by key', () => {
-    expect(PREVIEWS.map(p => p.title)).toEqual(['Share with a business', 'Recovery contacts', 'National eID providers']);
+  it('has the two previews, resolvable by key', () => {
+    expect(PREVIEWS.map(p => p.title)).toEqual(['Share with a business', 'National eID providers']);
     for (const p of PREVIEWS) expect(previewByKey(p.key)).toBe(p);
     expect(previewByKey('nope')).toBeUndefined();
   });

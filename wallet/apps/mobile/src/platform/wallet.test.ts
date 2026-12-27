@@ -249,6 +249,25 @@ describe('restoreWallet', () => {
   const ROOT = '33'.repeat(32);
   const PHRASE = rootKeyToPhrase(ROOT);
 
+  it('previews the same identity without provisioning or modifying the wallet', async () => {
+    const w = await fresh();
+    expect(w.recoveryIdentity(PHRASE)).toBe(identityOf(ROOT));
+    expect(() => w.recoveryIdentity('abandon abandon')).toThrow();
+    expect(h.store.size).toBe(0);
+    expect(h.native.size).toBe(0);
+    expect(await w.wasRestored()).toBe(false);
+  });
+
+  it('forgets rehearsal data and restoration history with the wallet', async () => {
+    const w = await fresh();
+    await w.restoreWallet(PHRASE, { replace: false });
+    expect(await w.wasRestored()).toBe(true);
+    h.store.set('assert.practice.v1', '{}');
+    await w.deleteWalletFromDevice();
+    expect(await w.wasRestored()).toBe(false);
+    expect(h.store.has('assert.practice.v1')).toBe(false);
+  });
+
   it('restores on a fresh phone, confirmed, with the marker set', async () => {
     const w = await fresh();
     await w.restoreWallet(PHRASE, { replace: false });

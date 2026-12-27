@@ -51,7 +51,7 @@ export default function CreateWallet() {
     );
   }, [start]);
 
-  const restore = { label: 'I already have a wallet', onPress: () => router.push('/(onboarding)/restore') };
+  const restore = { label: 'I already have a wallet', onPress: () => router.push('/(onboarding)/recover') };
 
   if (state === 'checking' || state === 'creating') {
     return (

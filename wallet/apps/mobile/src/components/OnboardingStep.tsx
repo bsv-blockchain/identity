@@ -125,7 +125,7 @@ function CloseButton() {
  * taps). So on Android the step is padded by the keyboard's height from the keyboard events,
  * less the bottom inset the page already keeps clear. iOS keeps KeyboardAvoidingView.
  */
-function useAndroidKeyboardInset(): number {
+export function useAndroidKeyboardInset(): number {
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   useEffect(() => {

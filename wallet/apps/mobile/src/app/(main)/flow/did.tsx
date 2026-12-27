@@ -8,7 +8,7 @@ import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { didStore } from '@/platform/didStore';
-import { loadWallet } from '@/platform/wallet';
+import { loadWallet, wasRestored } from '@/platform/wallet';
 
 type Created = Awaited<ReturnType<typeof createDid>>;
 let creating: Promise<Created> | null = null;
@@ -34,6 +34,8 @@ async function createOnce(): Promise<Created> {
 export default function Did() {
   const { read, sponsored, did } = useFlowStore();
   const [error, setError] = useState<{ title: string; retry: boolean } | null>(null);
+  const [checkHistory, setCheckHistory] = useState(false);
+  const [firstId, setFirstId] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -43,6 +45,13 @@ export default function Did() {
     let cancelled = false;
     (async () => {
       try {
+        // The phrase restores the root, not the local DID creation record.
+        await loadWallet();
+        if (!firstId && await wasRestored() && (await didStore.load()) === null) {
+          if (!cancelled) setCheckHistory(true);
+          return;
+        }
+        if (cancelled) return;
         const r = await createOnce();
         if (!cancelled) setFlow({ did: r });
       } catch (e) {
@@ -54,7 +63,7 @@ export default function Did() {
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, firstId]);
 
   if (read === null || sponsored === null) {
     return (
@@ -62,6 +71,18 @@ export default function Did() {
         <Title>Your DID</Title>
         <Body>This step needs a verified passport read.</Body>
         <TextButton label="Back to home" onPress={exitFlow} />
+      </Screen>
+    );
+  }
+
+  if (checkHistory) {
+    return (
+      <Screen>
+        <Title>Have you had a digital ID before?</Title>
+        <Body>This wallet was restored from words. There’s no digital ID record on this phone. Creating another ID won’t bring an existing one back.</Body>
+        <Body tone="muted">If you had an ID or aren’t sure, stop here. Check your old phone or contact your issuer before continuing.</Body>
+        <Button label="Back to home" onPress={exitFlow} />
+        <TextButton label="This is my first digital ID" onPress={() => { setCheckHistory(false); setFirstId(true); }} />
       </Screen>
     );
   }
