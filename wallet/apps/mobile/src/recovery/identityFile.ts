@@ -5,14 +5,19 @@ import type { Chain } from '../config';
 export const MAX_FILE_BYTES = 512 * 1024;
 const prefix = 'ASSERT-IDENTITY-1/';
 const partialPrefix = 'ASSERT-IDENTITY-2/';
+const historyPrefix = 'ASSERT-IDENTITY-3/';
 const keys = /^[0-9a-f]{64}$/;
 export type Proof = Parameters<typeof recoverCompletedDid>[1];
 export type RestoredDid = Extract<DidCreationState, { stage: 'done' }>;
 export type SavedCertificate = WalletCertificate & { keyring: Record<string, string> };
 type Receipt = { key: string; serial: string; digest: string };
-export type IdentityRecords = { proof?: Proof; certificates: SavedCertificate[]; receipts?: Receipt[]; pending?: string[]; unfinishedDid?: boolean };
+export type IdentityRecords = {
+  proof?: Proof; certificates: SavedCertificate[]; receipts?: Receipt[]; pending?: string[]; unfinishedDid?: boolean;
+  removed?: string[]; missingCards?: string[]; expectedDid?: string;
+};
 export type FileSummary = {
   created: number; count: number; networkId: boolean; localId: boolean; pending: number;
+  expectedDid?: string; missingCards?: string[]; requestKeys?: string[]; removed?: number;
   cards: string[]; requests: string[]; unfinishedDid: boolean; subject: string; network: Chain; did?: string; fingerprint: string; digest: string;
 };
 
@@ -25,11 +30,17 @@ export function recordDigest(records: IdentityRecords) {
     records.certificates.map(c => [c.serialNumber, c.signature]).sort(),
     (records.receipts ?? []).map(r => [r.key, r.serial, r.digest]).sort(),
     [...(records.pending ?? [])].sort(), !!records.unfinishedDid,
+    // Preserve the digest of existing v1 and v2 copies.
+    ...(hasHistory(records) ? [[...(records.removed ?? [])].sort(), [...(records.missingCards ?? [])].sort(), records.expectedDid] : []),
   ]));
 }
 
+function hasHistory(records: IdentityRecords) {
+  return !!(records.removed?.length || records.missingCards?.length || records.expectedDid);
+}
+
 export class IdentityFileError extends Error {
-  constructor(readonly reason: 'invalid' | 'conflict' | 'empty' | 'limit' | 'history' | 'changed' | 'removed' | 'differentId' | 'review') {
+  constructor(readonly reason: 'invalid' | 'conflict' | 'empty' | 'limit' | 'history' | 'changed' | 'removed' | 'differentId' | 'review' | 'heldRemoval') {
     super(reason);
     this.name = 'IdentityFileError';
   }
@@ -45,8 +56,8 @@ function encryption(network: Chain, id: string) {
 
 export function parseFile(raw: string) {
   if (raw.length > MAX_FILE_BYTES) throw new IdentityFileError('limit');
-  const version = raw.startsWith(partialPrefix) ? 2 : 1;
-  requireMatch(version === 2 || raw.startsWith(prefix));
+  const version = raw.startsWith(historyPrefix) ? 3 : raw.startsWith(partialPrefix) ? 2 : 1;
+  requireMatch(version !== 1 || raw.startsWith(prefix));
   const body = raw.slice(prefix.length);
   const id = body.slice(0, 64);
   const payload = body.slice(65);
@@ -63,14 +74,15 @@ export async function makeIdentityFile(wallet: WalletInterface, network: Chain, 
   const subject = (await wallet.getPublicKey({ identityKey: true })).publicKey;
   const id = Utils.toHex(Random(32));
   const { certificates, proof, receipts } = records;
-  if (!certificates.length && !proof) throw new IdentityFileError('empty');
+  if (!certificates.length && !proof && !records.removed?.length) throw new IdentityFileError('empty');
   // Readers lacking pending-request guards must never silently import partial copies.
-  const version = records.pending?.length || records.unfinishedDid ? 2 : 1;
+  const version = hasHistory(records) ? 3 : records.pending?.length || records.unfinishedDid ? 2 : 1;
   const data = JSON.stringify({ version, subject, network, created: Date.now(), certificates, proof, receipts,
-    pending: records.pending, unfinishedDid: records.unfinishedDid });
+    pending: records.pending, unfinishedDid: records.unfinishedDid,
+    ...(version === 3 && { removed: records.removed, missingCards: records.missingCards, expectedDid: records.expectedDid }) });
   if (data.length > MAX_FILE_BYTES * 0.74) throw new IdentityFileError('limit');
   const { ciphertext } = await wallet.encrypt({ ...encryption(network, id), plaintext: Utils.toArray(data, 'utf8') });
-  const raw = (version === 2 ? partialPrefix : prefix) + id + '/' + Utils.toBase64(ciphertext);
+  const raw = (version === 3 ? historyPrefix : version === 2 ? partialPrefix : prefix) + id + '/' + Utils.toBase64(ciphertext);
   const { summary } = await readIdentityFile(wallet, network, raw);
   return { raw, summary };
 }
@@ -112,6 +124,12 @@ export async function verifyRecords(wallet: WalletInterface, records: IdentityRe
     }
   }
   requireMatch(records.unfinishedDid === undefined || (typeof records.unfinishedDid === 'boolean' && !(records.unfinishedDid && proof)));
+  for (const refs of [records.removed, records.missingCards]) {
+    if (refs !== undefined) requireMatch(Array.isArray(refs) && refs.length <= 2048 &&
+      new Set(refs).size === refs.length && refs.every(h => typeof h === 'string' && keys.test(h)));
+  }
+  requireMatch(records.expectedDid === undefined || (records.unfinishedDid && typeof records.expectedDid === 'string' && keys.test(records.expectedDid)));
+  requireMatch(certificates.every(c => !records.removed?.includes(digest(c.serialNumber)) && !records.missingCards?.includes(digest(c.signature))));
   const pending = records.pending ?? [];
   requireMatch(Array.isArray(pending) && pending.length <= 512 && new Set(pending).size === pending.length &&
     pending.every(k => typeof k === 'string' && /^assert\.issuance\.v1\.[a-f0-9]{64}$/.test(k)));
@@ -135,17 +153,21 @@ export async function readIdentityFile(wallet: WalletInterface, network: Chain, 
     const { plaintext } = await wallet.decrypt({ ...encryption(network, id), ciphertext });
     const data = JSON.parse(Utils.toUTF8(plaintext));
     requireMatch(data.version === version && data.network === network && Number.isSafeInteger(data.created) &&
-      data.created > 0 && data.created < 8640000000000000 && (data.proof || data.certificates?.length));
+      data.created > 0 && data.created < 8640000000000000 && (data.proof || data.certificates?.length || (version === 3 && data.removed?.length)));
     const records: IdentityRecords = { proof: data.proof, certificates: data.certificates, receipts: data.receipts,
-      pending: data.pending, unfinishedDid: data.unfinishedDid };
-    requireMatch(version === 2 || (!records.pending?.length && !records.unfinishedDid));
+      pending: data.pending, unfinishedDid: data.unfinishedDid, removed: data.removed,
+      missingCards: data.missingCards, expectedDid: data.expectedDid };
+    requireMatch(version === 3 || (data.removed === undefined && data.missingCards === undefined && data.expectedDid === undefined));
+    requireMatch(version !== 1 || (!records.pending?.length && !records.unfinishedDid));
     const { subject, did, localId } = await verifyRecords(wallet, records);
     requireMatch(subject === data.subject);
+    const requestKeys = [...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)];
     const summary: FileSummary = { created: data.created, count: records.certificates.length, networkId: !!did, localId,
-      requests: [...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)].map(digest),
+      requestKeys, requests: requestKeys.map(digest), expectedDid: records.expectedDid,
+      removed: records.removed?.length ?? 0, missingCards: records.missingCards,
       cards: records.certificates.map(c => digest(c.signature)), unfinishedDid: !!records.unfinishedDid,
       subject, network, did: did?.did, fingerprint: digest(raw), digest: recordDigest(records),
-      pending: (records.pending?.length ?? 0) + Number(!!records.unfinishedDid) };
+      pending: (records.pending?.length ?? 0) + Number(!!records.unfinishedDid) + (records.missingCards?.length ?? 0) };
     return { records, subject, did, summary };
   } catch (e) {
     if (e instanceof IdentityFileError) throw e;

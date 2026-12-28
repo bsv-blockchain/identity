@@ -295,6 +295,15 @@ export class StorageExpoSQLite extends StorageProvider {
     return row?.value
   }
 
+  async removedCertificates(trx?: TrxToken) {
+    const prefix = 'assert.removed.v1.'
+    const rows = await this.getDB(trx).getAllAsync<{ serialNumber: string }>(
+      `SELECT substr(key, ?) AS serialNumber FROM key_value_store WHERE key GLOB 'assert.removed.v1.*'
+       UNION SELECT serialNumber FROM certificates WHERE isDeleted = 1`, [prefix.length + 1]
+    )
+    return rows.map(row => row.serialNumber)
+  }
+
   async issuanceReceipts(trx?: TrxToken) {
     return this.getDB(trx).getAllAsync<{ key: string; value: string }>(
       `SELECT key, value FROM key_value_store WHERE key GLOB 'assert.issuance.v1.*'

@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { shortSerial } from '@/certificate/display';
 import { Group } from '@/components/Group';
 import { IdCard, KeyRound, ShieldCheck, Smartphone } from '@/components/icons';
 import { Body, Button } from '@/components/ui';
@@ -90,32 +91,47 @@ export default function IdentityFile() {
 
   const summary = file?.summary;
   const review = summary?.review;
-  const changes = review && (review.added || review.addsId || review.repairs);
-  const confirmLabel = review?.skipped && changes ? 'Restore remaining records'
+  const changes = review && (review.added || review.addsId || review.repairs || review.removals);
+  const missing = summary?.missingCards?.length ?? 0;
+  const openRequest = (summary?.pending ?? 0) > missing + Number(!!summary?.unfinishedDid);
+  const confirmLabel = review?.reconciled ? 'Resolve request and restore'
+    : review?.skipped && changes ? 'Restore remaining records'
     : review?.addsId ? 'Restore identity records' : review?.repairs ? 'Restore and repair records'
-      : review?.added ? 'Add missing records' : 'Confirm records';
+      : review?.added ? 'Add missing records' : review?.removals ? 'Keep removal history' : 'Confirm records';
   return (
     <RecoveryPage title={file?.exporting ? 'Save this copy' : summary ? 'Review your records' : 'Encrypted identity file'}
       body={file ? summary ? 'This copy matches your wallet key. Confirm the date and contents before continuing.'
-        : busy ? 'Checking your file…' : 'File selected. Unlock your wallet to check the file and preview its contents.'
+        : busy ? 'Checking your file…' : 'Unlock to review this file. To prevent duplicates, Assert remembers verified ID and request references even if you choose Done.'
         : 'Keep a copy of your digital ID records and passport certificates. You’ll also need your 24 words to use it on a new phone.'}>
       {summary && <View className="rounded-3xl bg-card p-5">
         <Tip icon={ShieldCheck} title={'Created ' + new Date(summary.created).toLocaleString()}
           body={summary.count + (summary.count === 1 ? ' signed certificate' : ' signed certificates') +
             (summary.networkId ? ' · Digital ID record' : '') + (summary.localId ? ' · Local ID' : '')} />
         <Body tone="muted">Wallet {maskKey(summary.subject)}</Body>
+        {!!summary.removed && <Body>Removal history for {summary.removed} {summary.removed === 1 ? 'certificate' : 'certificates'}</Body>}
       </View>}
       {!!(summary?.pending || review?.paused) && <Tip icon={IdCard} title="Partial backup"
-        body="Some records are missing or still pending. You can keep the verified records. Keep your original phone and ask the issuer about the open request before trying again." />}
+        body={summary?.unfinishedDid || review?.unfinishedDid ? 'The signed digital ID record is missing. Keep your original phone and open the file with the completed ID before trying to create one.'
+          : openRequest || review?.paused ? 'Keep your original phone. Check the original request with your issuer before trying again.'
+            : 'You can keep the available records and add the missing certificates later.'} />}
+      {!!missing && <Body>{missing} {missing === 1 ? 'certificate is' : 'certificates are'} missing from this copy.</Body>}
+      {!!review?.reconciled && <Tip icon={ShieldCheck} title="Original certificate found"
+        body="The issuer signed the same passport details and digital ID in a different request. Restoring will stop the pending retry and keep its encrypted details on this phone." />}
       {review && <View className="gap-2">
         <Body>{review.added} {review.added === 1 ? 'certificate' : 'certificates'} to add · {review.kept} already on this phone</Body>
+        {review.additions?.map(card => <Body key={card.serial}>
+          {shortSerial(card.serial)} · {card.issuer ? 'Issuer ' + maskKey(card.issuer) : 'Self-signed'}
+        </Body>)}
+        {!!review.added && <Body tone="muted">Check each certificate. Older files may include cards removed after the file was saved.</Body>}
         {!!review.skipped && <Body>{review.skipped === 1
-          ? '1 certificate you removed on this phone will stay removed.'
-          : review.skipped + ' certificates you removed on this phone will stay removed.'}</Body>}
+          ? '1 previously removed certificate will stay removed.'
+          : review.skipped + ' previously removed certificates will stay removed.'}</Body>}
+        {!!review.removals && <Body>Restoring will keep {review.removals} previously removed {review.removals === 1 ? 'certificate' : 'certificates'} out of future imports. No cards will be deleted.</Body>}
         {review.addsId ? <Body>This file confirms you already have a digital ID. If you choose Done, you can finish restoring it later from Recovery.</Body>
-          : !!review.repairs && <Body>Restore missing ID details or request records from this file.</Body>}
+          : !!review.repairs && !review.reconciled && <Body>Restore missing ID details or request records from this file.</Body>}
         {!review.matchesCurrent && !review.skipped && !changes && !review.paused && !summary?.pending &&
           <Body>This file leaves out some records on this phone. Keep your latest complete backup.</Body>}
+        {!!summary?.requestKeys?.length && <Body>Even if you choose Done, Assert remembers request references to prevent duplicates.</Body>}
         <Body tone="muted">Existing certificates stay in place. Choose Done to close without importing.</Body>
       </View>}
       {file?.exporting && <Body>Choose a private folder just for this copy. Your phone may grant Assert access to the whole folder.</Body>}

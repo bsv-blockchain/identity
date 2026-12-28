@@ -1,6 +1,6 @@
-import type { WalletInterface } from '@bsv/sdk';
+import { MasterCertificate, verifyNonce, type WalletInterface } from '@bsv/sdk';
 import type { TableCertificateX } from '@bsv/wallet-toolbox-mobile';
-import { PASSPORT_CERT_TYPE, type DidCreationState } from 'identity-core';
+import { claimsEqual, PASSPORT_CERT_TYPE, type PassportClaims, type DidCreationState } from 'identity-core';
 import type { Chain } from '../config';
 import type { StorageExpoSQLite } from '../storage/sqlite/StorageExpoSQLite';
 import { listPassportCertificates } from '../certificate/decrypt';
@@ -10,9 +10,21 @@ import { asCertificate, DID, IMPORT, PROOF, resolveHistory, type HistoryHints } 
 type Rows = { key: string; value: string }[];
 export type Review = {
   added: number; kept: number; skipped: number; addsId: boolean; repairs: number; paused: number;
-  matchesCurrent: boolean; token: string;
+  unfinishedDid: boolean; matchesCurrent: boolean; token: string; reconciled: number; removals: number;
+  additions: { serial: string; issuer?: string }[];
 };
 function conflict(): never { throw new IdentityFileError('conflict'); }
+
+const REMOVALS = 'assert.removalHistory.v1';
+type Tx = Parameters<StorageExpoSQLite['getKeyValue']>[1];
+
+async function removalHistory(db: StorageExpoSQLite, trx?: Tx) {
+  const local = (await db.removedCertificates(trx)).map(digest);
+  const saved = await db.getKeyValue(REMOVALS, trx);
+  const imported = saved === undefined ? [] : JSON.parse(saved);
+  if (!Array.isArray(imported)) conflict();
+  return new Set<string>([...local, ...imported]);
+}
 
 function requests(rows: Rows, certificates: SavedCertificate[]) {
   const receipts = [];
@@ -31,7 +43,8 @@ function requests(rows: Rows, certificates: SavedCertificate[]) {
 
 export async function collectRecords(wallet: WalletInterface, db: StorageExpoSQLite, state: DidCreationState | null, partial = false) {
   const saved = await db.getKeyValue(PROOF);
-  const unfinishedDid = partial || !!state && state.stage !== 'done' || !state && !!(await db.getKeyValue(IMPORT))?.startsWith('pending:');
+  const marker = await db.getKeyValue(IMPORT);
+  const unfinishedDid = partial || !!state && state.stage !== 'done' || !state && !!marker?.startsWith('pending:');
   const history = unfinishedDid ? null : await db.didHistory();
   const proof = history ?? (saved ? JSON.parse(saved) : undefined);
   const certificates: SavedCertificate[] = (await listPassportCertificates(wallet)).map(c => {
@@ -40,39 +53,59 @@ export async function collectRecords(wallet: WalletInterface, db: StorageExpoSQL
     return { subject, type, certifier, serialNumber, fields, keyring, revocationOutpoint, signature };
   });
   const activity = requests(await db.issuanceReceipts(), certificates);
-  const records: IdentityRecords = { certificates, proof, unfinishedDid: unfinishedDid || (!proof && !!activity.pending.length), ...activity };
+  const records: IdentityRecords = {
+    certificates, proof, removed: [...await removalHistory(db)],
+    expectedDid: unfinishedDid && marker?.startsWith('pending:') ? marker.split(':')[2] : undefined,
+    unfinishedDid: unfinishedDid || (!proof && !!activity.pending.length), ...activity,
+  };
   const { did, localId } = await verifyRecords(wallet, records);
   if ((!state || state.stage === 'done') && (state?.did !== did?.did || state?.issuanceTxid !== did?.issuanceTxid ||
       state?.documentTxid !== did?.documentTxid)) throw new IdentityFileError('history');
   return { records, localId, did };
 }
 
-function checkReceipt(existing: string, serial: string, expected: string) {
-  const row = JSON.parse(existing);
-  if (row.serial === serial && row.digest === expected && !row.request) return true;
-  if (row.serial || row.digest) conflict();
-  if (row.request) {
-    const fields = row.request.fields;
-    if (digest(JSON.stringify(Object.keys(fields).sort().map(k => [k, fields[k]]))) !== expected) conflict();
-  } else if (row.pending !== true) conflict();
-  return false;
+function fieldsDigest(fields: Record<string, string>) {
+  return digest(JSON.stringify(Object.keys(fields).sort().map(k => [k, fields[k]])));
 }
 
-// Preview and commit use the same plan. All changes are additive, including
-// completion of a request whose encrypted fields match the signed card.
+// Two phones encrypt the same document independently. A new envelope can
+// disagree with the original signed result even for an identical request.
+// Never replace a completed receipt or a request for different claims.
+async function checkReceipt(wallet: WalletInterface, existing: string, cert: SavedCertificate, expected: string) {
+  const row = JSON.parse(existing);
+  if (row.serial === cert.serialNumber && row.digest === expected && !row.request) return 'held';
+  if (row.serial || row.digest) conflict();
+  if (!row.request) return row.pending === true ? 'complete' : conflict();
+  const { fields, masterKeyring, clientNonce, type } = row.request;
+  if (type !== PASSPORT_CERT_TYPE || !fields || !masterKeyring || !clientNonce) conflict();
+  if (fieldsDigest(fields) === expected) return 'complete';
+  // readIdentityFile already verified the issuer signature, subject, DID
+  // and receipt digest. Verify the local request with that same issuer.
+  try {
+    if (!await verifyNonce(clientNonce, wallet, cert.certifier)) conflict();
+    const requested = await MasterCertificate.decryptFields(wallet, masterKeyring, fields, cert.certifier);
+    const signed = await MasterCertificate.decryptFields(wallet, cert.keyring, cert.fields, cert.certifier);
+    if (!claimsEqual(requested as PassportClaims, signed as PassportClaims)) conflict();
+  } catch { conflict(); }
+  return 'reconcile';
+}
+
+// Preview and commit use the same plan. Binding the prior request to the
+// plan prevents resolving a different retry after the holder confirms.
 export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLite, network: Chain, raw: string,
   hints: HistoryHints | null, active: () => boolean, mode?: 'preview' | Review,
-  onPriorId?: (file: FileSummary) => Promise<void>) {
+  rememberHistory?: (file: FileSummary) => Promise<void>) {
   const { subject, records, did, summary } = await readIdentityFile(wallet, network, raw);
   const history = await resolveHistory(wallet, db, network, hints ?? {}, { ...records, did });
-  const { state, proof, unfinished } = history;
+  const { state, proof, unfinished, expectedDid } = history;
   const preview = mode === 'preview';
   const addsId = !!did && !history.saved && !history.local && !history.imported;
   // A verified ID is evidence even if the holder closes review or a later
   // certificate conflict prevents import. Never install records at this point.
-  if (preview && onPriorId && (addsId || (summary.unfinishedDid && !state && !history.marker?.startsWith('pending:')))) {
+  if (preview && rememberHistory && (addsId || (summary.unfinishedDid && !state &&
+      (summary.expectedDid || !history.marker?.startsWith('pending:'))))) {
     if (!active()) throw new IdentityFileError('changed');
-    await onPriorId(summary);
+    await rememberHistory(summary);
   }
   const { review, expected, skippedCards } = await db.transaction(async trx => {
     const users = await db.findUsers({ partial: {}, trx });
@@ -84,6 +117,16 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
     const existing = await db.findCertificates({ partial: { type: PASSPORT_CERT_TYPE }, includeFields: true, trx });
     const rows = new Map((await db.issuanceReceipts(trx)).map(r => [r.key, r.value]));
     const changes = new Map<string, string>();
+    const reconciliations = new Map<string, string>();
+    const exclusions = await removalHistory(db, trx);
+    const before = exclusions.size;
+    for (const hash of records.removed ?? []) exclusions.add(hash);
+    const removals = exclusions.size - before;
+    // A transfer can protect against a later re-import. It cannot authorize
+    // deleting a card already held by this phone.
+    if (existing.some(c => !c.isDeleted && exclusions.has(digest(c.serialNumber)))) {
+      throw new IdentityFileError('heldRemoval');
+    }
     const additions: TableCertificateX[] = [];
     const removed = new Map<string, string>();
     const missing: NonNullable<TableCertificateX['fields']> = [];
@@ -93,7 +136,7 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
     const union = new Map(existing.filter(c => !c.isDeleted).map(c => [c.serialNumber, asCertificate(c)]));
     for (const c of records.certificates) {
       const matches = existing.filter(row => row.serialNumber === c.serialNumber);
-      if (matches.some(row => row.isDeleted) || await db.getKeyValue('assert.removed.v1.' + c.serialNumber, trx)) {
+      if (matches.some(row => row.isDeleted) || exclusions.has(digest(c.serialNumber))) {
         removed.set(c.serialNumber, digest(c.signature));
         continue;
       }
@@ -118,8 +161,18 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
       }
       union.set(c.serialNumber, c);
     }
-    if (removed.size === records.certificates.length && removed.size && !did && !unfinished && !hints?.intent) {
+    if (removed.size === records.certificates.length && removed.size && !did && !unfinished && !removals && !hints?.intent) {
       throw new IdentityFileError(mode && !preview ? 'review' : 'removed');
+    }
+    // Authenticated inspection remembers only opaque per-request guards.
+    // The local provider returns pending for a guard with no request row.
+    const guards: string[] = [];
+    if (preview && rememberHistory) {
+      for (const key of summary.requestKeys ?? []) {
+        if (rows.has(key)) continue;
+        guards.push(key);
+        rows.set(key, JSON.stringify({ pending: true }));
+      }
     }
     for (const { key, serial, digest } of records.receipts ?? []) {
       const prior = rows.get(key);
@@ -129,7 +182,17 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
         if (prior === undefined) changes.set(key, JSON.stringify({ pending: true }));
         continue;
       }
-      if (prior !== undefined && checkReceipt(prior, serial, digest)) continue;
+      if (prior !== undefined) {
+        const card = union.get(serial);
+        if (!card) conflict();
+        const result = await checkReceipt(wallet, prior, card, digest);
+        if (result === 'held') continue;
+        if (result === 'reconcile') {
+          const requested = fieldsDigest(JSON.parse(prior).request.fields);
+          if (existing.some(c => fieldsDigest(asCertificate(c).fields) === requested)) conflict();
+          reconciliations.set(key, prior);
+        }
+      }
       changes.set(key, JSON.stringify({ serial, digest }));
     }
     for (const key of records.pending ?? []) {
@@ -137,30 +200,43 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
     }
     const certificates = [...union.values()];
     const combined = [...new Map([...rows, ...changes])].map(([key, value]) => ({ key, value }));
-    const merged = { certificates, proof, unfinishedDid: unfinished, ...requests(combined, certificates) };
+    const merged = { certificates, proof, removed: [...exclusions], expectedDid, unfinishedDid: unfinished, ...requests(combined, certificates) };
     await verifyRecords(wallet, merged);
     if (state?.stage === 'done') {
       if (!history.saved) changes.set(DID, JSON.stringify({ ...state, network }));
       if (!history.local && !history.imported) changes.set(PROOF, JSON.stringify(proof));
     }
     const marker = proof ? 'did:' + summary.fingerprint + ':' + digest(proof.issuanceTxid + proof.documentTxid)
-      : (unfinished ? 'pending:' : 'local:') + summary.fingerprint;
+      : (unfinished ? 'pending:' : 'local:') + summary.fingerprint + (expectedDid ? ':' + expectedDid : '');
     const expected = recordDigest(merged);
-    const changed = changes.size || additions.length || missing.length;
+    const changed = changes.size || additions.length || missing.length || removals;
     const skippedCards = [...removed.values()];
     const plan: Review = {
       added: additions.length, addsId, skipped: removed.size, kept: existing.filter(c => !c.isDeleted).length,
+      reconciled: reconciliations.size, removals, unfinishedDid: unfinished,
+      additions: additions.map(c => ({ serial: c.serialNumber, issuer: c.certifier === subject ? undefined : c.certifier })),
       matchesCurrent: !changed && !removed.size && expected === summary.digest,
       repairs: repairs + changes.size, paused: merged.pending.length + Number(unfinished),
-      token: digest(JSON.stringify([summary.fingerprint, expected, skippedCards, additions.map(c => c.serialNumber),
+      token: digest(JSON.stringify([summary.fingerprint, expected, skippedCards, removals,
+        [...reconciliations].map(([k, v]) => [k, digest(v)]), additions.map(c => c.serialNumber),
         missing.map(f => [f.certificateId, f.fieldName]), [...changes.keys()]])),
     };
-    if (preview) return { review: plan, expected, skippedCards };
-    if (mode && mode.token !== plan.token) throw new IdentityFileError('review');
+    if (preview) {
+      for (const key of guards) await db.setKeyValue('guard.' + key, '1', trx);
+      if (!active()) throw new IdentityFileError('changed');
+      return { review: plan, expected, skippedCards };
+    }
+    if (reconciliations.size && !mode) conflict();
+    if (mode && (mode.token !== plan.token || mode.reconciled !== plan.reconciled)) throw new IdentityFileError('review');
+    if (summary.missingCards?.length && rememberHistory) await rememberHistory(summary);
+    if (removals) await db.setKeyValue(REMOVALS, JSON.stringify([...exclusions].sort()), trx);
     for (const card of additions) await db.insertCertificate(card, trx);
     for (const field of missing) await db.insertCertificateField(field, trx);
+    for (const [key, prior] of reconciliations) {
+      await db.setKeyValue('assert.resolvedRequest.v1.' + digest(key), prior, trx);
+    }
     for (const [key, value] of changes) await db.setKeyValue(key, value, trx);
-    if (changed || (!history.marker && (unfinished || history.imported)) ||
+    if (changed || (expectedDid && history.marker !== marker) || (!history.marker && (unfinished || history.imported)) ||
         (history.marker && history.marker.split(':')[0] !== marker.split(':')[0])) {
       await db.setKeyValue(IMPORT, marker, trx);
     }

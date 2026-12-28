@@ -39,7 +39,8 @@ export function fileMessage(e: unknown) {
   if (e instanceof IdentityFileError) {
     switch (e.reason) {
       case 'conflict': return 'Some records disagree. Nothing can be merged safely. Keep both copies and ask the issuer to check the original request.';
-      case 'removed': return 'All certificates in this file were removed on this phone. They’ll stay removed.';
+      case 'heldRemoval': return 'This file marks a certificate on this phone as removed. Your local copy is unchanged. Check which records to keep before restoring.';
+      case 'removed': return 'All certificates in this file were previously removed. They’ll stay removed.';
       case 'differentId': return 'These records belong to a different digital ID. Keep both files and check your old phone.';
       case 'review': return 'The records changed after your preview. Reopen this file to check the changes.';
       case 'empty': return 'There are no digital ID records or passport certificates to save yet. Keep your 24 words safe.';

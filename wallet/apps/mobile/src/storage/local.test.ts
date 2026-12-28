@@ -9,10 +9,10 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { DID, PROOF, IMPORT, resolveHistory } from '../recovery/identityHistory';
 import { collectRecords, importRecords } from '../recovery/identityRecords';
-import { inspectIdentity, restoreIdentity } from '../platform/identityBackup';
+import { currentRecords, exportIdentity, finishWithAvailableCards, inspectIdentity, restoreIdentity } from '../platform/identityBackup';
 import { didStoreForWallet } from '../platform/didStore';
 import { forgetIdentityHints, identityIntent, lastCopy, lastInspection, rememberCopy, rememberIntent } from '../platform/identityIntent';
-import { makeIdentityFile, readIdentityFile } from '../recovery/identityFile';
+import { digest, makeIdentityFile, readIdentityFile, recordDigest } from '../recovery/identityFile';
 import { listPassportCertificates, decryptOwnFields } from '../certificate/decrypt';
 import { walletDatabaseName } from '../secrets/dbKey';
 import { createWalletMonitor } from '../platform/monitor';
@@ -102,6 +102,21 @@ async function passportCerts(wallet: WalletInterface) {
 
 const DB_KEY = 'ab'.repeat(32);
 
+function signingIssuer(issuer: WalletInterface, subject: string, certifier: string) {
+  const fetch: AuthFetchLike['fetch'] = async (_url, config) => {
+    const { fields, clientNonce } = JSON.parse(String(config?.body));
+    const serverNonce = await createNonce(issuer, subject);
+    const { hmac } = await issuer.createHmac({
+      protocolID: [2, 'certificate issuance'], keyID: serverNonce + clientNonce, counterparty: subject,
+      data: Utils.toArray(clientNonce + serverNonce, 'base64'),
+    });
+    const certificate = new Certificate(PASSPORT_CERT_TYPE, Utils.toBase64(hmac), subject, certifier, 'cd'.repeat(32) + '.0', fields);
+    await certificate.sign(issuer);
+    return Response.json({ certificate, serverNonce }, { headers: { 'x-bsv-auth-identity-key': certifier } });
+  };
+  return { fetch: vi.fn(fetch) };
+}
+
 describe('openLocalStorage', () => {
   it('refuses to add a second owner or reopen encrypted records on another network', async () => {
     for (const changeNetwork of [true, false]) {
@@ -172,19 +187,7 @@ describe('openLocalStorage', () => {
     const state = await recoverCompletedDid(holder, proof);
     const claims = withDid(certifierClaims(READ), state.did);
     const storage = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(db));
-    let calls = 0;
-    const auth: AuthFetchLike = { fetch: async (_url, config) => {
-      calls++;
-      const { fields, clientNonce } = JSON.parse(String(config?.body));
-      const serverNonce = await createNonce(issuer, subject);
-      const { hmac } = await issuer.createHmac({
-        protocolID: [2, 'certificate issuance'], keyID: serverNonce + clientNonce, counterparty: subject,
-        data: Utils.toArray(clientNonce + serverNonce, 'base64'),
-      });
-      const certificate = new Certificate(PASSPORT_CERT_TYPE, Utils.toBase64(hmac), subject, certifier, 'cd'.repeat(32) + '.0', fields);
-      await certificate.sign(issuer);
-      return Response.json({ certificate, serverNonce }, { headers: { 'x-bsv-auth-identity-key': certifier } });
-    } };
+    const auth = signingIssuer(issuer, subject, certifier);
     const request = (wallet: WalletInterface) => resumePassportCertificate({
       wallet, certifier, storage, auth, claims, url: 'https://cert.example', sod: 'AAAA',
     });
@@ -192,7 +195,7 @@ describe('openLocalStorage', () => {
     expect(joined).toBe(serial);
     const reopened = await walletOn(db, key);
     expect(await request(reopened)).toBe(serial);
-    expect(calls).toBe(1);
+    expect(auth.fetch).toHaveBeenCalledOnce();
     const { certificates } = await reopened.listCertificates({ certifiers: [certifier], types: [PASSPORT_CERT_TYPE] });
     expect(certificates).toHaveLength(1);
     const certificate = certificates[0]!;
@@ -215,14 +218,14 @@ describe('openLocalStorage', () => {
     expect(await resumePassportCertificate({
       wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
     })).toBe(serial);
-    expect(calls).toBe(1);
+    expect(auth.fetch).toHaveBeenCalledOnce();
 
     const receipt = records.receipts![0]!;
     await freshDb.runAsync('DELETE FROM key_value_store WHERE key = ?', [receipt.key]);
     await expect(resumePassportCertificate({
       wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
     })).rejects.toMatchObject({ name: 'CertificatePending' });
-    expect(calls).toBe(1);
+    expect(auth.fetch).toHaveBeenCalledOnce();
     expect((await collectRecords(next, nextStore, state)).records.pending).toEqual([receipt.key]);
     await importRecords(next, nextStore, 'test', raw, null, () => true);
     expect((await collectRecords(next, nextStore, state)).records.receipts).toEqual([receipt]);
@@ -252,13 +255,17 @@ describe('openLocalStorage', () => {
     const plan = await importRecords(next, nextStore, 'test', mixed.raw, null, () => true, 'preview');
     expect(plan.summary.review).toMatchObject({ skipped: 1, added: 1, paused: 1 });
     expect(await nextStore.getKeyValue(receipt.key)).toBeUndefined();
-    await importRecords(next, nextStore, 'test', mixed.raw, null, () => true, plan.summary.review);
+    device.current = { wallet: next, storage: nextStore };
+    const inspected = await inspectIdentity(mixed.raw, () => true);
+    expect(inspected.review).toMatchObject({ skipped: 1, added: 1, paused: 1 });
+    expect(await nextStore.getKeyValue(receipt.key)).toBe('{"pending":true}');
+    await restoreIdentity(mixed.raw, inspected.review, () => true);
     expect((await listPassportCertificates(next)).map(c => c.serialNumber)).toEqual([localSerial]);
     expect(await nextStore.getKeyValue(receipt.key)).toBe('{"pending":true}');
     await expect(resumePassportCertificate({
       wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
     })).rejects.toMatchObject({ name: 'CertificatePending' });
-    expect(calls).toBe(1);
+    expect(auth.fetch).toHaveBeenCalledOnce();
   });
 
   it('holds a self-signed passport certificate the holder can read back', async () => {
@@ -441,6 +448,150 @@ describe('offline identity files', () => {
     const { raw } = await makeIdentityFile(src.wallet, 'test', records);
     return { ...src, raw, serial, claims, records };
   }
+
+  async function accept(raw: string) {
+    const { review } = await inspectIdentity(raw, () => true);
+    return restoreIdentity(raw, review, () => true);
+  }
+
+  it('exports independent cards and keeps the prior ID guard through another transfer', async () => {
+    const src = await fixture();
+    device.current = src;
+    const file = await makeIdentityFile(src.wallet, 'test', { certificates: [], proof: await signedProof(src.wallet) });
+    await inspectIdentity(file.raw, () => true);
+    const copy = await exportIdentity(() => true);
+    expect(copy.summary).toMatchObject({ count: 1, pending: 1, unfinishedDid: true, expectedDid: digest(file.summary.did!) });
+    expect((await inspectIdentity(src.raw, () => true)).review.kept).toBe(1);
+    await forgetIdentityHints(file.summary.subject);
+    const dst = await phone(src.key);
+    device.current = dst;
+    await accept(copy.raw);
+    await forgetIdentityHints(file.summary.subject);
+    await expect((await didStoreForWallet(dst.wallet)).load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    expect((await exportIdentity(() => true)).summary.expectedDid).toBe(copy.summary.expectedDid);
+    const other = await makeIdentityFile(src.wallet, 'test', { ...src.records, unfinishedDid: true, expectedDid: 'a'.repeat(64) });
+    await expect(inspectIdentity(other.raw, () => true)).rejects.toMatchObject({ reason: 'differentId' });
+    await accept(file.raw);
+    expect((await exportIdentity(() => true)).summary).toMatchObject({ count: 1, pending: 0, networkId: true });
+  });
+
+  it('pauses only the inspected request when the ID is already installed and Done closes review', async () => {
+    const src = await fixture();
+    const proof = await signedProof(src.wallet);
+    const old = await makeIdentityFile(src.wallet, 'test', { ...src.records, proof });
+    const dst = await phone(src.key);
+    const certifier = PrivateKey.fromRandom().toPublicKey().toString();
+    const auth = { fetch: vi.fn(async () => new Response(null, { status: 409, headers: { 'x-bsv-auth-identity-key': certifier } })) };
+    const request = (phone: typeof dst, sod = 'AAAA') => resumePassportCertificate({
+      ...phone, certifier, auth, claims: withDid(certifierClaims(READ), old.summary.did!), url: 'https://cert.example', sod,
+    });
+    await expect(request(src)).rejects.toMatchObject({ name: 'CertificatePending' });
+    const [row] = await src.storage.issuanceReceipts();
+    const partial = await makeIdentityFile(src.wallet, 'test', { ...src.records, proof, pending: [row!.key] });
+    device.current = dst;
+    await accept(old.raw);
+    await inspectIdentity(partial.raw, () => true);
+    expect(await dst.storage.getKeyValue(row!.key)).toBe('{"pending":true}');
+    expect((await currentRecords(dst.wallet)).records.pending).toEqual([row!.key]);
+    await expect(request(dst)).rejects.toMatchObject({ name: 'CertificatePending' });
+    expect(auth.fetch).toHaveBeenCalledOnce();
+    await expect(request(dst, 'BBBB')).rejects.toMatchObject({ name: 'CertificatePending' });
+    expect(auth.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires explicit review and identical claims to reconcile a different pending envelope', async () => {
+    const src = await phone();
+    const proof = await signedProof(src.wallet);
+    const state = await recoverCompletedDid(src.wallet, proof);
+    const issuer = new ProtoWallet(PrivateKey.fromRandom()) as unknown as WalletInterface;
+    const certifier = (await issuer.getPublicKey({ identityKey: true })).publicKey;
+    const subject = (await src.wallet.getPublicKey({ identityKey: true })).publicKey;
+    const auth = signingIssuer(issuer, subject, certifier);
+    const args = { certifier, claims: withDid(certifierClaims(READ), state.did), url: 'https://cert.example', sod: 'AAAA' };
+    const serial = await resumePassportCertificate({ ...src, ...args, auth });
+    vi.spyOn(src.storage, 'didHistory').mockResolvedValue(proof);
+    const { records } = await collectRecords(src.wallet, src.storage, state);
+    const { raw } = await makeIdentityFile(src.wallet, 'test', records);
+    const { key } = records.receipts![0]!;
+    const rejected = { fetch: async () => new Response(null, { status: 409, headers: { 'x-bsv-auth-identity-key': certifier } }) };
+    for (const different of [true, false]) {
+      const dst = await phone(src.key);
+      device.current = dst;
+      const claims = different ? { ...args.claims, surname: 'Other' } : args.claims;
+      await expect(resumePassportCertificate({ ...dst, ...args, claims, auth: rejected })).rejects.toMatchObject({ name: 'CertificatePending' });
+      const original = await dst.storage.getKeyValue(key);
+      if (different) {
+        await expect(inspectIdentity(raw, () => true)).rejects.toMatchObject({ reason: 'conflict' });
+        expect(await dst.storage.getKeyValue(key)).toBe(original);
+        continue;
+      }
+      const { review } = await inspectIdentity(raw, () => true);
+      expect(review.reconciled).toBe(1);
+      expect(review.additions).toEqual([{ serial, issuer: certifier }]);
+      expect(await dst.storage.getKeyValue(key)).toBe(original);
+      await expect(importRecords(dst.wallet, dst.storage, 'test', raw, null, () => true)).rejects.toMatchObject({ reason: 'conflict' });
+      await expect(restoreIdentity(raw, { ...review, token: 'stale' }, () => true)).rejects.toMatchObject({ reason: 'review' });
+      await restoreIdentity(raw, review, () => true);
+      expect(await dst.storage.getKeyValue('assert.resolvedRequest.v1.' + digest(key))).toBe(original);
+      expect(await resumePassportCertificate({ ...dst, ...args, auth })).toBe(serial);
+      expect(auth.fetch).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('allows a smaller backup and explicit completion without waiving ID or issuer checks', async () => {
+    const src = await fixture();
+    await issueSelfSignedPassportCertificate(src.wallet, { ...src.claims, surname: 'Later' });
+    const { records } = await collectRecords(src.wallet, src.storage, null);
+    const first = await makeIdentityFile(src.wallet, 'test', records);
+    const dst = await phone(src.key);
+    device.current = dst;
+    await rememberIntent(first.summary.subject, first.summary, 'setup');
+    await accept(src.raw);
+    const partial = await exportIdentity(() => true);
+    expect(partial.summary).toMatchObject({ count: 1, pending: 1 });
+    expect(partial.summary.missingCards).toHaveLength(1);
+    await expect(finishWithAvailableCards('stale', () => true)).rejects.toMatchObject({ reason: 'review' });
+    await finishWithAvailableCards(partial.summary.digest, () => true);
+    expect(await identityIntent(first.summary.subject)).toBeNull();
+    expect((await exportIdentity(() => true)).summary).toMatchObject({ count: 1, pending: 0 });
+    const next = await phone(src.key);
+    device.current = next;
+    await accept(partial.raw);
+    const key = 'assert.issuance.v1.' + '7a'.repeat(32);
+    const setup = await makeIdentityFile(src.wallet, 'test', { ...records, pending: [key], proof: await signedProof(src.wallet) });
+    await rememberIntent(setup.summary.subject, setup.summary, 'setup');
+    const before = await currentRecords(next.wallet);
+    expect(before.records.missingCards).toHaveLength(1);
+    await finishWithAvailableCards(recordDigest(before.records), () => true);
+    expect(await next.storage.getKeyValue(key)).toBe('{"pending":true}');
+    await expect((await didStoreForWallet(next.wallet)).load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    expect((await exportIdentity(() => true)).summary).toMatchObject({ count: 1, pending: 2, missingCards: [] });
+    await accept(first.raw);
+    expect(await listPassportCertificates(next.wallet)).toHaveLength(2);
+  });
+
+  it('carries removals through re-export without silently deleting an installed card', async () => {
+    const src = await fixture();
+    const held = await phone(src.key);
+    device.current = held;
+    await accept(src.raw);
+    device.current = src;
+    const [row] = await src.storage.findCertificates({ partial: {} });
+    await src.storage.updateCertificate(row!.certificateId, { isDeleted: true });
+    const empty = await exportIdentity(() => true);
+    expect(empty.summary).toMatchObject({ count: 0, removed: 1 });
+    expect(empty.raw.startsWith('ASSERT-IDENTITY-3/')).toBe(true);
+    await expect(readIdentityFile(src.wallet, 'test', empty.raw.replace('IDENTITY-3', 'IDENTITY-2'))).rejects.toThrow();
+    device.current = held;
+    await expect(inspectIdentity(empty.raw, () => true)).rejects.toMatchObject({ reason: 'heldRemoval' });
+    expect(await listPassportCertificates(held.wallet)).toHaveLength(1);
+    device.current = await phone(src.key);
+    await accept(empty.raw);
+    const copy = await exportIdentity(() => true);
+    device.current = await phone(src.key);
+    expect((await accept(copy.raw)).review.removals).toBe(1);
+    await expect(inspectIdentity(src.raw, () => true)).rejects.toMatchObject({ reason: 'removed' });
+  });
 
   it('remembers a prior ID after words-first setup and check-only review, without importing anything', async () => {
     const src = await fixture();

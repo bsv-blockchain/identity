@@ -29,7 +29,7 @@ export function asCertificate(row: TableCertificateX): SavedCertificate {
 // A verified incoming file may supply missing evidence during an explicit
 // repair. Ordinary reads must never infer a new identity from missing rows.
 export async function resolveHistory(wallet: WalletInterface | undefined, db: StorageExpoSQLite, network: Chain,
-  hints: HistoryHints = {}, incoming?: { did?: RestoredDid; proof?: Proof; pending?: string[]; unfinishedDid?: boolean }) {
+  hints: HistoryHints = {}, incoming?: { did?: RestoredDid; proof?: Proof; pending?: string[]; expectedDid?: string; unfinishedDid?: boolean }) {
   const saved = await db.getKeyValue(DID);
   const a = saved ? JSON.parse(saved) : null;
   const b = hints.sealed ? JSON.parse(hints.sealed) : null;
@@ -49,19 +49,23 @@ export async function resolveHistory(wallet: WalletInterface | undefined, db: St
       b.documentTxid && b.documentTxid !== a.documentTxid || b.did && b.did !== a.did ||
       a.stage === b.stage && b.description && b.description !== a.description)) unresolved();
   if (record && record.stage !== 'done') {
-    if (marker?.startsWith('did:') || networkCards.length || receipts.length || hints.intent?.did || imported || incoming?.did ||
+    if (marker?.startsWith('did:') || networkCards.length || receipts.length || hints.intent?.did || imported || incoming?.did || incoming?.expectedDid ||
         !['issuance-pending', 'issuance-signed', 'issuance-sent', 'document-intent', 'document-pending', 'document-signed'].includes(record.stage) ||
         (!saved && (!await db.hasDidActions() || ['issuance-pending', 'document-intent'].includes(record.stage)))) unresolved();
     return { state: record as DidCreationState, saved, imported, marker, unfinished: true };
   }
 
+  const constraints = [hints.intent?.did, marker?.startsWith('pending:') ? marker.split(':')[2] : undefined,
+    incoming?.expectedDid].filter(Boolean);
+  if (new Set(constraints).size > 1) throw new IdentityFileError('differentId');
+  const expectedDid = constraints[0];
   const local = await db.didHistory();
   const proof: Proof | undefined = local ?? (imported ? JSON.parse(imported) : incoming?.proof);
   if (!proof) {
-    if (record || imported || networkCards.length || marker?.startsWith('did:') || hints.intent?.did) unresolved();
+    if (record || imported || networkCards.length || marker?.startsWith('did:')) unresolved();
     const unfinished = !!(prior || incoming?.unfinishedDid || incoming?.pending?.length);
     if (unfinished && !incoming && !hints.allowPartial) unresolved();
-    return { state: null, saved, imported, marker, unfinished };
+    return { state: null, saved, imported, marker, unfinished, expectedDid };
   }
   if (!wallet) unresolved();
   const state = await recoverCompletedDid(wallet, proof).catch(unresolved);
@@ -72,7 +76,7 @@ export async function resolveHistory(wallet: WalletInterface | undefined, db: St
   }
   if (local && imported && !agrees(await recoverCompletedDid(wallet, JSON.parse(imported)).catch(unresolved))) unresolved();
   if ((a && !agrees(a)) || (b?.stage === 'done' && !agrees(b))) unresolved();
-  if ((hints.intent?.did && hints.intent.did !== digest(state.did)) || (incoming?.did && !agrees(incoming.did))) {
+  if ((expectedDid && expectedDid !== digest(state.did)) || (incoming?.did && !agrees(incoming.did))) {
     throw new IdentityFileError('differentId');
   }
   // For repairs, the full proposed union is checked before any writes.

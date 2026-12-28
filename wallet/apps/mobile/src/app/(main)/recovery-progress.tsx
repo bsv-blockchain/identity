@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { BadgeCheck, CircleCheck, IdCard, KeyRound, LifeBuoy, ShieldAlert, ShieldQuestion, Smartphone, TriangleAlert, UsersRound } from '@/components/icons';
-import { Body, Spinner, TextButton } from '@/components/ui';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { Body, Button, Spinner, TextButton } from '@/components/ui';
 import { Group } from '@/components/Group';
 import { useBackupStatus } from '@/platform/backupGate';
-import { currentRecords } from '@/platform/identityBackup';
+import { currentRecords, finishWithAvailableCards } from '@/platform/identityBackup';
 import { identityIntent, lastCopy, lastInspection } from '@/platform/identityIntent';
 import { withWalletSession } from '@/platform/wallet';
 import { recordDigest } from '@/recovery/identityFile';
@@ -18,14 +19,20 @@ async function readProgress() {
     try {
       const { records, localId, did } = await currentRecords(wallet);
       const copy = await lastCopy(subject);
-      const partial = records.unfinishedDid || !!records.pending?.length;
+      const missing = records.missingCards?.length ?? 0;
+      const unresolved = records.unfinishedDid || !!records.pending?.length;
+      const partial = unresolved || missing > 0;
+      const expected = recordDigest(records);
       let backup = 'Save or check a file';
       if (partial) backup = 'Incomplete';
-      else if (copy) backup = copy.digest === recordDigest(records)
+      else if (copy) backup = copy.digest === expected
         ? 'Matches file created on ' + new Date(copy.created).toLocaleDateString() : 'Update needed';
-      else if (!did && !records.certificates.length) backup = 'No records on this phone';
+      else if (!did && !records.certificates.length && !records.removed?.length) backup = 'No records on this phone';
       else if (await lastInspection(subject)) backup = 'Checked file differs · Review records';
-      return { resume, backup, details: { localId, networkId: !!did, count: records.certificates.length, partial } };
+      return { resume, backup, details: {
+        missing, expected, unresolved, localId, networkId: !!did, count: records.certificates.length,
+        canExport: !!(did || records.certificates.length || records.removed?.length),
+      } };
     } catch { return { resume, backup: 'Records need a check' }; }
   });
 }
@@ -33,11 +40,18 @@ async function readProgress() {
 export default function RecoveryProgress() {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof readProgress>> | 'locked'>();
   const [checking, setChecking] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const running = useRef(false);
+  const session = usePrivateScreen(() => { setConfirm(false); setError(false); });
   const backup = useBackupStatus();
   const [retry, setRetry] = useState(0);
   useFocusEffect(useCallback(() => {
     let active = true;
     setStatus(undefined);
+    setConfirm(false);
+    setError(false);
     readProgress().then(value => { if (active) setStatus(value); }, () => { if (active) setStatus('locked'); });
     return () => { active = false; };
     // Refresh on demand as well as when returning from another screen.
@@ -45,13 +59,38 @@ export default function RecoveryProgress() {
   }, [retry]));
   const progress = typeof status === 'object' ? status : undefined;
   const checked = progress?.details;
+  async function finish() {
+    if (!checked?.missing || !confirm || running.current) return;
+    const active = session();
+    running.current = true;
+    setBusy(true);
+    setError(false);
+    try {
+      await finishWithAvailableCards(checked.expected, active);
+      if (active()) setRetry(n => n + 1);
+    } catch {
+      if (active()) setError(true);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
   const openFile = () => router.push('/identity-file');
   return (
     <RecoveryPage title="Recovery"
       body="Your 24 words recover your wallet key. Keep a separate encrypted file for your ID and certificates.">
       {progress?.resume && <Group>
-        <Choice icon={TriangleAlert} title="Finish restoring your ID" detail="Open your matching file to review the missing records." onPress={openFile} />
+        <Choice icon={TriangleAlert} title={checked?.missing ? 'Finish restoring your certificates' : 'Finish restoring your ID'} detail="Open your matching file to review the missing records." onPress={openFile} />
       </Group>}
+      {!!checked?.missing && <View className="gap-3 rounded-3xl bg-card p-5" accessibilityLiveRegion="polite">
+        <Body>{checked.missing} {checked.missing === 1 ? 'certificate is' : 'certificates are'} still missing.{checked.canExport ? ' You can save a partial backup now.' : ''}</Body>
+        {confirm ? <>
+          <Body>Clear the reminder for missing certificates? Nothing will be deleted. You can still add them later. ID and issuer checks stay in place.</Body>
+          {error && <Body tone="error">Couldn’t confirm this change. Check your records again and unlock to retry.</Body>}
+          <Button label={checked.count ? 'Keep these certificates' : 'Clear certificate reminder'} busy={busy} onPress={() => void finish()} />
+          <Button label="Keep looking" disabled={busy} variant="secondary" onPress={() => { setConfirm(false); setError(false); }} />
+        </> : <TextButton label="Finish with available certificates" onPress={() => setConfirm(true)} />}
+      </View>}
       {status === 'locked' ? <Group>
         <Choice icon={LifeBuoy} title="Wallet check paused" detail="Get help unlocking this wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
       </Group> : <Group>
@@ -78,8 +117,8 @@ export default function RecoveryProgress() {
       </Group>
       {!status ? <Spinner /> : progress && <View className="gap-5 rounded-3xl bg-card p-5" accessibilityLiveRegion="polite">
         <Tip icon={CircleCheck} title="Wallet key and storage opened" body="Keep any working copy until you’ve confirmed access everywhere." />
-        {(!checked || checked.partial) && <Tip icon={TriangleAlert} title="Some records are incomplete"
-          body="Keep your original phone. Check the original request with your issuer before creating another ID." />}
+        {(!checked || checked.unresolved) && <Tip icon={TriangleAlert} title="Some records are incomplete"
+          body="Keep your original phone. Open the file with your completed ID or check the original request with your issuer." />}
         {checked && <>
           <Tip icon={checked.networkId || checked.localId ? CircleCheck : ShieldQuestion}
             title={checked.networkId ? 'Digital ID records match' : checked.localId ? 'Local ID matches' : 'No ID records found'}

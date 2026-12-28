@@ -336,6 +336,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
         primary={{ label: repair ? 'Repair wallet' : result === 'match' ? 'Open this wallet' : 'Restore wallet key', onPress: () => restore(), busy }}
         secondary={{ label: 'Try other words', disabled: busy, onPress: clear }}>
         <Identity label="Identity key" identity={preview.key} />
+        {!!preview.file?.removed && <Body>This file includes removal history. Restore it before opening older copies to keep removed certificates out.</Body>}
         {!!preview.file?.pending && <Body tone="error">This file is incomplete. Keep the original phone and any newer copies.</Body>}
         {preview.file && result === 'unverified' && (comparison === 'match'
           ? <Body>Both phones match.</Body>
