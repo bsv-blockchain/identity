@@ -287,9 +287,9 @@ export default function SettingsScreen() {
         title={DELETE_COPY.title}
         body={DELETE_COPY.body}
       >
-        {backup === 'restored' && <Body tone="muted">Restoring this key didn’t check that you still have a backup. Check your saved words before deleting.</Body>}
+        {backup === 'restored' && <Body tone="muted">Check your written words before you delete. Restoring didn’t check your paper copy.</Body>}
         {backedUp === false && (
-          <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
+          <StatusCard status="warning" title="This wallet isn't backed up" text="Save your 24 words first. Without them, you might lose this wallet for good." />
         )}
         {helper && <Body tone="error">This also removes any trial helper key. Tell the person you help before deleting it.</Body>}
         <TextButton label="Check my backup" onPress={() => { setConfirming(false); router.push('/check-backup'); }} />

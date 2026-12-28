@@ -76,7 +76,7 @@ export default function Did() {
   if (read === null || sponsored === null) {
     return (
       <Screen>
-        <Title>Your DID</Title>
+        <Title>Your digital ID</Title>
         <Body>This step needs a verified passport read.</Body>
         <TextButton label="Back to home" onPress={exitFlow} />
       </Screen>
@@ -87,8 +87,8 @@ export default function Did() {
     return (
       <Screen>
         <Title>Have you had a digital ID before?</Title>
-        <Body>We can’t confirm this wallet’s history. There’s no digital ID record on this phone. Creating another ID won’t bring an existing one back.</Body>
-        <Body tone="muted">If you had an ID or aren’t sure, stop here. Check your old phone or contact your issuer before continuing.</Body>
+        <Body>There’s no digital ID on this phone. We can’t tell if you had one before. A new ID won’t bring it back.</Body>
+        <Body tone="muted">Had an ID or aren’t sure? Stop here. Check your old phone or ask your issuer first.</Body>
         <Button label="Back to home" onPress={exitFlow} />
         <TextButton label="This is my first digital ID" onPress={() => { setCheckHistory(false); setFirstId(true); }} />
       </Screen>
@@ -98,9 +98,9 @@ export default function Did() {
   return (
     <Screen>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Your DID</Title>
+      <Title>Your digital ID</Title>
       {did === null && error === null && (
-        <StatusCard status="working" title="Creating your DID" text="Your wallet is submitting your DID. This can take a minute." />
+        <StatusCard status="working" title="Creating your digital ID" text="Your wallet is sending your ID to the network. This can take a minute." />
       )}
       {error !== null && (
         <>
@@ -118,7 +118,7 @@ export default function Did() {
       )}
       {did !== null && (
         <>
-          <StatusCard status="pass" title="DID submitted" text="Network confirmation may still be pending. Next, the verification service checks your passport certificate request." />
+          <StatusCard status="pass" title="Digital ID sent" text="The network may still be confirming your ID. Next, the service checks your passport certificate request." />
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} />
           <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />
         </>

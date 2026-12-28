@@ -72,8 +72,9 @@ function Trial() {
   }
   const common = { practice: true, back: reset };
   if (stage.page === 'home') return (
-    <RecoveryPage title="Try an assisted recovery" practice
-      body="This trial creates a disposable key. You’ll need a separate sample card file and either of two helpers. Your real wallet still needs its 24 words.">
+    <RecoveryPage title="Try assisted recovery" practice
+      info={{ title: 'What will I need?', body: 'Meet two people with their own phones. Save the trial card file somewhere you can reach without this phone. You need that file and either helper to get the test key back.' }}
+      body="Try a test key with two helpers. Your real wallet still needs its 24 words.">
       {error && <Body tone="error">{error}</Body>}
       {busy ? <Body>Checking…</Body> : <>
         <Group title="My trial">
@@ -88,7 +89,7 @@ function Trial() {
           }, true)} />
         </Group>
         <Group title="I’m helping">
-          <Choice icon={HandHeart} title="Show my helper code" detail="Keep a disposable helper key on this phone" onPress={() => void run(async live => {
+          <Choice icon={HandHeart} title="Show my helper code" detail="Save a test key on this phone" onPress={() => void run(async live => {
             await appLevelCheck('Set up this trial helper');
             const saved = await getState(TRIAL_HELPER);
             const token = saved ?? newHelper();
@@ -152,7 +153,7 @@ function Trial() {
     </RecoveryPage>
   );
   if (stage.page === 'choose') return (
-    <RecoveryPage {...common} title="Who is here?" body="Either person you enrolled can help. Your card stays on this phone.">
+    <RecoveryPage {...common} title="Who is here?" body="Choose either of your two helpers. Your card stays on this phone.">
       <Group>{([0, 1] as const).map(index => <Choice key={index} icon={Smartphone} title={index ? 'Second helper' : 'First helper'}
         onPress={() => void run(async () => {
           const next = beginTrial(stage.card, index, Date.now());

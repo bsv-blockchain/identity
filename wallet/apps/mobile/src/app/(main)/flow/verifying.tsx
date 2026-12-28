@@ -118,7 +118,7 @@ export default function Verifying() {
           {failure.option && failure.read === read && <>
             <Body>{failure.option === 'existing'
               ? 'Your digital ID is already on this phone. You can use it without paying to create another ID.'
-              : 'Creating or finishing a digital ID can use your wallet balance for network fees and lock 1 satoshi in the ID. Fees vary. Sponsorship may never arrive.'}</Body>
+              : 'Your wallet may pay network fees and lock 1 satoshi in your ID. Fees vary. You can wait, but a sponsor may never pay.'}</Body>
             <Button label={failure.option === 'existing' ? 'Use existing digital ID' : review ? 'Use my balance and continue' : 'Review wallet fees'}
               onPress={() => {
                 if (getFlow().read !== failure.read) return;
@@ -126,7 +126,7 @@ export default function Verifying() {
                 setFlow({ sponsored: false, did: failure.existing ?? null });
                 router.replace('/flow/did');
               }} />
-            {review && <Body tone="muted">Continue only if you agree to pay from this wallet. You can wait for sponsorship instead.</Body>}
+            {review && <Body tone="muted">Continue only if you agree to pay from this wallet.</Body>}
           </>}
           {failure.retry === 'verify' && (
             <Button variant={failure.option ? 'secondary' : 'primary'}

@@ -12,7 +12,7 @@ import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
 
 /**
- * After the introduction ("Get started" or "Skip for now"): the wallet is made here, on this
+ * After the introduction ("Create my wallet" or "Skip to wallet setup"): the wallet is made here, on this
  * phone, and home opens. The recovery phrase is not shown now; home's "Finish setting up" and
  * Settings ask for it, and scanning a passport waits for it (src/backup). The phone's own check
  * protects the new key, so its prompt may show while this runs.

@@ -11,8 +11,8 @@ export function PhraseWarning({ restoring = false }: { restoring?: boolean }) {
       <TriangleAlert className="text-foreground" size={18} />
       <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-footnote text-foreground">
         {restoring
-          ? 'Only type your recovery phrase here, in the Assert app. Assert never asks for it on a website, by email or on the phone.'
-          : "Assert never asks for these words. Don't type them into a website or tell them to anyone, even someone who says they're from Assert."}
+          ? 'Only type your words here in Assert. Never share them on a website, by email or on a call.'
+          : 'Never type these words on a website or tell anyone, even someone who says they work for Assert.'}
       </Text>
     </View>
   );

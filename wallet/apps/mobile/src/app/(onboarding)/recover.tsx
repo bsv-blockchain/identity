@@ -1,6 +1,7 @@
+import { pilotEnabled } from '@/config';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text } from 'react-native';
+import { backupInfo } from '@/recovery/topics';
 import { Group } from '@/components/Group';
 import { IdCard, HandHeart, KeyRound, LifeBuoy, ShieldAlert, Smartphone, UsersRound } from '@/components/icons';
 import { Choice, RecoveryPage } from '@/recovery/RecoveryUI';
@@ -31,48 +32,44 @@ export default function Recover() {
     }, [attempt])
   );
   return (
-    <RecoveryPage title="Get back into Assert" body="What do you still have?">
+    <RecoveryPage title="Get back into Assert" info={backupInfo}
+      body={present ? 'There’s a wallet here. You can check your words without changing it.' : 'What do you still have?'}>
       <Group>
         <Choice
           icon={Smartphone}
           title="My old phone"
-          detail="Move your key and saved identity records."
           onPress={() => router.push('/(onboarding)/old-phone')}
         />
         <Choice
           icon={KeyRound}
           title="My 24 words"
-          detail="Restore your wallet key on this phone."
           onPress={() => router.push('/(onboarding)/restore')}
         />
-        <Choice icon={IdCard} title="My identity file and 24 words" detail="Check the file before restoring your key" onPress={() => router.push('/(onboarding)/restore-file')} />
+        <Choice icon={IdCard} title="My identity file and 24 words" onPress={() => router.push('/(onboarding)/restore-file')} />
         <Choice icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
         {failed && <Choice icon={ShieldAlert} title="Retry wallet check" detail="We couldn’t verify this phone. Keep Assert installed." onPress={() => setAttempt(n => n + 1)} />}
         {present === false && (
           <Choice
             icon={LifeBuoy}
             title="I’ve lost everything"
-            detail="See what you can recover and start fresh."
             onPress={() => router.push('/(onboarding)/start-over')}
           />
         )}
       </Group>
-      <Group title="Practice with sample data" footer="Recovery contacts can’t restore a real wallet yet.">
+      <Group>
+        <Choice icon={KeyRound} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
+        <Choice icon={ShieldAlert} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
+      </Group>
+      {pilotEnabled() && <Group>
+        <Choice icon={UsersRound} title="Test wallet recovery" detail="Pilot · Test wallets only" onPress={() => router.push('/(onboarding)/assisted-pilot')} />
+      </Group>}
+      <Group title="Practice only" footer="Practice contacts can’t open your wallet.">
         <Choice icon={UsersRound} title="Try recovery contacts" onPress={() => router.push('/(onboarding)/contacts')} />
         <Choice
           icon={HandHeart}
           title="Help someone"
           onPress={() => router.push({ pathname: '/(onboarding)/contacts', params: { mode: 'help' } })}
         />
-      </Group>
-      {present === true && (
-        <Text className="text-footnote text-muted-foreground">
-          There’s already a wallet here. You can check your words without changing it.
-        </Text>
-      )}
-      <Group>
-        <Choice icon={KeyRound} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
-        <Choice icon={ShieldAlert} title="My phone was stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
     </RecoveryPage>
   );

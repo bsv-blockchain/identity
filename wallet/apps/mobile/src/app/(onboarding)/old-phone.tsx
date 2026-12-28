@@ -1,30 +1,27 @@
 import { router } from 'expo-router';
+import { Group } from '@/components/Group';
+import { InfoButton } from '@/components/InfoButton';
 import { CheckCheck, KeyRound, Smartphone } from '@/components/icons';
-import { RecoveryPage, Tip } from '@/recovery/RecoveryUI';
+import { RecoveryArt } from '@/recovery/RecoveryArt';
+import { RecoveryPage } from '@/recovery/RecoveryUI';
 
 export default function OldPhone() {
   return (
-    <RecoveryPage
-      title="From your old phone"
-      body="Save an encrypted identity file from the old phone first. With your 24 words you can restore its ID records and certificates here."
+    <RecoveryPage guide
+      title="Use your old phone"
+      art={<RecoveryArt scene="phones" />}
+      body="Keep your old phone until your ID, cards and accounts work here."
       primary={{ label: 'Choose identity file', onPress: () => router.push('/(onboarding)/restore-file') }}
       secondary={{ label: 'Use only my 24 words', onPress: () => router.push('/(onboarding)/restore') }}
     >
-      <Tip
-        icon={Smartphone}
-        title="Open Assert on your old phone"
-        body="Go to Settings → Recovery → Move to a new phone. Save the file where you can reach it from this phone."
-      />
-      <Tip
-        icon={KeyRound}
-        title="Write down your words in private"
-        body="Enter them here in order. Never send them by message or take a screenshot."
-      />
-      <Tip
-        icon={CheckCheck}
-        title="Compare the identity keys"
-        body="Check the key shown here against the old phone before you restore. Keep the old phone until you’ve checked your certificates and accounts."
-      />
+      <Group inset={46}>
+        <InfoButton rowIcon={Smartphone} title="Save your identity file"
+          body="On your old phone, open Assert. Go to Settings → Recovery → Move to a new phone. Save the file where you can open it here." />
+        <InfoButton rowIcon={KeyRound} title="Find your 24 words"
+          body="Your words bring back the wallet key. You also need the file for your ID and cards. Write the words down in private. Never send them or take a screenshot." />
+        <InfoButton rowIcon={CheckCheck} title="Check both phones match"
+          body="On the old phone, tap Show comparison code. Scan it with this phone, or compare every group of letters and numbers by hand. Stop if any group is different." />
+      </Group>
     </RecoveryPage>
   );
 }

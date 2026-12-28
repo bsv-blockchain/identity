@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import { BookOpenCheck } from './icons';
+import { BookOpenCheck } from '../icons';
 
 /** Port of prototype/components/brand/assert-logo.tsx: a blue tile with the mark, then the wordmark. */
 export function AssertLogo() {

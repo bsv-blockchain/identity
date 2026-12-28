@@ -15,9 +15,11 @@ import {
   backupReference, recoveryIdentity, replacementEnabled, restoreReference,
   restoreWallet, resumeRecovery, type Reference,
 } from '@/platform/wallet';
+import { checkedWords } from '../platform/identityIntent';
 import { chain } from '@/config';
 import { ConsentRequired } from '@/platform/keyVault';
 import { compareCode } from './comparison';
+import { backupInfo } from './topics';
 import { PracticeScanner } from './PracticeVisuals';
 import { RecoveryPending } from '@/platform/recoveryJournal';
 
@@ -140,6 +142,8 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       if (!active()) return;
       const expected = checkOnly ? { identity: reference!, generation: null } : await restoreReference(normalized);
       if (!active()) return;
+      if (checkOnly && expected.identity === key) await checkedWords(key).catch(() => undefined);
+      if (!active()) return;
       if (checkOnly || expected.identity === 'unknown') setPhrase('');
       setPreview({ key, expected, file });
     });
@@ -177,7 +181,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     {error && <Body tone="error">{error}</Body>}
     {busy && (slow || pending) && <>
       <TextButton label={help ? 'Hide help' : 'Taking too long?'} onPress={() => setHelp(v => !v)} />
-      {help && <Body tone="muted">Finish any phone unlock prompt. If nothing changes, close and reopen Assert to check saved progress. Keep the app installed and your backup safe. Don’t start a second restore.</Body>}
+      {help && <Body tone="muted">Finish unlocking your phone. Still stuck? Close and reopen Assert. Keep it installed and keep your backup safe. Don’t start a second restore.</Body>}
     </>}
   </>;
   if (consent && preview) return (
@@ -185,7 +189,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       body={DEGRADED_COPY}
       primary={{ label: 'Use screen lock', busy, onPress: () => restore(true) }}
       secondary={{ label: 'Cancel', disabled: busy, onPress: clear }}>
-      <Body tone="muted">For stronger protection, enroll a supported fingerprint or use another trusted phone.</Body>
+      <Body tone="muted">For more protection, set up fingerprint unlock if available, or use another trusted phone.</Body>
       {timeout}
       {failure}
     </OnboardingStep>
@@ -205,8 +209,9 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (finished) return (
-    <OnboardingStep icon={ShieldCheck} back={false} title="Wallet storage opened"
-      body="Your key works on this phone. Keep your old phone until you finish these checks."
+    <OnboardingStep icon={ShieldCheck} back={false} title="Your wallet opens here"
+      info={backupInfo}
+      body="Keep your old phone until you finish these checks. Other copies of your key still work. Lock a lost phone remotely."
       primary={{ label: identityFile ? 'Review identity file' : 'Check recovery progress', onPress: async () => {
         if (identityFile) {
           (await import('./filePicker')).offerFile(identityFile);
@@ -219,15 +224,15 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       } }}
       secondary={{ label: 'Open my wallet', onPress: home }}>
       {identityFile && <Body>Your file is checked. Review and add its records next.</Body>}
-      <Body>1. Check your digital ID and certificates. Ask the issuer about anything missing.</Body>
-      <Body>2. Check access to each service. Other copies of your key still work. Lock a lost phone remotely.</Body>
-      <Body>3. Check your written backup in Settings. Practice contacts can’t restore your key.</Body>
+      <Body>1. Check your ID and certificates. Ask the issuer if anything is missing.</Body>
+      <Body>2. Try signing in to each account.</Body>
+      <Body>3. Check your 24 words in Settings. Practice contacts can’t restore your key.</Body>
     </OnboardingStep>
   );
 
   if (checkOnly && !reference) return (
     <OnboardingStep icon={ShieldCheck} back={!busy} title="Check my backup"
-      body="Unlock this wallet, then enter the 24 words you saved. Assert compares them on this phone. Your wallet and backup status stay unchanged."
+      body="Unlock your wallet and enter your 24 words. Assert checks them here and remembers the date."
       primary={{ label: 'Unlock to check', busy, onPress: () => void attempt(async active => {
         const key = await backupReference();
         if (active()) setReference(key);
@@ -242,12 +247,12 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     const match = result === 'match';
     return (
       <OnboardingStep icon={match ? ShieldCheck : ShieldAlert} back={false}
-        title={match ? 'Your backup matches' : 'These words open a different wallet'}
-        body={match ? 'These words recover this wallet key. Keep them private and offline. Certificates and digital ID records are stored separately.'
+        title={match ? 'All 24 words match' : 'These words open a different wallet'}
+        body={match ? 'These words open this wallet. Keep them private and offline. Save your ID and certificates separately.'
           : 'These are valid words, but they don’t recover this wallet. Keep both backups and check which one belongs to this phone.'}
-        primary={{ label: match ? 'Done' : 'Check another backup', onPress: match ? () => router.back() : clear }}
-        secondary={match ? undefined : { label: 'Done', onPress: () => router.back() }}>
-        <Body tone="muted">Your wallet and backup status haven’t changed.</Body>
+        primary={{ label: match ? 'Check my identity file' : 'Check another backup', onPress: match ? () => router.replace('/identity-file') : clear }}
+        secondary={{ label: 'Done', onPress: () => router.back() }}>
+        <Body tone="muted">This check doesn’t change your wallet or save your words.</Body>
       </OnboardingStep>
     );
   }
@@ -259,7 +264,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       <OnboardingStep icon={ShieldAlert} back={false}
         title={confirm ? 'Replace this wallet?' : result === 'unknown' ? 'Can’t verify this phone’s wallet' : 'These words open a different wallet'}
         body={confirm ? 'You’ll lose access here to the current wallet. Its photo, digital ID record and pending payment details will be removed. Its encrypted database stays here. You’ll need its own words to open it again.'
-          : 'Keep this wallet on your phone. Check that you picked the right backup, or restore these words on another trusted phone.'}
+          : 'Keep this wallet here. Check your backup or try these words on another trusted phone.'}
         primary={{ label: confirm ? 'Keep current wallet' : 'Try other words', onPress: clear, disabled: busy }}
         secondary={canSwitch ? { label: confirm ? 'I saved the old words. Replace wallet' : 'Review replacement',
           tone: 'destructive', disabled: busy, onPress: confirm ? () => restore() : () => setConfirm(true) } : undefined}>
@@ -297,7 +302,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
 
   if (preview && result === 'unverified' && (!preview.file || !!comparison) && !review && comparison !== 'match') return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Check your wallet"
-      body="These words are valid. This phone can’t tell if they’re for the wallet you meant to restore. Compare with your old phone if you still have it."
+      body="These words work, but they might open a different wallet. Compare with your old phone if you can."
       primary={{ label: 'Scan old phone', onPress: () => setScanning(true) }}
       secondary={{ label: 'Continue without scanning', onPress: () => setReview(true) }}>
       {timeout}
@@ -312,7 +317,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
 
   if (preview?.expected.repair === 'empty' || preview?.expected.repair === 'committed-empty') return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Your local records are missing"
-      body="These words match your key, but this phone no longer has its wallet database. Check your old phone or another copy first. An empty wallet won’t recover certificates, payment history or a digital ID."
+      body="Your words match, but the records are missing. Check your old phone or a backup first. An empty wallet won’t bring back your ID, certificates or payment history."
       primary={{ label: 'Keep looking for my records', disabled: busy, onPress: clear }}
       secondary={{ label: 'Use my key with empty records', disabled: busy, onPress: () => restore() }}>
       {timeout}
@@ -327,25 +332,25 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       <OnboardingStep icon={unverified ? ShieldAlert : ShieldCheck} back={false}
         title={preview.file ? 'Your file and words match' : unverified ? 'Use this unverified wallet?' : comparison === 'match' ? 'Both phones match'
           : repair === 'files' || repair === 'marker' ? 'Saved records match' : repair ? 'Finish setup' : 'These words match'}
-        body={preview.file ? 'File from ' + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. Check this is your wallet. Switching later requires removing it from this phone. You’ll review the records separately.'
-          : unverified ? 'A different valid backup opens a separate wallet. Once this phone is set up, you can’t switch here without removing its wallet. Check your written backup first.'
-          : repair === 'files' || repair === 'marker' ? 'Your words opened a copy of the local wallet database. Unlock your device to reconnect it. Ask issuers which credentials are still valid.'
+        body={preview.file ? 'File from ' + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. Check this is your wallet. To switch later, you’ll have to remove it from this phone. Review the records next.'
+          : unverified ? 'The wrong backup can open a different wallet. To switch later, you’ll have to remove this wallet. Check your written words first.'
+          : repair === 'files' || repair === 'marker' ? 'Your words opened the saved wallet on this phone. Unlock to use it again. Ask each issuer which cards still work.'
           : repair ? 'Your words match the wallet selected during setup. Unlock your device to finish the repair.'
-          : comparison === 'match' ? 'The code on your old phone matches the full identity key from these words.'
+          : comparison === 'match' ? 'Your old phone and these words point to the same wallet.'
           : 'We’ll check your saved key. If it can’t be read, we’ll use your words to restore the same key.'}
         primary={{ label: repair ? 'Repair wallet' : result === 'match' ? 'Open this wallet' : 'Restore wallet key', onPress: () => restore(), busy }}
         secondary={{ label: 'Try other words', disabled: busy, onPress: clear }}>
         <Identity label="Identity key" identity={preview.key} />
-        {!!preview.file?.removed && <Body>This file includes removal history. Restore it before opening older copies to keep removed certificates out.</Body>}
+        {!!preview.file?.removed && <Body>This file lists removed cards. You’ll review any that are still on this phone.</Body>}
         {!!preview.file?.pending && <Body tone="error">This file is incomplete. Keep the original phone and any newer copies.</Body>}
         {preview.file && result === 'unverified' && (comparison === 'match'
           ? <Body>Both phones match.</Body>
           : <>
-            <Body>Old phone not compared. A different set of matching words and records can open another wallet.</Body>
+            <Body>You haven’t checked your old phone. A matching file and words could still open a different wallet.</Body>
             <TextButton label="Compare with old phone" disabled={busy} onPress={() => setScanning(true)} />
           </>)}
         {unverified && <TextButton label="Compare with old phone" disabled={busy} onPress={() => setReview(false)} />}
-        <Body tone="muted">Your words restore the key. Use an encrypted identity file to bring back saved ID records and certificates.</Body>
+        {!preview.file && <Body tone="muted">Your words bring back the key. Use an identity file for your ID and certificates.</Body>}
         {timeout}
         {failure}
       </OnboardingStep>
@@ -354,7 +359,8 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
 
   return (
     <OnboardingStep icon={LifeBuoy} back={!busy} title={checkOnly ? 'Check my backup' : 'Restore your wallet'}
-      body="Enter your 24 words in order, separated by spaces. Use a trusted device and keyboard in private. Assert holds the words and key in app memory during recovery."
+      body="Enter your 24 words in order, with a space between each one. Use a phone and keyboard you trust, in private."
+      info={{ title: 'What happens to my words?', body: 'Assert holds your words and key in memory during the check. The timer clears your entry. You can ask for more time before it runs out.' }}
       primary={{ label: 'Check my words', onPress: check, busy, disabled: count !== 24 }}>
       <Field label={'Recovery phrase · ' + count + ' of 24 words'} accessibilityLabel={'Recovery phrase, ' + count + ' of 24 words'}
         value={busy ? '' : phrase} editable={!busy} onChangeText={v => { if (busy) return; extend(); setPhrase(v); setError(undefined); }}

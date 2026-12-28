@@ -1,3 +1,5 @@
+import { homeCheck } from '@/platform/automaticBackup';
+import { advice } from '@/recovery/readiness';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -39,6 +41,7 @@ const TestPassportSheet: ((p: { open: boolean; onClose: () => void }) => React.J
  * Certificate fields are decrypted here for the card and held in component state only.
  */
 export default function Home() {
+  const [prompt, setPrompt] = useState<keyof typeof advice>();
   const [resume, setResume] = useState(false);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -90,6 +93,18 @@ export default function Home() {
     }
     return () => { live = false; };
   }, [identityKey]));
+
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    setPrompt(undefined);
+    if (identityKey && held && backedUp && !error) {
+      void homeCheck(identityKey, () => live).then(
+        step => { if (live) setPrompt(step); },
+        () => { if (live) setPrompt('incomplete'); }
+      );
+    }
+    return () => { live = false; };
+  }, [identityKey, held, backedUp, error]));
 
   // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
   useFocusEffect(
@@ -165,6 +180,8 @@ export default function Home() {
 
         {ready && (current === null ? <SampleIdentityCard /> : <IdentityCard card={current.card} photo={current.photo} />)}
 
+        {ready && !resume && prompt && prompt !== 'current' && <Button variant="secondary" label={advice[prompt]}
+          onPress={() => router.push(prompt === 'folder' ? '/automatic-copies' : '/recovery-progress')} />}
         {ready && <SetupChecklist backedUp={backedUp === true} scanned={current !== null} onBackUp={() => backUp(null)} onScan={scan} />}
 
         {ready && (
@@ -204,7 +221,7 @@ export default function Home() {
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
-                    {card.document} certificate{card.issuerUnchecked ? ', issuer unchecked' : card.selfSigned ? ', self-signed' : ''}
+                    {card.document} certificate{card.warning ? ', ' + card.warning : card.issuerUnchecked ? ', issuer unchecked' : card.selfSigned ? ', self-signed' : ''}
                   </Text>
                   <Text className="text-caption text-muted-foreground" numberOfLines={1}>
                     {shortSerial(serial)}

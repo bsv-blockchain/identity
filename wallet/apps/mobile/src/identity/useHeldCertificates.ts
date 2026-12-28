@@ -1,3 +1,5 @@
+import { issuerWarnings } from '@/platform/identityIntent';
+import { digest } from '@/recovery/identityFile';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
@@ -23,9 +25,13 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
       withWalletSession(async wallet => {
         const out: Held[] = [];
         const known = await knownCertifierKeys().catch(() => []);
-        for (const c of await listPassportCertificates(wallet)) {
+        const certs = await listPassportCertificates(wallet);
+        const warnings = certs[0] ? await issuerWarnings(certs[0].subject).catch(() => undefined) : undefined;
+        for (const c of certs) {
           const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
-          out.push({ serial: c.serialNumber, card: heldCard(fields, c, known), photo: null });
+          const card = heldCard(fields, c, known);
+          const warning = warnings?.[digest(c.serialNumber)];
+          out.push({ serial: c.serialNumber, card: warning ? { ...card, warning, issuerUnchecked: true } : card, photo: null });
         }
         const last = out[out.length - 1];
         // Only while the holder keeps the photo on: a photo left behind by a failed removal never shows.

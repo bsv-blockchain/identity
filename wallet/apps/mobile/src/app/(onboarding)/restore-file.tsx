@@ -1,7 +1,11 @@
 import { useState } from 'react';
+import { RecoveryArt } from '@/recovery/RecoveryArt';
+import { fileInfo } from '@/recovery/topics';
 import { Body } from '@/components/ui';
-import { KeyRound, ShieldCheck } from '@/components/icons';
-import { RecoveryPage, Tip } from '@/recovery/RecoveryUI';
+import { InfoButton } from '@/components/InfoButton';
+import { Group } from '@/components/Group';
+import { IdCard, ShieldCheck } from '@/components/icons';
+import { RecoveryPage } from '@/recovery/RecoveryUI';
 import { PhraseEntry } from '@/recovery/PhraseEntry';
 import { chooseIdentityFile, fileMessage } from '@/recovery/filePicker';
 
@@ -11,8 +15,8 @@ export default function RestoreFile() {
   const [busy, setBusy] = useState(false);
   if (file) return <PhraseEntry checkOnly={false} identityFile={file} />;
   return (
-    <RecoveryPage title="Restore with an identity file"
-      body="Choose the encrypted file you saved from Assert. Then enter your 24 words here in private."
+    <RecoveryPage guide title="Use your identity file" art={<RecoveryArt scene="file" />}
+      body="Choose your saved file, then enter your 24 words in private. You need both to get your ID and cards back."
       primary={{ label: 'Choose identity file', busy, onPress: async () => {
         setBusy(true);
         setError(undefined);
@@ -20,8 +24,11 @@ export default function RestoreFile() {
         catch (e) { setError(fileMessage(e)); }
         finally { setBusy(false); }
       } }}>
-      <Tip icon={KeyRound} title="You need both" body="The file holds identity records. Only your words can restore your wallet key." />
-      <Tip icon={ShieldCheck} title="Check before restoring" body="Assert checks the file against your words before it sets up this phone. You’ll decide whether to add the records." />
+      <Group inset={46}>
+        <InfoButton rowIcon={IdCard} {...fileInfo} />
+        <InfoButton rowIcon={ShieldCheck} title="What happens next?"
+          body="Assert checks that your words match the file. You can review the records before deciding what to add." />
+      </Group>
       {error && <Body tone="error">{error}</Body>}
     </RecoveryPage>
   );

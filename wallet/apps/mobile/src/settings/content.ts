@@ -24,7 +24,7 @@ export function maskKey(key: string): string {
 
 /** The footer under Delete everything: where the data is. */
 export function settingsFooter(): string {
-  return 'Your wallet key and certificates are on this phone. If you used a certifier, your DID (your digital ID) is also recorded on the BSV blockchain. Your recovery phrase restores your key. Keep a separate encrypted identity file for your certificates.';
+  return 'Your wallet key and certificates are on this phone. If you used a certifier, your digital ID is also on the BSV blockchain. Keep your 24 words and encrypted identity file separate.';
 }
 
 export const PHOTO_OFF_COPY = {
@@ -39,7 +39,7 @@ export const PHOTO_ON_COPY = {
 
 export const DELETE_COPY = {
   title: 'Delete this wallet from this phone?',
-  body: "This removes the local key, certificates and ID records. Other phones, saved files and blockchain records are unaffected. You need your 24-word recovery phrase to restore the key and a matching identity file to restore saved records. Anyone with your words can still use the key.",
+  body: "This deletes the key, certificates and ID records here. Other phones, saved files and blockchain records stay as they are.\n\nYou’ll need your recovery phrase for the key and a matching identity file for your records. Anyone with your words can still use your key.",
   confirm: 'Delete from this phone',
   keep: 'Keep my wallet',
 } as const;

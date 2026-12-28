@@ -18,6 +18,8 @@ import {
 import { Body, Spinner, TextButton } from '@/components/ui';
 import { haptic } from '@/platform/haptics';
 import { getState, setState, PRACTICE } from '@/platform/secureStore';
+import { RecoveryArt } from '@/recovery/RecoveryArt';
+import { practiceInfo } from '@/recovery/topics';
 import { Choice, RecoveryPage, Tip } from '@/recovery/RecoveryUI';
 import { PracticeScanner, QR, SampleCard } from '@/recovery/PracticeVisuals';
 import {
@@ -160,12 +162,13 @@ export default function Contacts() {
           key="home"
           practice
           title="Recovery contacts"
+          info={practiceInfo}
           body={
             mine
               ? mine.helpers.length === 0
-                ? 'Card checked. Now meet someone you trust and pair your phones for practice.'
-                : 'This is a practice plan. You still need your 24 words to restore your key if this phone is lost.'
-              : 'What would you still have if you lost your phone? Try a sample card with either of two trusted people. Only your 24 words can restore your wallet key.'
+                ? 'Card checked. Meet someone you trust to practice. You still need your 24 words for your wallet.'
+                : 'Try your sample card with a contact. Only your 24 words can bring back your wallet key.'
+              : 'Practice with a friend or on your own. The sample card can’t open your wallet. You still need your 24 words.'
           }
           primary={
             mine
@@ -181,16 +184,14 @@ export default function Contacts() {
               : { label: 'Try it on my own', onPress: () => start(true) }
           }
         >
-          <Body tone="muted">{mine
-            ? 'Choose people you can reach separately without this phone. Practice with each one every year and after a phone change.'
-            : 'Keep your written words somewhere separate from your phone. Never give them to a helper. The sample card can’t open your wallet.'}</Body>
+          <Text className="text-callout font-semibold text-foreground">Never give your 24 words to a helper.</Text>
           {mine ? (
             <Group
               title="Your practice plan"
               footer={
                 mine.last
                   ? 'Last practice · ' + new Date(mine.last).toLocaleDateString()
-                  : 'No recovery practice completed on this phone yet.'
+                  : 'No practice runs yet.'
               }
             >
               <Choice
@@ -232,7 +233,7 @@ export default function Contacts() {
               <Choice
                 icon={CreditCard}
                 title="I have a sample card"
-                detail="Practice on a replacement phone"
+                detail="Try it on another phone"
                 onPress={() => go({ page: 'enter' })}
               />
             )}
@@ -252,7 +253,7 @@ export default function Contacts() {
           key="card"
           {...common}
           title={existing ? 'Your sample card' : 'Keep the card separate'}
-          body="Imagine your phone is gone. Where could you still find this card? Write the sample number on paper and keep it away from your phone and recovery words."
+          body="Write this number on paper. Keep it away from your phone and your 24 words."
           primary={{
             label: existing ? 'Done' : 'I’ve written it down',
             onPress: () => (existing ? home() : go({ ...stage, page: 'confirm' })),
@@ -262,7 +263,8 @@ export default function Contacts() {
           <Tip
             icon={ShieldAlert}
             title="Keep it private"
-            body="In this design, both contacts together still need your card. Someone who steals it and fools one contact could get in."
+            info={{ title: 'Why keep the card separate?', body: 'Imagine losing your phone. You need to find the paper without it. Even both contacts together still need the card for this exercise.' }}
+            body="Someone who takes your card and tricks one helper could finish the practice."
           />
         </RecoveryPage>
       );
@@ -290,7 +292,8 @@ export default function Contacts() {
           key="solo"
           {...common}
           title="Who could help?"
-          body="Imagine your first contact is away. You’ve found the card. Choose how you’d ask for help."
+          art={<RecoveryArt scene="helpers" />}
+          body="You have your card, but your first contact is away. What would you do?"
           secondary={{ label: 'End practice', onPress: home }}
         >
           <Group>
@@ -336,7 +339,7 @@ export default function Contacts() {
           title={invite ? 'Invite someone nearby' : 'Meet your helper'}
           body={
             invite
-              ? 'Pick someone who knows you well and can say no under pressure. Ask them to choose Restore or help → Help someone, then scan here.'
+              ? 'Pick someone who knows you and can say no under pressure. Ask them to open Restore or help → Help someone and scan here.'
               : 'Ask a paired contact to open Help someone and scan here. Never share your recovery words.'
           }
           primary={{ label: 'Scan their reply', onPress: () => go({ ...stage, page: 'scan' }) }}
@@ -354,7 +357,8 @@ export default function Contacts() {
           practice
           back={mode === 'help' ? exit : home}
           title="Help someone"
-          body="Meet in person. Scan the code on their phone, then decide if you want to help. You don’t need a wallet."
+          art={!helping.length && <RecoveryArt scene="helpers" />}
+          body="Meet in person. Scan their phone, then decide if you want to help. You don’t need a wallet."
           primary={{ label: 'Scan their code', onPress: () => go({ page: 'read' }) }}
           secondary={{ label: 'Cancel', onPress: mode === 'help' ? exit : home }}
         >
@@ -415,7 +419,7 @@ export default function Contacts() {
           title={invite ? 'Be a practice contact?' : 'Help them practice?'}
           body={
             invite
-              ? 'This phone will remember the sample number. You can remove it in Help someone. Changing phones means pairing again.'
+              ? 'This phone saves the sample number. Remove it in Help someone. Pair again if you change phones.'
               : 'You paired with this sample card before. This reply only completes a practice run.'
           }
           primary={{
@@ -484,14 +488,14 @@ export default function Contacts() {
           key="done"
           {...common}
           title="Practice complete"
-          body="Your wallet hasn’t changed. This exercise used sample data and didn’t create a backup."
-          art={<CircleCheck className="text-bolt" size={60} strokeWidth={1.5} />}
+          body="Your wallet hasn’t changed. This practice run didn’t make a backup."
+          art={<RecoveryArt scene="complete" />}
           primary={{ label: 'Done', onPress: home }}
         >
           <Tip
             icon={KeyRound}
             title="Keep your 24 words safe"
-            body="You still need them to restore your key if you lose this phone. Neither a sample card nor a contact can do that today."
+            body="Only your words can bring back your wallet key. Never give them to a helper."
           />
         </RecoveryPage>
       );

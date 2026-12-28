@@ -1838,3 +1838,73 @@ describe('recovery failure boundaries', () => {
     expect(JSON.parse(h.store.get(SENTINEL)!).policy).toBe('protected');
   });
 });
+
+describe('assisted test wallets', () => {
+  it('requires a separate opt-in, a protected test wallet and an empty destination', async () => {
+    const w = await fresh();
+    const pilot = await import('./pilot');
+    const { askHelper, helpPilot, readPilot } = await import('../recovery/assistedPilot');
+    const a = PrivateKey.fromRandom(), b = PrivateKey.fromRandom();
+    const first = a.toPublicKey().toString(), second = b.toPublicKey().toString();
+    const live = () => true;
+    const dev = globalThis as { __DEV__?: boolean };
+    try {
+      vi.stubEnv('EXPO_PUBLIC_ASSISTED_PILOT', '1');
+      await expect(pilot.invitation(live)).rejects.toThrow();
+      dev.__DEV__ = true;
+      vi.stubEnv('EXPO_PUBLIC_CHAIN', 'main');
+      await expect(pilot.invitation(live)).rejects.toThrow();
+      vi.stubEnv('EXPO_PUBLIC_CHAIN', 'test');
+      vi.stubEnv('EXPO_PUBLIC_ASSISTED_PILOT', '0');
+      await expect(pilot.invitation(live)).rejects.toThrow();
+      vi.stubEnv('EXPO_PUBLIC_ASSISTED_PILOT', '1');
+      h.level = 'degraded';
+      await expect(pilot.invitation(live)).rejects.toThrow();
+      h.level = 'protected';
+      await w.loadOrCreateWallet();
+      await expect(pilot.makeCard(first, second, live)).rejects.toThrow();
+      await w.confirmBackupQuiz(live);
+      const card = await pilot.makeCard(first, second, live);
+      const owner = h.store.get(MARKER);
+      expect(readPilot(card).wallet).toBe(owner);
+      const request = askHelper(card, 0, Date.now());
+      const reply = await helpPilot(request.request, a.toHex(), Date.now());
+      await expect(pilot.recoverPilot(request, reply, live)).rejects.toThrow();
+      expect(h.store.get(MARKER)).toBe(owner);
+
+      // Simulate a clean installation with independent vault, journal and storage.
+      h.db = nodeSqliteDatabase();
+      h.store.clear();
+      h.native.clear();
+      h.files.clear();
+      await fresh();
+      const receiver = await import('./pilot');
+      await expect(receiver.recoverPilot(request, reply, () => false)).rejects.toThrow();
+      expect(h.store.has(MARKER)).toBe(false);
+      await receiver.recoverPilot(request, reply, live);
+      expect(h.store.get(MARKER)).toBe(owner);
+      expect(identityOf(await vaultRoot())).toBe(owner);
+    } finally { dev.__DEV__ = false; vi.unstubAllEnvs(); }
+  });
+
+  it('retains a device-bound helper across invites and makes forgetting it explicit', async () => {
+    await fresh();
+    const pilot = await import('./pilot');
+    const { readInvite, pilotCard, askHelper } = await import('../recovery/assistedPilot');
+    const live = () => true;
+    const dev = globalThis as { __DEV__?: boolean };
+    try {
+      vi.stubEnv('EXPO_PUBLIC_ASSISTED_PILOT', '1');
+      dev.__DEV__ = true;
+      const { helper } = readInvite(await pilot.invitation(live), Date.now());
+      expect(readInvite(await pilot.invitation(live), Date.now()).helper).toBe(helper);
+      const root = PrivateKey.fromRandom().toHex().padStart(64, '0');
+      const card = await pilotCard(root, helper, PrivateKey.fromRandom().toPublicKey().toString());
+      const session = askHelper(card, 0, Date.now());
+      expect(await session.recover(await pilot.approve(session.request, live), Date.now())).toBe(root);
+      await pilot.forgetHelper(live);
+      await expect(pilot.approve(session.request, live)).rejects.toThrow();
+      expect(h.native.size).toBe(0);
+    } finally { dev.__DEV__ = false; vi.unstubAllEnvs(); }
+  });
+});

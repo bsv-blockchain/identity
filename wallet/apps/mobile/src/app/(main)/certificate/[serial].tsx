@@ -1,3 +1,6 @@
+import { IssuerPanel } from '@/recovery/IssuerPanel';
+import { issuerWarnings } from '@/platform/identityIntent';
+import { digest } from '@/recovery/identityFile';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -23,6 +26,8 @@ import { withWalletSession } from '@/platform/wallet';
 type Loaded = {
   /** Signed by the holder's own wallet (Settings > Testing): the DID is a local did:key from the certificate. */
   selfSigned: boolean;
+  issuer: string;
+  warning?: string;
   title: string;
   did: string | null;
   issuanceTxid: string | null;
@@ -44,6 +49,10 @@ type Loaded = {
 export default function CertificateScreen() {
   const params = useLocalSearchParams<{ serial: string }>();
   const serial = decodeURIComponent(String(params.serial));
+  return <CertificateDetails key={serial} serial={serial} />;
+}
+
+function CertificateDetails({ serial }: { serial: string }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The opt-in face check's result, and whether a card photo is here to check against. On focus,
@@ -72,8 +81,10 @@ export default function CertificateScreen() {
       const { selfSigned } = card;
       const state = selfSigned ? null : await (await didStoreForWallet(wallet)).load();
       const done = state?.stage === 'done' ? state : null;
+      const warning = (await issuerWarnings(cert.subject).catch(() => undefined))?.[digest(serial)];
       if (!cancelled) {
         setData({
+          issuer: cert.certifier, warning,
           selfSigned,
           title: card.document,
           did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
@@ -103,7 +114,9 @@ export default function CertificateScreen() {
       {data !== null && (
         <View className="gap-7">
           <ExpiryNotice expires={data.expires} goodUntil={data.goodUntil} />
-          <Summary summary={data.summary} />
+          {!data.selfSigned && <IssuerPanel key={serial} serial={serial} issuer={data.issuer} warning={data.warning}
+            onWarning={warning => setData(value => value && { ...value, warning })} />}
+          {!data.warning && <Summary summary={data.summary} />}
 
           <Section icon={IdCard} title="Document">
             <DocumentGrid cells={data.cells} />

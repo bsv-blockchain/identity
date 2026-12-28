@@ -14,11 +14,11 @@ Exact pins: `expo 57.0.34`, `react-native 0.86.3`, `react 19.2.3`. These are wha
 
 ## Tablets
 
-Phones stay portrait; tablets turn (iPad: `supportsTablet` and `UISupportedInterfaceOrientations~ipad` in `app.config.ts`, with Split View and Stage Manager left on; Android: `plugins/withTabletOrientation.js`, which leaves orientation open in the manifest and locks it in `MainActivity` only when the device's shorter edge is under 600 dp). Layout follows the window's width, never the device (`src/components/layout.ts`, after the BSV Wallet app): `Page` caps its header, content and footer to a centred 560 column, so every screen reads as a column on a tablet and is unchanged on a phone; the introduction uses 760, with the hand and passport beside the benefits from 600 wide and, on a short wide screen (a tablet in landscape), each slide's art beside its text so the buttons stay on screen; sheets keep 640; the tab bar centres its tabs. The camera's middle stays full width.
+Phones stay portrait; tablets turn (iPad: `supportsTablet` and `UISupportedInterfaceOrientations~ipad` in `app.config.ts`, with Split View and Stage Manager left on; Android: `plugins/withTabletOrientation.js`, which leaves orientation open in the manifest and locks it in `MainActivity` only when the device's shorter edge is under 600 dp). Layout follows the window's width, never the device (`src/components/layout.ts`, after the BSV Wallet app): `Page` caps its header, content and footer to a centred 560 column, so every screen reads as a column on a tablet and is unchanged on a phone; the introduction uses 760, with each illustration beside its text on short wide windows; sheets keep 640; the tab bar centres its tabs. The camera's middle stays full width.
 
 ## Type scale
 
-Text uses seven named sizes from `tailwind.config.js`, each with its line height: `text-display` 28/34 (screen titles), `text-title` 22/28, `text-headline` 17/24, `text-body` 16/24, `text-callout` 14/20, `text-footnote` 13/19 and `text-caption` 12/16, the smallest. Use these rather than pixel sizes; the intro slides' small pills are the one exception, as part of their illustrations. Text that wraps carries `textBreakStrategy="balanced"` (balanced lines on Android; iOS has no equivalent).
+Text uses seven named sizes from `tailwind.config.js`, each with its line height: `text-display` 28/34 (screen titles), `text-title` 22/28, `text-headline` 17/24, `text-body` 16/24, `text-callout` 14/20, `text-footnote` 13/19 and `text-caption` 12/16, the smallest. Use these named sizes for all copy. Text that wraps carries `textBreakStrategy="balanced"` (balanced lines on Android; iOS has no equivalent).
 
 ## Styling (NativeWind)
 
@@ -26,7 +26,7 @@ New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained
 
 ## First run
 
-`(onboarding)/welcome` is the prototype's introduction (`src/components/welcome/`): four screens, with the prototype's motion ported to Reanimated 4 CSS animations (`motion.ts`, `slides.tsx`; finished states with reduced motion on), then "Get started" or "Skip for now". Both go to `(onboarding)/create-wallet`, which makes the wallet on this phone and opens home; on the last screen the second action is "Restore it" instead of Skip. The copy is rewritten to what 0.1 does (`content.ts`); `welcome.test.ts` fails if the prototype's claims that 0.1 cannot make come back (nothing leaves the device, offline, face match, handles, ...). The read slide uses a light sweep, not the prototype's `DocumentReveal`.
+`(onboarding)/welcome` has four illustrated screens. Each keeps one explanation visible and opens optional details in a sheet. The illustrations in `src/components/welcome/slides.tsx` use Reanimated and SVG, with static artwork for reduced motion. **Create my wallet** and **Skip to wallet setup** open `(onboarding)/create-wallet`. **Restore or help** and **Restore my wallet** open recovery. Replaying the introduction in Settings always returns to Settings. The tests in `welcome.test.ts` check the wording about passport verification and backup.
 
 ## Wallet patterns from national eID apps
 
@@ -213,6 +213,10 @@ After bsv-wallet's secrets scheme (`packages/expo-wallet-toolbox/core/services/s
 - Plain in the keychain, because the app reads them before unlock: the backup flag and the Testing settings (issuer, certifier, appearance).
 
 ### Recovery rules
+
+- **Automatic copies** can save changed complete records to a user-selected private folder when Home opens. Enabling this requires a new native build on iOS. The device retains the folder grant and check dates. The app cannot verify cloud replication.
+- **Card status** uses a separate issuer check with the issuer identity pinned. A pause only protects services that consult this issuer. See the [recovery guide](../../docs/recovery-implementation.md) for deployment limits.
+- **Test wallet recovery** requires a development build on testnet with `EXPO_PUBLIC_ASSISTED_PILOT=1`. It can reconstruct a test wallet from its pilot card and either helper on an empty phone. This is separate from disposable practice. Keep it disabled for distribution and use only throwaway wallets pending independent review.
 
 - **Settings → Recovery → Move to a new phone** can save an optional encrypted identity file. On a clean phone use **My identity file and 24 words**. The first step checks the words and file before wallet setup. The second requires confirmation before restoring completed ID records and passport certificates. The **Recovery** screen shows phrase status, identity backup freshness, practice contacts and unfinished imports. A reviewed import can add compatible records and repair missing evidence. Incomplete files preserve duplicate-request guards. Service access still needs a separate check. See the [transfer and trial guide](../../docs/recovery-implementation.md).
 - **Assisted recovery trial** is available in development or with `EXPO_PUBLIC_RECOVERY_TRIAL=1`. It only handles a disposable test key. Leave the flag unset for distribution. A real wallet still requires its 24 words after phone loss.

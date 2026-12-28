@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback } from 'react';
 import { BackHandler, Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { InfoButton, type InfoTopic } from '@/components/InfoButton';
 import { Page } from '@/components/Page';
 import { BackButton, Button, TextButton, Title } from '@/components/ui';
 import { ChevronRight, type LifeBuoy } from '@/components/icons';
@@ -19,6 +20,9 @@ export function RecoveryPage({
   practice,
   back,
   art,
+  info,
+  guide,
+  headerEnd,
 }: {
   title: string;
   body: string;
@@ -28,6 +32,9 @@ export function RecoveryPage({
   practice?: boolean;
   back?: () => void;
   art?: ReactNode;
+  guide?: boolean;
+  headerEnd?: ReactNode;
+  info?: InfoTopic;
 }) {
   const still = useReducedMotion();
   useFocusEffect(
@@ -47,12 +54,13 @@ export function RecoveryPage({
       header={
         <View className="h-11 flex-row items-center justify-between">
           <BackButton onPress={back ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))} />
+          {headerEnd}
           {practice && (
             <Text className="rounded-full bg-bolt/10 px-3 py-1.5 text-footnote font-semibold text-bolt">Practice only</Text>
           )}
         </View>
       }
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: 22 }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: guide ? 12 : 22 }}
       footer={
         primary || secondary ? (
           <View className="gap-1 pt-2">
@@ -62,14 +70,27 @@ export function RecoveryPage({
         ) : undefined
       }
     >
-      <Animated.View entering={still ? undefined : FadeIn.duration(190)} className="gap-6">
+      <Animated.View entering={still ? undefined : FadeIn.duration(190)} className={guide ? 'gap-4' : 'gap-6'}>
         {art}
-        <View className="gap-2" accessibilityLiveRegion="polite">
-          <Title>{title}</Title>
-          <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">
-            {body}
-          </Text>
-        </View>
+        {guide ? (
+          <View className="items-center gap-2" accessibilityLiveRegion="polite">
+            <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-display text-foreground">{title}</Text>
+            <Text textBreakStrategy="balanced" className="max-w-[360px] text-center text-body text-muted-foreground">{body}</Text>
+            {info && <InfoButton {...info} showTitle />}
+          </View>
+        ) : (
+          <View className="gap-2" accessibilityLiveRegion="polite">
+            {info ? (
+              <View className="flex-row items-center gap-2">
+                <View className="min-w-0 flex-1"><Title>{title}</Title></View>
+                <InfoButton {...info} />
+              </View>
+            ) : <Title>{title}</Title>}
+            <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">
+              {body}
+            </Text>
+          </View>
+        )}
         {children}
       </Animated.View>
     </Page>
@@ -112,7 +133,7 @@ export function Choice({
   );
 }
 
-export function Tip({ icon: Icon, title, body }: { icon: Icon; title: string; body: string }) {
+export function Tip({ icon: Icon, title, body, info }: { icon: Icon; title: string; body: string; info?: InfoTopic }) {
   return (
     <View className="flex-row items-start gap-4">
       <Icon className="mt-1 text-bolt" size={22} strokeWidth={1.8} />
@@ -120,6 +141,7 @@ export function Tip({ icon: Icon, title, body }: { icon: Icon; title: string; bo
         <Text className="text-body font-semibold text-foreground">{title}</Text>
         <Text className="text-callout text-muted-foreground">{body}</Text>
       </View>
+      {info && <InfoButton {...info} />}
     </View>
   );
 }

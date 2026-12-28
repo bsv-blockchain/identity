@@ -137,7 +137,7 @@ export function IdentityCard({
 }
 
 function UnratedCard({ card, photo }: { card: IdentityCardData; photo: string | null }) {
-  const label = card.issuerUnchecked ? UNCHECKED_ISSUER : SELF_SIGNED;
+  const label = card.warning ? { name: card.warning, meaning: 'Check the latest status with the issuer before using this card.' } : card.issuerUnchecked ? UNCHECKED_ISSUER : SELF_SIGNED;
   return (
     <Pressable
       accessibilityRole="button"

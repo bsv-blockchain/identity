@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Group } from '@/components/Group';
 import { Sheet } from '@/components/Sheet';
 import { Button, TextButton, Body } from '@/components/ui';
-import { IdCard, KeyRound, ShieldAlert } from '@/components/icons';
-import { Choice, RecoveryPage, Tip } from '@/recovery/RecoveryUI';
+import { IdCard, ShieldAlert } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { Choice, RecoveryPage } from '@/recovery/RecoveryUI';
 import { walletPresent } from '@/platform/wallet';
 
 export default function StartOver() {
@@ -28,23 +29,15 @@ export default function StartOver() {
   }
   return (
     <RecoveryPage
+      guide art={<Illustration scene="verified" compact />}
       title="Starting fresh"
-      body="Check any trusted spare phone and your offline backup before starting again. Keep any working device intact. Without access to either, nobody can restore your key. Practice contacts only have sample data."
+      body="Only your 24 words or a working phone can bring back your wallet. A new wallet won’t turn off the old key."
+      info={{ title: 'What should I save?', body: 'Keep any phone that still opens your wallet. Write your new words on paper and keep them away from your phone. In Settings, open Recovery to check all 24. Practice contacts can’t bring back either wallet.' }}
       primary={{ label: 'Start a new wallet', onPress: () => setConfirm(true) }}
       secondary={{ label: 'Try another way', onPress: () => router.back() }}
     >
-      <Tip
-        icon={KeyRound}
-        title="Save a new recovery phrase"
-        body="Keep the new words away from the phone and check them in Settings. A new key won’t stop anyone using the old one."
-      />
-      <Tip
-        icon={IdCard}
-        title="Ask about replacement credentials"
-        body="If your passport is missing, get a replacement first. Contact your issuer and each service separately. Scanning again won’t reconnect your old accounts."
-      />
       <Group>
-        <Choice icon={IdCard} title="How to replace credentials" onPress={() => router.push('/(onboarding)/replacement-help')} />
+        <Choice icon={IdCard} title="How to replace an ID" onPress={() => router.push('/(onboarding)/replacement-help')} />
         <Choice icon={ShieldAlert} title="My phone was stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
       <Sheet

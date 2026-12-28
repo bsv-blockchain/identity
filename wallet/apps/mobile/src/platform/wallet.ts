@@ -1,5 +1,5 @@
 import type { FileSummary } from '../recovery/identityFile';
-import { rememberIntent, forgetIdentityHints } from './identityIntent';
+import { checkedQuiz, rememberIntent, forgetIdentityHints } from './identityIntent';
 import { KeyDeriver, PrivateKey } from '@bsv/sdk';
 import type { WalletInterface } from '@bsv/sdk';
 import {
@@ -55,7 +55,7 @@ import {
   unlock,
 } from './keyVault';
 import { createWalletMonitor, startMonitor, stopMonitor } from './monitor';
-import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, TRIAL_HELPER, ROOT_KEY_PRESENT, getState, setState, markerOptions, stateOptions } from './secureStore';
+import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, TRIAL_HELPER, PILOT_HELPER, ROOT_KEY_PRESENT, getState, setState, markerOptions, stateOptions } from './secureStore';
 
 export { WalletKeyUnreadable } from './keyVault';
 
@@ -425,6 +425,7 @@ export function confirmBackupQuiz(active: () => boolean) {
     }
     if (locked || !active()) throw new RecoveryPending();
     await setBackupConfirmed();
+    await checkedQuiz(identity).catch(() => undefined);
     if (!await backupConfirmed()) throw new RecoveryPending();
   });
 }
@@ -448,6 +449,10 @@ async function clearWalletState() {
   await deleteVerified(BACKUP_CONFIRMED, stateOptions);
   await deleteVerified(PRACTICE, stateOptions);
   await deleteVerified(TRIAL_HELPER, stateOptions);
+  if (await getState(PILOT_HELPER)) {
+    await (await import('../../modules/assert-keystore')).deleteSecret(PILOT_HELPER);
+    await deleteVerified(PILOT_HELPER, stateOptions);
+  }
   await deleteVerified(CHECK_HISTORY, stateOptions);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');

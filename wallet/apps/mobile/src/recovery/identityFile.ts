@@ -3,9 +3,8 @@ import { localDid, NO_REVOCATION_OUTPOINT, PASSPORT_CERT_TYPE, recoverCompletedD
 import type { Chain } from '../config';
 
 export const MAX_FILE_BYTES = 512 * 1024;
-const prefix = 'ASSERT-IDENTITY-1/';
-const partialPrefix = 'ASSERT-IDENTITY-2/';
-const historyPrefix = 'ASSERT-IDENTITY-3/';
+const versions = [1, 2, 3, 4] as const;
+const prefix = (version: typeof versions[number]) => 'ASSERT-IDENTITY-' + version + '/';
 const keys = /^[0-9a-f]{64}$/;
 export type Proof = Parameters<typeof recoverCompletedDid>[1];
 export type RestoredDid = Extract<DidCreationState, { stage: 'done' }>;
@@ -13,15 +12,21 @@ export type SavedCertificate = WalletCertificate & { keyring: Record<string, str
 type Receipt = { key: string; serial: string; digest: string };
 export type IdentityRecords = {
   proof?: Proof; certificates: SavedCertificate[]; receipts?: Receipt[]; pending?: string[]; unfinishedDid?: boolean;
+  // No certificate fields or serial travel with a completed, removed request.
+  retired?: { key: string; removal: string }[];
   removed?: string[]; missingCards?: string[]; expectedDid?: string;
 };
 export type FileSummary = {
   created: number; count: number; networkId: boolean; localId: boolean; pending: number;
-  expectedDid?: string; missingCards?: string[]; requestKeys?: string[]; removed?: number;
+  expectedDid?: string; missingCards?: string[]; requestKeys?: string[]; removed?: number; removalHashes?: string[];
   cards: string[]; requests: string[]; unfinishedDid: boolean; subject: string; network: Chain; did?: string; fingerprint: string; digest: string;
 };
 
 export const digest = (value: string) => Utils.toHex(Hash.sha256(value));
+
+export function requestKeys(records: IdentityRecords) {
+  return [...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key), ...(records.retired ?? []).map(r => r.key)];
+}
 
 // Independent of storage order, the file nonce and the time of export.
 export function recordDigest(records: IdentityRecords) {
@@ -30,8 +35,9 @@ export function recordDigest(records: IdentityRecords) {
     records.certificates.map(c => [c.serialNumber, c.signature]).sort(),
     (records.receipts ?? []).map(r => [r.key, r.serial, r.digest]).sort(),
     [...(records.pending ?? [])].sort(), !!records.unfinishedDid,
-    // Preserve the digest of existing v1 and v2 copies.
+    // Preserve the digest of earlier copies.
     ...(hasHistory(records) ? [[...(records.removed ?? [])].sort(), [...(records.missingCards ?? [])].sort(), records.expectedDid] : []),
+    ...(records.retired?.length ? [records.retired.map(r => [r.key, r.removal]).sort()] : []),
   ]));
 }
 
@@ -56,9 +62,9 @@ function encryption(network: Chain, id: string) {
 
 export function parseFile(raw: string) {
   if (raw.length > MAX_FILE_BYTES) throw new IdentityFileError('limit');
-  const version = raw.startsWith(historyPrefix) ? 3 : raw.startsWith(partialPrefix) ? 2 : 1;
-  requireMatch(version !== 1 || raw.startsWith(prefix));
-  const body = raw.slice(prefix.length);
+  const version = versions.find(v => raw.startsWith(prefix(v)));
+  requireMatch(version);
+  const body = raw.slice(prefix(version).length);
   const id = body.slice(0, 64);
   const payload = body.slice(65);
   requireMatch(keys.test(id) && body[64] === '/' && payload.length >= 64 && payload.length % 4 === 0 &&
@@ -76,13 +82,14 @@ export async function makeIdentityFile(wallet: WalletInterface, network: Chain, 
   const { certificates, proof, receipts } = records;
   if (!certificates.length && !proof && !records.removed?.length) throw new IdentityFileError('empty');
   // Readers lacking pending-request guards must never silently import partial copies.
-  const version = hasHistory(records) ? 3 : records.pending?.length || records.unfinishedDid ? 2 : 1;
+  const version = records.retired?.length ? 4 : hasHistory(records) ? 3 : records.pending?.length || records.unfinishedDid ? 2 : 1;
   const data = JSON.stringify({ version, subject, network, created: Date.now(), certificates, proof, receipts,
     pending: records.pending, unfinishedDid: records.unfinishedDid,
-    ...(version === 3 && { removed: records.removed, missingCards: records.missingCards, expectedDid: records.expectedDid }) });
+    ...(version === 4 && { retired: records.retired }),
+    ...(version >= 3 && { removed: records.removed, missingCards: records.missingCards, expectedDid: records.expectedDid }) });
   if (data.length > MAX_FILE_BYTES * 0.74) throw new IdentityFileError('limit');
   const { ciphertext } = await wallet.encrypt({ ...encryption(network, id), plaintext: Utils.toArray(data, 'utf8') });
-  const raw = (version === 3 ? historyPrefix : version === 2 ? partialPrefix : prefix) + id + '/' + Utils.toBase64(ciphertext);
+  const raw = prefix(version) + id + '/' + Utils.toBase64(ciphertext);
   const { summary } = await readIdentityFile(wallet, network, raw);
   return { raw, summary };
 }
@@ -133,9 +140,17 @@ export async function verifyRecords(wallet: WalletInterface, records: IdentityRe
   const pending = records.pending ?? [];
   requireMatch(Array.isArray(pending) && pending.length <= 512 && new Set(pending).size === pending.length &&
     pending.every(k => typeof k === 'string' && /^assert\.issuance\.v1\.[a-f0-9]{64}$/.test(k)));
+  const used = new Set(pending);
+  if (records.retired !== undefined) {
+    requireMatch(Array.isArray(records.retired) && records.retired.length <= 2048);
+    for (const { key, removal } of records.retired) {
+      requireMatch(did && typeof key === 'string' && /^assert\.issuance\.v1\.[a-f0-9]{64}$/.test(key) &&
+        !used.has(key) && records.removed?.includes(removal));
+      used.add(key);
+    }
+  }
   if (receipts !== undefined) {
     requireMatch(Array.isArray(receipts) && receipts.length <= certificates.length);
-    const used = new Set(pending);
     for (const receipt of receipts) {
       const cert = certificates.find(c => c.serialNumber === receipt.serial && c.certifier !== subject);
       requireMatch(cert && /^assert\.issuance\.v1\.[a-f0-9]{64}$/.test(receipt.key) && !used.has(receipt.key));
@@ -153,17 +168,18 @@ export async function readIdentityFile(wallet: WalletInterface, network: Chain, 
     const { plaintext } = await wallet.decrypt({ ...encryption(network, id), ciphertext });
     const data = JSON.parse(Utils.toUTF8(plaintext));
     requireMatch(data.version === version && data.network === network && Number.isSafeInteger(data.created) &&
-      data.created > 0 && data.created < 8640000000000000 && (data.proof || data.certificates?.length || (version === 3 && data.removed?.length)));
+      data.created > 0 && data.created < 8640000000000000 && (data.proof || data.certificates?.length || (version >= 3 && data.removed?.length)));
     const records: IdentityRecords = { proof: data.proof, certificates: data.certificates, receipts: data.receipts,
-      pending: data.pending, unfinishedDid: data.unfinishedDid, removed: data.removed,
+      pending: data.pending, retired: data.retired, unfinishedDid: data.unfinishedDid, removed: data.removed,
       missingCards: data.missingCards, expectedDid: data.expectedDid };
-    requireMatch(version === 3 || (data.removed === undefined && data.missingCards === undefined && data.expectedDid === undefined));
+    requireMatch(version === 4 ? !!records.retired?.length : data.retired === undefined);
+    requireMatch(version >= 3 || (data.removed === undefined && data.missingCards === undefined && data.expectedDid === undefined));
     requireMatch(version !== 1 || (!records.pending?.length && !records.unfinishedDid));
     const { subject, did, localId } = await verifyRecords(wallet, records);
     requireMatch(subject === data.subject);
-    const requestKeys = [...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)];
+    const references = requestKeys(records);
     const summary: FileSummary = { created: data.created, count: records.certificates.length, networkId: !!did, localId,
-      requestKeys, requests: requestKeys.map(digest), expectedDid: records.expectedDid,
+      requestKeys: references, requests: references.map(digest), removalHashes: records.removed, expectedDid: records.expectedDid,
       removed: records.removed?.length ?? 0, missingCards: records.missingCards,
       cards: records.certificates.map(c => digest(c.signature)), unfinishedDid: !!records.unfinishedDid,
       subject, network, did: did?.did, fingerprint: digest(raw), digest: recordDigest(records),

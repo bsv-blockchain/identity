@@ -25,3 +25,9 @@ export function faceCheckEnabled(): boolean {
 export function trialEnabled(): boolean {
   return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_RECOVERY_TRIAL === '1';
 }
+
+// Test wallets only. Neither a public build nor the disposable trial flag can enable this.
+export function pilotEnabled(): boolean {
+  return typeof __DEV__ !== 'undefined' && __DEV__ && chain() === 'test' &&
+    process.env.EXPO_PUBLIC_ASSISTED_PILOT === '1';
+}

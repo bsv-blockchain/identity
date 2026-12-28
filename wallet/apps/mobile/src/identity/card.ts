@@ -44,7 +44,7 @@ export const UNPROVED = {
 } as const;
 
 /** Under "Scan a document": two lines at most, so it reads at a glance. */
-export const SCAN_NOTE = 'A verification service checks your chip and keeps only your DID and certificate number.';
+export const SCAN_NOTE = 'A verification service checks your chip and keeps your ID, card number and request status.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
 export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
@@ -66,6 +66,7 @@ export type IdentityCardData = {
   /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
   selfSigned: boolean;
   issuerUnchecked?: boolean;
+  warning?: string;
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

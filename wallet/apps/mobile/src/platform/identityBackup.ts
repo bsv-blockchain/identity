@@ -27,42 +27,30 @@ export async function currentRecords(wallet: WalletInterface) {
   const result = await collectRecords(wallet, db, state, unfinished);
   const { records } = result;
   if (expectedDid) records.expectedDid = expectedDid;
-  if (context.intent) {
-    const held = new Set(records.certificates.map(c => digest(c.signature)));
-    records.missingCards = context.intent.cards.filter(hash => !held.has(hash));
-    // A file checked during setup may still be waiting for its first import.
-    // Carry only the opaque references, never the original request.
-    const known = new Set([...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)]);
-    for (const key of context.intent.requestKeys ?? []) {
-      if (!known.has(key)) (records.pending ??= []).push(key);
-    }
-    const guarded = new Set([...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)].map(digest));
-    if (context.intent.requests.some(hash => !guarded.has(hash))) throw new IdentityFileError('history');
-  }
-  return result;
+  const held = new Set(records.certificates.map(c => digest(c.signature)));
+  records.missingCards = (context.intent?.cards ?? []).filter(hash => !held.has(hash));
+  const unreviewedRemovals = context.intent?.removalHashes?.filter(hash => !records.removed?.includes(hash)) ?? [];
+  return { ...result, unreviewedRemovals };
 }
 
 export function finishWithAvailableCards(expected: string, live: () => boolean) {
-  return withIdentityRecords('Finish with available certificates', live, async (wallet, db, active) => {
+  return withIdentityRecords('Finish with available certificates', live, async (wallet, _db, active) => {
     const subject = (await wallet.getPublicKey({ identityKey: true })).publicKey;
     const { records } = await currentRecords(wallet);
     if (!active() || recordDigest(records) !== expected) throw new IdentityFileError('review');
-    // Setup can supply references before the first database import.
-    // Materialize the guards before clearing an optional-card reminder.
-    await db.transaction(async trx => {
-      for (const key of records.pending ?? []) {
-        if (await db.getKeyValue(key, trx) === undefined) await db.setKeyValue('guard.' + key, '1', trx);
-      }
-      if (!active()) throw new IdentityFileError('changed');
-    });
-    if (!active()) throw new IdentityFileError('changed');
     await acknowledgeMissingCards(subject, records);
   });
 }
 
 export function exportIdentity(live: () => boolean) {
   return withIdentityRecords('Save encrypted identity records', live, async wallet => {
-    const { records } = await currentRecords(wallet);
+    const { records, unreviewedRemovals } = await currentRecords(wallet);
+    // A setup selection may be the only remaining copy of the removal list.
+    const excluded = new Set(unreviewedRemovals);
+    if (records.certificates.some(card => excluded.has(digest(card.serialNumber)))) {
+      throw new IdentityFileError('heldRemoval');
+    }
+    records.removed = [...new Set([...(records.removed ?? []), ...excluded])];
     return makeIdentityFile(wallet, chain(), records);
   });
 }
@@ -81,7 +69,7 @@ export function inspectIdentity(raw: string, live: () => boolean) {
       if (!generation || !active()) throw new IdentityFileError('changed');
       // Inspection establishes ID history without requiring every optional
       // certificate from this particular copy to be imported.
-      await rememberIntent(file.subject, { ...file, cards: [], missingCards: [] }, generation);
+      await rememberIntent(file.subject, { ...file, cards: [], missingCards: [], removalHashes: [] }, generation);
     });
     if (active()) await rememberInspection(summary, summary.review.matchesCurrent);
     return summary;
@@ -101,7 +89,7 @@ export function restoreIdentity(raw: string, review: Review, live: () => boolean
     if (did && active()) await store.save(did);
     if (checked && active()) {
       await rememberInspection(summary, recordDigest(checked) === summary.digest);
-      await finishIntent(summary.subject, checked, skippedCards);
+      await finishIntent(summary.subject, checked, skippedCards, summary.review.heldRemovals.map(c => digest(c.serial)));
     }
     return summary;
   });

@@ -55,7 +55,7 @@ export default function MainLayout() {
 
   if (failed && deleting) return (
     <OnboardingStep icon={LifeBuoy} back={false} title={confirm ? 'Finish deleting this wallet?' : 'Deletion is incomplete'}
-      body="This phone may still hold wallet data. Finishing removes the remaining local keys and records. You’ll need your saved words to restore the key."
+      body="Some wallet data may still be here. Finishing deletes the keys and records left on this phone. You’ll need your 24 words to get your key back."
       primary={{ label: 'Retry saved operation', disabled: busy, onPress: () => {
         setConfirm(false);
         setFailed(false);
@@ -86,7 +86,7 @@ export default function MainLayout() {
   );
   if (failed) return (
     <OnboardingStep icon={LifeBuoy} title="Check interrupted setup" back={false}
-      body="We couldn’t verify the wallet on this phone. Unlock your device and try again. Keep Assert installed. If you have your 24 words, you can also restore them on another trusted phone."
+      body="We couldn’t check this wallet. Keep Assert installed. Unlock your phone and try again, or use your 24 words on another trusted phone."
       primary={{ label: 'Check saved wallet', onPress: retry }}
       secondary={canRepair ? { label: 'Repair with matching words', onPress: () => router.push('/(onboarding)/restore') } : undefined}>
       {!canRepair && !canCancel && <TextButton label="See recovery options" onPress={() => router.push('/(onboarding)/unlock-help')} />}

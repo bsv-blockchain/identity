@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
+import { InfoButton, type InfoTopic } from './InfoButton';
 import { Page } from './Page';
 import { BackButton, Button, TextButton } from './ui';
 import { enter, useStill } from './welcome/motion';
@@ -15,7 +16,7 @@ type Action = { label: string; onPress: () => void; disabled?: boolean };
  * An onboarding step after the introduction (create, restore), laid out like the welcome flow
  * so the two read as one sequence: the back button on top, an icon tile over a balanced
  * heading and its explanation, the step's content, and the main action pinned at the bottom
- * with the alternative under it as quiet text, where "Skip for now" sits on the slides.
+ * with the alternative under it as quiet text, where "Skip to wallet setup" sits on the slides.
  *
  * The header, then the content, rise in one after the other when the step opens (still with
  * reduced motion). The bottom actions sit above the keyboard while a field is being typed in.
@@ -26,6 +27,7 @@ export function OnboardingStep({
   body,
   children,
   progress,
+  info,
   back = true,
   primary,
   secondary,
@@ -36,6 +38,7 @@ export function OnboardingStep({
   children?: ReactNode;
   /** Above the icon: where this step sits in a longer flow (the passport flow's FlowSteps). */
   progress?: ReactNode;
+  info?: InfoTopic;
   /** `close` for a step presented as a modal (the backup flow): an X instead of the back arrow. */
   back?: boolean | 'close';
   /** Absent when the step's content is the action (the backup check's choices). */
@@ -79,10 +82,11 @@ export function OnboardingStep({
         }
       >
         <View className="gap-4">
-          <Animated.View style={enter(still, 0, 450)}>
+          <Animated.View className="flex-row items-center justify-between" style={enter(still, 0, 450)}>
             <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
               <Icon className="text-foreground" size={22} strokeWidth={1.9} />
             </View>
+            {info && <InfoButton {...info} />}
           </Animated.View>
           <View className="gap-2">
             <Animated.View style={enter(still, 80)}>

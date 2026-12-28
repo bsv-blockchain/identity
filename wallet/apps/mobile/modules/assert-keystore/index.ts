@@ -21,6 +21,8 @@ export type KeystoreLevel = 'protected' | 'degraded' | 'none';
 export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'nocheck' | 'lockout' | 'unavailable';
 
 type Native = {
+  bookmarkFolder(): Promise<string>;
+  saveBackup(bookmark: string, name: string, raw: string): Promise<void>;
   recoveryDirectory(): Promise<string>;
   capability(): Promise<KeystoreLevel>;
   putSecret(alias: string, hex: string, level: 'protected' | 'degraded', prompt: string): Promise<void>;
@@ -59,3 +61,7 @@ export function deleteSecret(alias: string): Promise<void> {
 export function recoveryDirectory(): Promise<string> {
   return native.recoveryDirectory();
 }
+
+// iOS only. Android's system picker persists a content URI instead.
+export const bookmarkFolder = () => native.bookmarkFolder();
+export const saveBackup = (bookmark: string, name: string, raw: string) => native.saveBackup(bookmark, name, raw);

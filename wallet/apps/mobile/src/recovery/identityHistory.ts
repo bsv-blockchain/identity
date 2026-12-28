@@ -16,7 +16,7 @@ export function unresolved(): never {
 export type HistoryHints = {
   sealed?: string | null;
   allowPartial?: boolean;
-  intent?: { did?: string; unfinished: boolean; requests: string[] } | null;
+  intent?: { did?: string; unfinished: boolean; requests: string[]; requestKeys?: string[]; removalHashes?: string[] } | null;
 };
 
 export function asCertificate(row: TableCertificateX): SavedCertificate {
@@ -39,7 +39,26 @@ export async function resolveHistory(wallet: WalletInterface | undefined, db: St
   const marker = await db.getKeyValue(IMPORT);
   const cards = await db.findCertificates({ partial: { type: PASSPORT_CERT_TYPE }, includeFields: true });
   const networkCards = cards.filter(c => c.subject !== c.certifier);
-  const receipts = await db.issuanceReceipts();
+  let receipts = await db.issuanceReceipts();
+  // Repair a setup interrupted before its first import, including wallets
+  // restored by older builds. A guard cannot replace an actual retry or receipt.
+  // Import performs the same operation inside its own reviewed transaction.
+  if (!incoming && hints.intent?.requests.length) {
+    const present = new Set(receipts.map(r => r.key));
+    const missing = hints.intent.requestKeys?.filter(key => !present.has(key)) ?? [];
+    if (missing.length) {
+      if (!wallet) unresolved();
+      const subject = (await wallet.getPublicKey({ identityKey: true })).publicKey;
+      await db.transaction(async trx => {
+        const owners = await db.findUsers({ partial: {}, trx });
+        if (owners.length !== 1 || owners[0]?.identityKey !== subject) unresolved();
+        for (const key of missing) await db.setKeyValue('guard.' + key, '1', trx);
+      });
+      receipts = await db.issuanceReceipts();
+    }
+    const guarded = new Set(receipts.map(r => digest(r.key)));
+    if (hints.intent.requests.some(key => !guarded.has(key))) unresolved();
+  }
   const prior = marker?.startsWith('did:') || marker?.startsWith('pending:') || networkCards.length ||
     receipts.length || hints.intent?.did || hints.intent?.unfinished;
   for (const row of [a, b]) {
@@ -78,11 +97,6 @@ export async function resolveHistory(wallet: WalletInterface | undefined, db: St
   if ((a && !agrees(a)) || (b?.stage === 'done' && !agrees(b))) unresolved();
   if ((expectedDid && expectedDid !== digest(state.did)) || (incoming?.did && !agrees(incoming.did))) {
     throw new IdentityFileError('differentId');
-  }
-  // For repairs, the full proposed union is checked before any writes.
-  if (!incoming && !hints.allowPartial && hints.intent?.requests.length) {
-    const present = new Set(receipts.map(r => digest(r.key)));
-    if (hints.intent.requests.some(key => !present.has(key))) unresolved();
   }
   if (!incoming && networkCards.length) {
     const certificates = networkCards.filter(c => !c.isDeleted).map(asCertificate);

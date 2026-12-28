@@ -1,35 +1,28 @@
 import { router } from 'expo-router';
-import { KeyRound, ShieldAlert, Smartphone, IdCard } from '@/components/icons';
-import { RecoveryPage, Tip } from '@/recovery/RecoveryUI';
+import { Group } from '@/components/Group';
+import { InfoButton } from '@/components/InfoButton';
+import { IdCard, ShieldAlert, Smartphone } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { EmergencyAction } from '@/recovery/EmergencyAction';
+import { RecoveryPage } from '@/recovery/RecoveryUI';
 
 export default function Stolen() {
   return (
-    <RecoveryPage
-      title="Protect your identity"
-      body="Restoring your key here won’t lock the missing phone. Assert can’t disable it remotely."
-      secondary={{ label: 'Someone may have my words', onPress: () => router.push('/(onboarding)/exposed') }}
-      primary={{ label: 'Back to recovery', onPress: () => router.dismissTo('/(onboarding)/recover') }}
+    <RecoveryPage guide art={<Illustration scene="lost" compact />}
+      title="Lock your lost phone"
+      body="Use Apple’s Find My or Google’s Find Hub on a safe device. Restoring Assert won’t lock the phone."
+      secondary={{ label: 'Someone may have my 24 words', onPress: () => router.push('/(onboarding)/exposed') }}
+      primary={{ label: 'Back to recovery', onPress: () => router.canGoBack() ? router.back() : router.replace('/(onboarding)/recover') }}
     >
-      <Tip
-        icon={Smartphone}
-        title="Lock the missing phone"
-        body="Use Apple’s Find My or Google’s Find Hub from a trusted device. Ask your carrier to suspend the SIM."
-      />
-      <Tip
-        icon={IdCard}
-        title="Report missing credentials"
-        body="Contact each issuer through its official channels. Ask which certificates they can suspend or replace."
-      />
-      <Tip
-        icon={ShieldAlert}
-        title="Check your accounts"
-        body="Review devices and sign out the missing phone with each service. Keep track of what’s still active."
-      />
-      <Tip
-        icon={KeyRound}
-        title="Could someone have your words?"
-        body="Treat your key as exposed. Tell each service before using it again. A new copy of the same key won’t protect it."
-      />
+      <Group inset={46}>
+        <InfoButton rowIcon={Smartphone} title="Block your SIM"
+          body="Call your phone company. Ask them to block the SIM or eSIM in the missing phone so nobody can use it to receive your sign-in codes." />
+        <InfoButton rowIcon={ShieldAlert} title="Sign out the lost phone"
+          body="On a device you trust, open each account’s security settings. Find the list of devices and sign out the missing phone. If you can’t, ask the service for help." />
+        <InfoButton rowIcon={IdCard} title="Pause or replace your cards"
+          body="Contact each group that gave you an ID card. Use their official website or phone number. Ask them to pause the old card and tell you how to get a new one." />
+      </Group>
+      <EmergencyAction />
     </RecoveryPage>
   );
 }

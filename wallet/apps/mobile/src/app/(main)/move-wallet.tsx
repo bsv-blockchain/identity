@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Smartphone, ShieldCheck } from '@/components/icons';
+import { RecoveryArt } from '@/recovery/RecoveryArt';
+import { backupInfo } from '@/recovery/topics';
 import { RecoveryPage, Tip } from '@/recovery/RecoveryUI';
 import { useBackedUp } from '@/platform/backupGate';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
@@ -40,7 +42,9 @@ export default function MoveWallet() {
   return (
     <RecoveryPage
       title="Move to a new phone"
-      body="Save an identity file for your ID and certificates. Keep your 24 words separate. The old phone will still work."
+      art={!code && <RecoveryArt scene="phones" />}
+      info={backupInfo}
+      body="Save your ID and certificates in a file. Keep your 24 words separate. This phone will still work."
       secondary={{ label: 'Check my backup', onPress: () => router.push('/check-backup') }}
       primary={{
         label: backedUp ? 'Show my 24 words' : 'Save my 24 words',
@@ -48,20 +52,21 @@ export default function MoveWallet() {
         onPress: () => router.push(backedUp ? '/recovery-phrase' : '/backup'),
       }}
     >
-      <Button variant="secondary" label="Save identity records" onPress={() => router.push('/identity-file')} />
+      <Button variant="secondary" label="Save identity file" onPress={() => router.push('/identity-file')} />
       <Tip
         icon={Smartphone}
         title="Open Assert on the new phone"
-        body="Choose Restore or help → My identity file and 24 words. If you have only your words, choose My 24 words and compare the phones."
+        body="Tap Restore or help. Pick My identity file and 24 words, or My 24 words."
       />
       <Tip
         icon={ShieldCheck}
         title="Compare both phones"
-        body="On your new phone, choose Scan old phone. This code compares the full identity for two minutes. It can’t move or unlock a wallet. Keep this phone until you’ve checked your new one."
+        info={{ title: 'What does the code do?', body: 'The code checks if the two phones show the same wallet. It lasts two minutes. It can’t move or unlock your wallet.' }}
+        body="Tap Scan old phone on the new phone. Keep this phone until you’ve checked the new one."
       />
       {code && <View className="gap-3">
         <QR value={code.value} label="Temporary wallet comparison code" />
-        <Body tone="muted">Without a camera, compare every group of the public key on both screens.</Body>
+        <Body tone="muted">No camera? Compare every group below on both phones.</Body>
         <Text className="text-callout text-foreground">{code.identity.match(/.{1,6}/g)?.join(' ')}</Text>
       </View>}
       {error && <Body tone="error">{error}</Body>}

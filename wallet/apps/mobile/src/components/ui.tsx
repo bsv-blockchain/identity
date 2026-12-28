@@ -32,6 +32,7 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Back"
+      hitSlop={8}
       onPress={onPress ?? (() => router.back())}
       className="size-9 items-center justify-center rounded-full bg-secondary/80"
     >
@@ -130,7 +131,7 @@ const TEXT_BUTTON: Record<'link' | 'quiet' | 'destructive', string> = {
 
 /**
  * A text-only action. `link` (bolt blue) in a page's body; `quiet` and `destructive` for the
- * alternative under a pinned main button, as the welcome flow's "Skip for now".
+ * alternative under a pinned main button, as the welcome flow's "Skip to wallet setup".
  */
 export function TextButton({
   label,

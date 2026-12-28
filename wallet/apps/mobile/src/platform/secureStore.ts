@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 export const LEGACY_ROOT_KEY = 'assert.rootKey';
 /** Set once a root key has been stored, so a vanished root key is not mistaken for a fresh install. */
 export const ROOT_KEY_PRESENT = 'assert.rootKeyPresent';
+export const PILOT_HELPER = 'assert.pilotHelper.test.v1';
 export const TRIAL_HELPER = 'assert.trialHelper.v1';
 export const PRACTICE = 'assert.practice.v1';
 export const BACKUP_CONFIRMED = 'assert.backupConfirmed';

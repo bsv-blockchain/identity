@@ -14,10 +14,17 @@ export async function chooseIdentityFile() {
 // Only the encrypted payload ever reaches the OS file provider. Use a unique
 // name and compare the bytes read back before reporting a successful export.
 export async function saveIdentityFile(raw: string) {
+  return writeIdentityFile(await Directory.pickDirectoryAsync(), raw);
+}
+
+export function backupName(raw: string) {
   const { id } = parseFile(raw);
-  const target = await Directory.pickDirectoryAsync();
   const day = new Date().toISOString().slice(0, 10);
-  const file = target.createFile('Assert-' + day + '-' + id.slice(0, 10) + '.assert', 'application/octet-stream');
+  return 'Assert-' + day + '-' + id.slice(0, 20) + '.assert';
+}
+
+export async function writeIdentityFile(target: Directory, raw: string) {
+  const file = target.createFile(backupName(raw), 'application/octet-stream');
   file.write(raw);
   if (await file.text() !== raw) throw new Error('Write incomplete');
   return file.name;
@@ -39,7 +46,7 @@ export function fileMessage(e: unknown) {
   if (e instanceof IdentityFileError) {
     switch (e.reason) {
       case 'conflict': return 'Some records disagree. Nothing can be merged safely. Keep both copies and ask the issuer to check the original request.';
-      case 'heldRemoval': return 'This file marks a certificate on this phone as removed. Your local copy is unchanged. Check which records to keep before restoring.';
+      case 'heldRemoval': return 'A backup marks a card on this phone as removed. Open the identity file to review it. Your card is still here.';
       case 'removed': return 'All certificates in this file were previously removed. They’ll stay removed.';
       case 'differentId': return 'These records belong to a different digital ID. Keep both files and check your old phone.';
       case 'review': return 'The records changed after your preview. Reopen this file to check the changes.';

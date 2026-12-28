@@ -1,20 +1,26 @@
 import { router } from 'expo-router';
-import { IdCard, KeyRound, ShieldAlert, Smartphone } from '@/components/icons';
-import { Choice, RecoveryPage, Tip } from '@/recovery/RecoveryUI';
 import { Group } from '@/components/Group';
+import { InfoButton } from '@/components/InfoButton';
+import { IdCard, KeyRound, ShieldAlert, Smartphone } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { EmergencyAction } from '@/recovery/EmergencyAction';
+import { Choice, RecoveryPage } from '@/recovery/RecoveryUI';
 
 export default function ReplacementHelp() {
   return (
-    <RecoveryPage title="Replace missing credentials"
-      body="A new passport check can help establish who you are. It can’t recreate your old wallet key or automatically move an account.">
-      <Tip icon={Smartphone} title="Check for an existing copy"
-        body="Look for your old phone or encrypted identity file first. If a request stopped, retry on the original phone. Keep the app installed." />
-      <Tip icon={IdCard} title="Ask each issuer"
-        body="Contact the issuer through its official channel. Ask whether the previous credential is still active, whether it should be suspended and how to verify again. If you have an open request, ask them to check it first." />
-      <Tip icon={KeyRound} title="Reconnect one service at a time"
-        body="Ask each service how it handles lost access. Follow its verification steps and test your new sign-in. Some accounts may be lost permanently. Never send your recovery words or identity file to support." />
+    <RecoveryPage guide art={<Illustration scene="cards" compact />} title="Replace a missing ID"
+      body="Scanning your passport again won’t bring back your wallet or reconnect your accounts.">
+      <Group inset={46}>
+        <InfoButton rowIcon={Smartphone} title="Look for a saved copy"
+          body="Check your old phone or identity file. Keep Assert installed. If you started a request, try again on the same phone." />
+        <InfoButton rowIcon={IdCard} title="Ask for a replacement"
+          body="Replace a lost passport first. Contact the group that gave you your digital ID through their official website. Ask about any open requests, how to pause the old ID and what proof you need for a new one." />
+        <InfoButton rowIcon={KeyRound} title="Check each account"
+          body="Ask each service how to sign in again. Some accounts may be lost for good. Never send anyone your words or identity file." />
+      </Group>
+      <EmergencyAction />
       <Group>
-        <Choice icon={ShieldAlert} title="Someone may have my words" detail="Protect accounts and track responses" onPress={() => router.push('/(onboarding)/exposed')} />
+        <Choice icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
         <Choice icon={Smartphone} title="My phone was stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
     </RecoveryPage>
