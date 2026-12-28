@@ -1,4 +1,4 @@
-import { PrivateKey } from '@bsv/sdk';
+import { PrivateKey, ProtoWallet, type WalletInterface } from '@bsv/sdk';
 import { nodeSqliteDatabase } from '../storage/sqlite/nodeSqlite.testing';
 import { rootKeyToPhrase } from 'identity-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -169,6 +169,7 @@ beforeEach(() => {
   h.openLocalStorage.mockReset().mockImplementation(async () => {
     const kv = new Map<string, string>();
     return { destroy: h.destroy, hasDidActions: async () => false,
+      didHistory: async () => null, issuanceReceipts: async () => [], findCertificates: async () => [],
       getKeyValue: async (k: string) => kv.get(k), setKeyValue: async (k: string, v: string) => kv.set(k, v) };
   });
   h.deleteDatabaseAsync.mockReset().mockResolvedValue(undefined);
@@ -1030,6 +1031,43 @@ describe('recovery failure boundaries', () => {
   const phrase = rootKeyToPhrase(root);
   const other = rootKeyToPhrase('77'.repeat(32));
   const candidate = 'assert.vault.candidate';
+
+  it('stops activation if the verified file reminder cannot be saved', async () => {
+    const w = await fresh();
+    const { digest } = await import('../recovery/identityFile');
+    const subject = identityOf(root);
+    h.failWrite = 'assert.identity.intent.v1.' + digest('test:' + subject);
+    const file = { subject, network: 'test' as const, fingerprint: 'a'.repeat(64), digest: 'c'.repeat(64),
+      count: 1, networkId: false, localId: true, pending: 0, created: Date.now(),
+      cards: ['b'.repeat(64)], requests: [], unfinishedDid: false };
+    await expect(w.restoreWallet(phrase, { replace: false, file })).rejects.toThrow();
+    expect(await w.walletPresent()).toBe(false);
+    h.failWrite = '';
+    await w.restoreWallet(phrase, { replace: false, file });
+    expect(await w.walletPresent()).toBe(true);
+  });
+
+  it('preserves verified ID intent across restart, blocks a fresh ID and clears it on deletion', async () => {
+    const w = await fresh();
+    const subject = identityOf(root);
+    const file = { subject, network: 'test' as const, fingerprint: 'a'.repeat(64), digest: 'c'.repeat(64),
+      count: 1, networkId: true, localId: false, pending: 0, created: Date.now(), did: 'did:bsv:expected',
+      cards: ['b'.repeat(64)], requests: [], unfinishedDid: false };
+    await w.restoreWallet(phrase, { replace: false, file });
+    const reopened = await fresh();
+    await reopened.loadWallet();
+    const { identityIntent, rememberIntent } = await import('./identityIntent');
+    const intent = await identityIntent(subject);
+    expect(intent?.file).toBe(file.fingerprint);
+    expect(JSON.stringify(intent)).not.toContain(file.did);
+    await expect(rememberIntent(subject, { ...file, did: 'different' }, 'next')).rejects.toThrow();
+    expect(await identityIntent(identityOf('77'.repeat(32)))).toBeNull();
+    const wallet = new ProtoWallet(new PrivateKey(root, 'hex')) as unknown as WalletInterface;
+    const store = await (await import('./didStore')).didStoreForWallet(wallet);
+    await expect(store.load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await reopened.deleteWalletFromDevice();
+    expect(await identityIntent(subject)).toBeNull();
+  });
 
   it.each(['assert.didState', 'assert.didState.sealed', 'assert.pendingSponsorPayment', 'assert.pendingSponsor.sealed'])(
     'preserves isolated %s and refuses new ownership', async name => {

@@ -10,6 +10,7 @@ import { Page } from '@/components/Page';
 import { Button, TextButton } from '@/components/ui';
 import { ChevronRight, IdCard, LifeBuoy, ScanLine } from '@/components/icons';
 import { setAfterBackup, takeAfterBackup } from '@/backup/session';
+import { identityIntent } from '@/platform/identityIntent';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
 import { clearFlow } from '@/flow/useFlowStore';
@@ -38,6 +39,7 @@ const TestPassportSheet: ((p: { open: boolean; onClose: () => void }) => React.J
  * Certificate fields are decrypted here for the card and held in component state only.
  */
 export default function Home() {
+  const [resume, setResume] = useState(false);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -79,6 +81,15 @@ export default function Home() {
           e instanceof ConsentRequired ? DEGRADED_COPY : unlockMessage(e));
       });
   }, []);
+
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    setResume(false);
+    if (identityKey) {
+      identityIntent(identityKey).then(intent => { if (live) setResume(!!intent); }, () => { if (live) setResume(true); });
+    }
+    return () => { live = false; };
+  }, [identityKey]));
 
   // Back on home means the passport flow finished or was abandoned: drop its in-memory data.
   useFocusEffect(
@@ -133,6 +144,7 @@ export default function Home() {
             <TextButton label="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
           </View>
         )}
+        {resume && ready && <Button variant="secondary" label="Finish restoring your ID" onPress={() => router.push('/identity-file')} />}
         {notice && <View>
           <Text className="text-footnote text-muted-foreground">{typeof notice === 'string' ? notice : 'A sponsorship payment is still pending. You can try again without scanning your passport.'}</Text>
           <TextButton disabled={retrying} label={retrying ? 'Checking payment…' : 'Retry payment'} onPress={async () => {

@@ -148,11 +148,11 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   function restore(allowDegraded = false) {
     if (!preview || checkOnly || (result === 'different' && !confirm)) return;
     if (result === 'unverified' && (comparison === 'different' || comparison === 'network' ||
-        (!review && !preview.file && comparison !== 'match'))) return;
+        (!review && (!preview.file || !!comparison) && comparison !== 'match'))) return;
     void attempt(async active => {
       publishing.current = true;
       try {
-        await restoreWallet(normalized, { replace: confirm, expected: preview.expected, active, allowDegraded });
+        await restoreWallet(normalized, { replace: confirm, file: preview.file, expected: preview.expected, active, allowDegraded });
       } finally {
         publishing.current = false;
         if (!active()) {
@@ -273,11 +273,12 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
 
   if (preview && scanning) return (
     <OnboardingStep icon={ShieldCheck} back={false} title="Scan your old phone"
-      body="On your trusted phone, open Settings → Move to a new phone → Show comparison code. Only scan your own screen. Never use a code someone sends you."
+      body="On your trusted phone, open Settings → Recovery → Move to a new phone → Show comparison code. Only scan your own screen. Never use a code someone sends you."
       secondary={{ label: 'Cancel', onPress: () => setScanning(false) }}>
       {timeout}
       <PracticeScanner onScan={raw => {
         const scanned = compareCode(raw, preview.key, chain());
+        setReview(false);
         if (scanned === 'match' || (comparison !== 'different' && comparison !== 'network')) setComparison(scanned);
         setScanning(false);
       }} />
@@ -294,7 +295,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     </OnboardingStep>
   );
 
-  if (preview && result === 'unverified' && !preview.file && !review && comparison !== 'match') return (
+  if (preview && result === 'unverified' && (!preview.file || !!comparison) && !review && comparison !== 'match') return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Check your wallet"
       body="These words are valid. This phone can’t tell if they’re for the wallet you meant to restore. Compare with your old phone if you still have it."
       primary={{ label: 'Scan old phone', onPress: () => setScanning(true) }}
@@ -304,7 +305,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       {comparison && <Body tone="error">{comparison === 'expired' ? 'Check both clocks and show a fresh code.' : 'Use the comparison code in Move to a new phone.'}</Body>}
       {manual && <Body>{preview.key.match(/.{1,6}/g)?.join(' ')}</Body>}
       <Button variant="secondary" label={manual ? 'Hide full key' : 'Compare by hand'} onPress={() => setManual(!manual)} />
-      {manual && <Body tone="muted">Compare every group with Settings → Move to a new phone → Show comparison code on your old phone.</Body>}
+      {manual && <Body tone="muted">Compare every group with Settings → Recovery → Move to a new phone → Show comparison code on your old phone.</Body>}
       <TextButton label="Try other words" onPress={clear} />
     </OnboardingStep>
   );
@@ -326,7 +327,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
       <OnboardingStep icon={unverified ? ShieldAlert : ShieldCheck} back={false}
         title={preview.file ? 'Your file and words match' : unverified ? 'Use this unverified wallet?' : comparison === 'match' ? 'Both phones match'
           : repair === 'files' || repair === 'marker' ? 'Saved records match' : repair ? 'Finish setup' : 'These words match'}
-        body={preview.file ? 'File from ' + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. Check this is the wallet you meant to restore. You’ll review the records separately.'
+        body={preview.file ? 'File from ' + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. Check this is your wallet. Switching later requires removing it from this phone. You’ll review the records separately.'
           : unverified ? 'A different valid backup opens a separate wallet. Once this phone is set up, you can’t switch here without removing its wallet. Check your written backup first.'
           : repair === 'files' || repair === 'marker' ? 'Your words opened a copy of the local wallet database. Unlock your device to reconnect it. Ask issuers which credentials are still valid.'
           : repair ? 'Your words match the wallet selected during setup. Unlock your device to finish the repair.'
@@ -335,10 +336,11 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
         primary={{ label: repair ? 'Repair wallet' : result === 'match' ? 'Open this wallet' : 'Restore wallet key', onPress: () => restore(), busy }}
         secondary={{ label: 'Try other words', disabled: busy, onPress: clear }}>
         <Identity label="Identity key" identity={preview.key} />
+        {!!preview.file?.pending && <Body tone="error">This file is incomplete. Keep the original phone and any newer copies.</Body>}
         {preview.file && result === 'unverified' && (comparison === 'match'
           ? <Body>Both phones match.</Body>
           : <>
-            {comparison && <Body tone="error">{comparison === 'expired' ? 'Show a fresh comparison code.' : 'Use the comparison code on your old phone.'}</Body>}
+            <Body>Old phone not compared. A different set of matching words and records can open another wallet.</Body>
             <TextButton label="Compare with old phone" disabled={busy} onPress={() => setScanning(true)} />
           </>)}
         {unverified && <TextButton label="Compare with old phone" disabled={busy} onPress={() => setReview(false)} />}

@@ -4,6 +4,10 @@ The original proposal, *Recovery contacts for Assert* and *Assert recovery after
 
 The branch delivers the first route and an offline rehearsal of the second. **Someone who loses the phone and all copies of the words still cannot recover the key from a sample card, their contacts, a passport or the issuer.** A new wallet starts a separate identity. Access to previous services depends on their own re-verification processes.
 
+## After 14335e0
+
+**Settings → Recovery** brings the phrase, file, contacts, transfer and emergency help together. It highlights interrupted imports and changed records. The same signed history check governs ID setup and backup. A holder can add a later compatible file or repair missing evidence after review. Pending requests stay on the original phone while protected references accompany independently verified records. Deliberate removals block restoration. The [transfer guide](recovery-implementation.md) describes the checks and remaining limits.
+
 ## After 1678863
 
 [Moving the same wallet](recovery-implementation.md) now supports a portable encrypted snapshot of completed identity records. A clean phone can check the file against the words before setup. A separate import restores the signed records and receipts. Recovery progress shows which evidence is available on this phone and which checks need the issuer or service. The holder must have made the file before losing access. A copy can be stale and cannot restore a payment history.

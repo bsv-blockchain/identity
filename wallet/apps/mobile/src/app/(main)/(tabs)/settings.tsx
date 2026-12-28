@@ -8,9 +8,10 @@ import { Sheet } from '@/components/Sheet';
 import { StatusCard } from '@/components/StatusCard';
 import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
+import { getState, TRIAL_HELPER } from '@/platform/secureStore';
 import { useBackupStatus } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { IdCard, ListChecks, BadgeCheck, ShieldAlert, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -42,6 +43,7 @@ export default function SettingsScreen() {
   const backup = useBackupStatus();
   const backedUp = backup === null ? null : backup !== 'unchecked';
   const [appearance, setAppearance] = useState<Appearance>('system');
+  const [helper, setHelper] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
@@ -165,35 +167,8 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* Recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity. */}
-        {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
-        <Group title="Recovery" footer="Keep your 24 words offline. They’re the only way to restore your key if you lose this phone.">
-          <Row
-            icon={LifeBuoy}
-            title="Recovery phrase"
-            // Not saved yet: the backup flow (show, write down, check) rather than just the words.
-            onPress={() => router.push(backedUp === false ? '/backup' : '/recovery-phrase')}
-            value={
-              backedUp === null ? undefined : (
-                <View className="flex-row items-center gap-1.5">
-                  <View className={backup === 'quiz' ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
-                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backup === 'quiz' ? 'Quiz passed' : backup === 'restored' ? 'Key restored' : 'Not checked'}</Text>
-                </View>
-              )
-            }
-          />
-          <Row icon={BadgeCheck} title="Check my backup" onPress={() => router.push('/check-backup')} />
-          <Row icon={IdCard} title="Encrypted identity file" onPress={() => router.push('/identity-file')} />
-          <Row icon={ListChecks} title="Recovery progress" onPress={() => router.push('/recovery-progress')} />
-          <Row icon={UsersRound} title="Recovery contacts" onPress={() => router.push('/(onboarding)/contacts')}
-            value={<Text className="text-footnote font-medium text-bolt">Practice</Text>} />
-          <Row icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />
-        </Group>
-
-        <Group title="Security and emergencies">
-          <Row icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
-          <Row icon={Smartphone} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
-          <Row icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
+        <Group footer="Manage your recovery phrase, ID backup, contacts and emergency options.">
+          <Row icon={LifeBuoy} title="Recovery" onPress={() => router.push('/recovery-progress')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
@@ -295,7 +270,10 @@ export default function SettingsScreen() {
         {/* Last, together: both replace or remove the wallet on this phone. */}
         <Group title="Wallet on this phone" footer={settingsFooter()}>
           <Row icon={RotateCcw} title="Restore a wallet" onPress={() => router.push('/(onboarding)/recover')} />
-          <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
+          <Row icon={Trash2} title="Delete wallet from this phone" destructive onPress={async () => {
+            setHelper(await getState(TRIAL_HELPER).then(value => !!value, () => true));
+            setConfirming(true);
+          }} />
         </Group>
 
       <Sheet
@@ -313,6 +291,9 @@ export default function SettingsScreen() {
         {backedUp === false && (
           <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
         )}
+        {helper && <Body tone="error">This also removes any trial helper key. Tell the person you help before deleting it.</Body>}
+        <TextButton label="Check my backup" onPress={() => { setConfirming(false); router.push('/check-backup'); }} />
+        <TextButton label="Save identity records" onPress={() => { setConfirming(false); router.push('/identity-file'); }} />
         {deleteError !== null && <Body tone="error">{deleteError}</Body>}
         <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
         <TextButton tone="quiet" label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />

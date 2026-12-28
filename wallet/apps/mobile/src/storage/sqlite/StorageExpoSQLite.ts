@@ -288,16 +288,29 @@ export class StorageExpoSQLite extends StorageProvider {
     const row = (await db.getFirstAsync('SELECT value FROM key_value_store WHERE key = ?', [key])) as {
       value: string
     } | null
+    if (!row && key.startsWith('assert.issuance.v1.') &&
+        await db.getFirstAsync('SELECT 1 FROM key_value_store WHERE key = ?', ['guard.' + key])) {
+      return '{"pending":true}'
+    }
     return row?.value
   }
 
   async issuanceReceipts(trx?: TrxToken) {
     return this.getDB(trx).getAllAsync<{ key: string; value: string }>(
-      "SELECT key, value FROM key_value_store WHERE key GLOB 'assert.issuance.v1.*'"
+      `SELECT key, value FROM key_value_store WHERE key GLOB 'assert.issuance.v1.*'
+       UNION ALL SELECT substr(g.key, 7), '{"pending":true}' FROM key_value_store g
+       WHERE g.key GLOB 'guard.assert.issuance.v1.*' AND NOT EXISTS
+       (SELECT 1 FROM key_value_store r WHERE r.key = substr(g.key, 7))`
     )
   }
 
   async setKeyValue(key: string, value: string, trx?: TrxToken): Promise<void> {
+    // Keep an independent reference, never a copy of the request. If the
+    // receipt disappears a retry must pause instead of issuing a second card.
+    if (key.startsWith('assert.issuance.v1.')) {
+      if (!trx) return this.transaction(token => this.setKeyValue(key, value, token))
+      await this.setKeyValue('guard.' + key, '1', trx)
+    }
     const db = this.getDB(trx)
     await db.runAsync(
       `INSERT INTO key_value_store (key, value, updated_at) VALUES (?, ?, ?)
@@ -903,6 +916,13 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async updateCertificate(id: number, update: Partial<TableCertificate>, trx?: TrxToken): Promise<number> {
+    if (update.isDeleted) {
+      if (!trx) return this.transaction(token => this.updateCertificate(id, update, token))
+      const [row] = await this.findCertificates({ partial: { certificateId: id }, trx })
+      // A later cleanup of the soft-deleted row must not turn a deliberate
+      // removal into an apparently missing credential during file repair.
+      if (row) await this.setKeyValue('assert.removed.v1.' + row.serialNumber, '1', trx)
+    }
     const u = this.validatePartialForUpdate(update, undefined, ['isDeleted'])
     return await this.sqlUpdate('certificates', id, u as any, 'certificateId', trx)
   }

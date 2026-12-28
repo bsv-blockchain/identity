@@ -1,3 +1,5 @@
+import type { FileSummary } from '../recovery/identityFile';
+import { rememberIntent, forgetIdentityHints } from './identityIntent';
 import { KeyDeriver, PrivateKey } from '@bsv/sdk';
 import type { WalletInterface } from '@bsv/sdk';
 import {
@@ -477,6 +479,8 @@ async function finishDelete(id: string) {
     const [token, network, owner] = intent.split(':');
     if (intent !== id && (token !== id || network !== chain() || !owner ||
         (generation !== null && owner !== generation))) throw new RecoveryPending();
+    const subject = await readyOwner() ?? await markerIdentity();
+    if (subject) await forgetIdentityHints(subject);
     await clearWalletState();
     await deleteVerified(RESTORED, stateOptions);
     await deleteVerified(READY, markerOptions);
@@ -880,11 +884,15 @@ export function backupReference(): Promise<string> {
 
 /** A matching, working wallet is a no-op. A lost matching key can be repaired.
  * Replacement always requires both a separate decision and a fresh user check. */
-export function restoreWallet(phrase: string, opts: { replace: boolean; expected?: Reference; allowDegraded?: boolean; active?: () => boolean }): Promise<void> {
+export function restoreWallet(phrase: string, opts: { replace: boolean; file?: FileSummary; expected?: Reference; allowDegraded?: boolean; active?: () => boolean }): Promise<void> {
   if (jobs) return Promise.reject(new WalletBusy());
   return exclusive(async () => {
     const root = phraseToRootKey(phrase);
     const identity = identityOf(root);
+    const preserve = async (operation: string) => {
+      if (opts.file) await rememberIntent(identity, opts.file, operation);
+      if (opts.active && !opts.active()) throw new UnlockCancelled();
+    };
     const { identity: current, generation, repair } = await reference(root);
     const checkReference = async () => {
       const actual = await reference(root, false);
@@ -912,6 +920,7 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
         await repairStage(generation, root, !!opts.allowDegraded);
       }
       await checkReference();
+      await preserve(generation);
       if (repair === 'committed-empty') {
         // Avoid a duplicate prompt when the same staged key just unlocked.
         // Publication still re-reads native protection after registration.
@@ -951,6 +960,7 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
       try {
         if (identityOf(await checkedRoot('Check this wallet')) !== identity) throw new RecoveryPending();
         await checkReference();
+        await preserve(generation);
         if (repair === 'empty') {
           // The original records are gone. Preserve uncertainty about past
           // issuance even if this key was first created on this phone.
@@ -991,10 +1001,10 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
     const priorReady = await readyOwner();
     const missingMarker = repair === 'files' || repair === 'marker' || (repair === 'empty' && prior === 'unknown');
     if (prior !== (missingMarker ? 'unknown' : current) || (priorReady && priorReady !== current)) throw new RecoveryPending();
-    return install(root, repair === 'files' || repair === 'marker' ? 'files' : 'restore', current, !!opts.allowDegraded, async () => {
+    return install(root, repair === 'files' || repair === 'marker' ? 'files' : 'restore', current, !!opts.allowDegraded, async id => {
       if (await deletionIntent() || await activeGeneration() !== generation ||
           await currentIdentity() !== prior || await readyOwner() !== priorReady) throw new RecoveryPending();
-      if (opts.active && !opts.active()) throw new UnlockCancelled();
+      await preserve(id);
     });
   });
 }
@@ -1076,7 +1086,7 @@ export function cancelSetup() {
 }
 
 async function install(root: string, purpose: Purpose, current: string | null, allowDegraded: boolean,
-  beforeCommit?: () => Promise<void>) {
+  beforeCommit?: (id: string) => Promise<void>) {
   const j = await journal();
   const id = generateKekId();
   const epoch = lockEpoch;
@@ -1094,7 +1104,7 @@ async function install(root: string, purpose: Purpose, current: string | null, a
     const previous = await activeGeneration();
     if (previous) await j.rememberPrevious(id, previous, chain());
     else if (!current && (purpose === 'create' || purpose === 'restore')) await j.rememberFirst(id, chain(), purpose);
-    await beforeCommit?.();
+    await beforeCommit?.(id);
     await j.commit(id);
     await publish(id, stage, epoch);
   } catch (error) {

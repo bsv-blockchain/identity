@@ -13,7 +13,7 @@ export default function OldPhone() {
       <Tip
         icon={Smartphone}
         title="Open Assert on your old phone"
-        body="Go to Settings → Move to a new phone. Save the file where you can reach it from this phone."
+        body="Go to Settings → Recovery → Move to a new phone. Save the file where you can reach it from this phone."
       />
       <Tip
         icon={KeyRound}

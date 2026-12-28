@@ -82,16 +82,19 @@ export function Choice({
   detail,
   onPress,
   value,
+  expanded,
 }: {
   icon: Icon;
   title: string;
   detail?: string;
   onPress: () => void;
   value?: string;
+  expanded?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={() => {
         void haptic.select();
         onPress();
@@ -104,7 +107,7 @@ export function Choice({
         {detail && <Text className="text-footnote text-muted-foreground">{detail}</Text>}
       </View>
       {value && <Text className="text-footnote font-medium text-bolt">{value}</Text>}
-      <ChevronRight className="text-muted-foreground/60" size={17} />
+      <ChevronRight className="text-muted-foreground/60" size={17} style={expanded ? { transform: [{ rotate: '90deg' }] } : undefined} />
     </Pressable>
   );
 }

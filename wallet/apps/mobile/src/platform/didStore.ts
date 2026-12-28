@@ -1,5 +1,7 @@
+import { resolveHistory, unresolved, DID as key } from '../recovery/identityHistory';
+import { identityIntent } from './identityIntent';
 import type { WalletInterface } from '@bsv/sdk';
-import { recoverCompletedDid, type DidCreationState, type DidStore } from 'identity-core';
+import { type DidStore } from 'identity-core';
 import { activeDidStorage } from './wallet';
 import { chain } from '../config';
 import { activeGeneration, sealedGet, sealedSet } from './keyVault';
@@ -13,10 +15,6 @@ export async function didStoreForWallet(wallet?: WalletInterface): Promise<DidSt
   const network = chain();
   async function check() {
     if (!generation || chain() !== network || await activeGeneration() !== generation) throw new RecoveryPending();
-  }
-  const key = 'assert.did.v1';
-  function unresolved(): never {
-    throw Object.assign(new Error('Check existing digital ID records.'), { name: 'DidHistoryPending' });
   }
   const store: DidStore = {
     async recoverIssuance(description) {
@@ -41,43 +39,14 @@ export async function didStoreForWallet(wallet?: WalletInterface): Promise<DidSt
     },
     async load() {
       await check();
-      // SQLCipher is written first. The sealed copy covers a missing database
-      // and older installs. Never silently combine two issuance histories.
       const db = await activeDidStorage();
-      const saved = await db.getKeyValue(key);
-      const backup = await sealedGet('didState');
-      const raw = saved ?? backup;
-      if (saved && backup) {
-        const a = JSON.parse(saved);
-        const b = JSON.parse(backup);
-        if (b.network && b.network !== network || b.issuanceTxid && b.issuanceTxid !== a.issuanceTxid ||
-            b.documentTxid && b.documentTxid !== a.documentTxid ||
-            a.stage === b.stage && a.description && b.description && a.description !== b.description) return unresolved();
-      }
+      const sealed = await sealedGet('didState');
+      const subject = wallet && (await wallet.getPublicKey({ identityKey: true })).publicKey;
+      const intent = subject ? await identityIntent(subject) : null;
+      const { state, saved } = await resolveHistory(wallet, db, network, { sealed, intent }).catch(unresolved);
       await check();
-      if (raw === null) {
-        const imported = await db.getKeyValue('assert.identityProof.v1');
-        const receipt = await db.getKeyValue('assert.identityImport.v1');
-        const actions = await db.hasDidActions();
-        if (receipt?.startsWith('did:') && !imported) return unresolved();
-        if (imported && (!receipt?.startsWith('did:') || actions)) return unresolved();
-        if (!imported && !actions) return null;
-        const history = imported ? JSON.parse(imported) : await db.didHistory();
-        if (imported && !history) return unresolved();
-        if (!history) return null; // Only failed actions remain.
-        if (!wallet) return unresolved();
-        const recovered = await recoverCompletedDid(wallet, history).catch(unresolved);
-        await check();
-        await store.save(recovered);
-        return recovered;
-      }
-      const record = JSON.parse(raw);
-      if (record.network !== undefined && record.network !== network) throw new RecoveryPending();
-      // An empty replacement store cannot establish that an earlier
-      // request failed. Keep its sealed evidence for the original device.
-      if (!saved && record.stage !== 'done' &&
-          (!await db.hasDidActions() || record.stage === 'issuance-pending' || record.stage === 'document-intent')) return unresolved();
-      return record as DidCreationState;
+      if (state?.stage === 'done' && (!saved || !sealed)) await store.save(state);
+      return state;
     },
     async save(state) {
       await check();

@@ -7,6 +7,7 @@ import {
   documentLockingScript, didFromTxid, buildDidDocument, spendSighash, multisigUnlock, recoverCompletedDid,
 } from 'identity-core';
 import { describe, expect, it, vi } from 'vitest';
+import { DID, PROOF, IMPORT, resolveHistory } from '../recovery/identityHistory';
 import { collectRecords, importRecords } from '../recovery/identityRecords';
 import { makeIdentityFile, readIdentityFile } from '../recovery/identityFile';
 import { listPassportCertificates, decryptOwnFields } from '../certificate/decrypt';
@@ -190,6 +191,31 @@ describe('openLocalStorage', () => {
       wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
     })).toBe(serial);
     expect(calls).toBe(1);
+
+    const receipt = records.receipts![0]!;
+    await freshDb.runAsync('DELETE FROM key_value_store WHERE key = ?', [receipt.key]);
+    await expect(resumePassportCertificate({
+      wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
+    })).rejects.toMatchObject({ name: 'CertificatePending' });
+    expect(calls).toBe(1);
+    expect((await collectRecords(next, nextStore, state)).records.pending).toEqual([receipt.key]);
+    await importRecords(next, nextStore, 'test', raw, null, () => true);
+    expect((await collectRecords(next, nextStore, state)).records.receipts).toEqual([receipt]);
+
+    await freshDb.runAsync('DELETE FROM key_value_store WHERE key IN (?, ?, ?)', [DID, PROOF, IMPORT]);
+    await expect(resolveHistory(next, nextStore, 'test')).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    const preview = await importRecords(next, nextStore, 'test', raw, null, () => true, 'preview');
+    expect(preview.summary.review.repairs).toBeGreaterThan(0);
+    expect(await nextStore.getKeyValue(PROOF)).toBeUndefined();
+    await importRecords(next, nextStore, 'test', raw, null, () => true, preview.summary.review);
+    expect((await resolveHistory(next, nextStore, 'test')).state).toEqual(state);
+
+    await freshDb.execAsync('DELETE FROM certificate_fields; DELETE FROM certificates;');
+    const incomplete = await collectRecords(next, nextStore, state);
+    expect(incomplete.records.pending).toEqual([receipt.key]);
+    expect((await makeIdentityFile(next, 'test', incomplete.records)).summary.pending).toBe(1);
+    await importRecords(next, nextStore, 'test', raw, null, () => true);
+    expect((await collectRecords(next, nextStore, state)).records.receipts).toEqual([receipt]);
   });
 
   it('holds a self-signed passport certificate the holder can read back', async () => {
@@ -361,7 +387,7 @@ describe('offline identity files', () => {
     const wallet = await walletOn(db, key);
     const subject = (await wallet.getPublicKey({ identityKey: true })).publicKey;
     const storage = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(db));
-    return { wallet, storage, key };
+    return { wallet, storage, key, db };
   }
 
   async function fixture() {
@@ -399,9 +425,76 @@ describe('offline identity files', () => {
     await expect(makeIdentityFile(wallet, 'test', records)).rejects.toThrow();
   });
 
+  it('merges newer proofs and cards, keeps earlier cards, and ignores file nonce changes', async () => {
+    const src = await fixture();
+    const dst = await phone(src.key);
+    const apply = (raw: string) => importRecords(dst.wallet, dst.storage, 'test', raw, null, () => true);
+    await apply(src.raw);
+    const same = await makeIdentityFile(src.wallet, 'test', src.records);
+    expect(same.raw).not.toBe(src.raw);
+    expect((await apply(same.raw)).summary.review).toMatchObject({ added: 0, kept: 1, repairs: 0 });
+    const proof = await signedProof(src.wallet);
+    await issueSelfSignedPassportCertificate(src.wallet, { ...src.claims, surname: 'New name' });
+    const updated = await collectRecords(src.wallet, src.storage, null);
+    const later = await makeIdentityFile(src.wallet, 'test', { ...updated.records, proof });
+    const result = await apply(later.raw);
+    expect(result.did?.did).toBe(didFromTxid(proof.issuanceTxid));
+    expect((await apply(src.raw)).did).toEqual(result.did);
+    expect(await listPassportCertificates(dst.wallet)).toHaveLength(2);
+    await dst.db.runAsync('DELETE FROM key_value_store WHERE key = ?', [PROOF]);
+    await expect(resolveHistory(dst.wallet, dst.storage, 'test')).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await apply(later.raw);
+    expect((await resolveHistory(dst.wallet, dst.storage, 'test')).state).toEqual(result.did);
+    for (const sealed of [{ ...result.did, did: 'did:bsv:other' }, { ...result.did, network: 'main' }]) {
+      await expect(resolveHistory(dst.wallet, dst.storage, 'test', { sealed: JSON.stringify(sealed) }))
+        .rejects.toMatchObject({ name: 'DidHistoryPending' });
+    }
+    await dst.storage.setKeyValue(DID, JSON.stringify({ ...result.did, did: 'did:bsv:other' }));
+    await expect(apply(later.raw)).rejects.toMatchObject({ name: 'DidHistoryPending' });
+  });
+
+  it('checks the reviewed changes again and repairs only absent fields', async () => {
+    const src = await fixture();
+    const dst = await phone(src.key);
+    const preview = await importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true, 'preview');
+    expect(await listPassportCertificates(dst.wallet)).toHaveLength(0);
+    await importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true);
+    await expect(importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true, preview.summary.review))
+      .rejects.toMatchObject({ reason: 'review' });
+    await dst.db.runAsync('DELETE FROM certificate_fields WHERE fieldName = ?', ['surname']);
+    const result = await importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true);
+    expect(result.summary.review.repairs).toBe(1);
+    await dst.db.runAsync('UPDATE certificate_fields SET fieldValue = ? WHERE fieldName = ?', ['different', 'surname']);
+    await expect(importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true)).rejects.toMatchObject({ reason: 'conflict' });
+    const [row] = await dst.storage.findCertificates({ partial: {} });
+    await dst.storage.updateCertificate(row!.certificateId, { isDeleted: true });
+    await expect(importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true)).rejects.toMatchObject({ reason: 'removed' });
+    await dst.db.execAsync('DELETE FROM certificate_fields; DELETE FROM certificates;');
+    await expect(importRecords(dst.wallet, dst.storage, 'test', src.raw, null, () => true)).rejects.toMatchObject({ reason: 'removed' });
+  });
+
+  it('transfers completed records independently without copying or replacing an unfinished request', async () => {
+    const src = await fixture();
+    const key = 'assert.issuance.v1.' + '7a'.repeat(32);
+    const original = JSON.stringify({ request: { clientNonce: 'private-original-request' } });
+    await src.storage.setKeyValue(key, original);
+    const { records } = await collectRecords(src.wallet, src.storage, null);
+    expect(JSON.stringify(records)).not.toContain('private-original-request');
+    const partial = await makeIdentityFile(src.wallet, 'test', records);
+    expect(partial.raw.startsWith('ASSERT-IDENTITY-2/')).toBe(true);
+    await expect(readIdentityFile(src.wallet, 'test', partial.raw.replace('IDENTITY-2', 'IDENTITY-1'))).rejects.toThrow();
+    const dst = await phone(src.key);
+    await importRecords(dst.wallet, dst.storage, 'test', partial.raw, null, () => true);
+    expect(await listPassportCertificates(dst.wallet)).toHaveLength(1);
+    expect(await dst.storage.getKeyValue(key)).toBe('{"pending":true}');
+    await expect(resolveHistory(dst.wallet, dst.storage, 'test')).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await importRecords(src.wallet, src.storage, 'test', partial.raw, null, () => true);
+    expect(await src.storage.getKeyValue(key)).toBe(original);
+  });
+
   it('rolls back interruption before commit and leaves existing credentials alone', async () => {
     const { raw, wallet, storage, key } = await fixture();
-    await expect(importRecords(wallet, storage, 'test', raw, null, () => true)).rejects.toMatchObject({ reason: 'conflict' });
+    await expect(importRecords(wallet, storage, 'test', raw, null, () => true)).resolves.toMatchObject({ summary: { review: { added: 0, kept: 1 } } });
     const dst = await phone(key);
     let active = true;
     const interrupted = () => { const result = active; active = false; return result; };
