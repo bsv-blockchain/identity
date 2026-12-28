@@ -26,6 +26,8 @@ import {
   expired,
   format,
   lifetime,
+  practiceDetail,
+  removePracticeHelper,
   readReply,
   readRequest,
   type Practice,
@@ -49,6 +51,7 @@ type Stage =
 export default function Contacts() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const [stage, go] = useState<Stage>({ page: mode === 'help' ? 'help' : 'home' });
+  const [reviewTime, setReviewTime] = useState(Date.now);
   const [data, setData] = useState<Practice>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -86,6 +89,7 @@ export default function Contacts() {
     try {
       if (next !== data) await setState(PRACTICE, JSON.stringify(next));
       if (stage.page === 'scan' && stage.request.action === 'invite') toast('Practice contact paired');
+      if (next.mine?.last && next.mine.last > reviewTime) setReviewTime(next.mine.last);
       setData(next);
       void haptic.success();
       go(target);
@@ -160,7 +164,7 @@ export default function Contacts() {
               ? mine.helpers.length === 0
                 ? 'Card checked. Now meet someone you trust and pair your phones for practice.'
                 : 'This is a practice plan. You still need your 24 words to restore your key if this phone is lost.'
-              : 'Practice with a sample card and either of two trusted people. This won’t back up your wallet or give anyone access.'
+              : 'What would you still have if you lost your phone? Try a sample card with either of two trusted people. Only your 24 words can restore your wallet key.'
           }
           primary={
             mine
@@ -176,6 +180,9 @@ export default function Contacts() {
               : { label: 'Try it on my own', onPress: () => start(true) }
           }
         >
+          <Body tone="muted">{mine
+            ? 'Choose people you can reach separately without this phone. Practice with each one every year and after a phone change.'
+            : 'Keep your written words somewhere separate from your phone. Never give them to a helper. The sample card can’t open your wallet.'}</Body>
           {mine ? (
             <Group
               title="Your practice plan"
@@ -196,10 +203,11 @@ export default function Contacts() {
                   key={id}
                   icon={CircleCheck}
                   title={'Contact · ' + id.slice(-4)}
-                  value="Paired"
+                  detail={practiceDetail(mine.practiced?.[id], reviewTime)}
+                  value="Remove"
                   onPress={() =>
                     forget(
-                      { helping, mine: { card: mine.card, helpers: mine.helpers.filter((saved) => saved !== id) } },
+                      { helping, mine: removePracticeHelper(mine, id) },
                       'remove'
                     )
                   }

@@ -1,7 +1,7 @@
-import { KeyDeriver, PrivateKey, VerifiableCertificate, type ProtoWallet, type WalletInterface } from '@bsv/sdk';
+import { Certificate, createNonce, KeyDeriver, PrivateKey, ProtoWallet, Utils, VerifiableCertificate, type WalletInterface } from '@bsv/sdk';
 import { Services, Wallet, WalletSigner, WalletStorageManager } from '@bsv/wallet-toolbox-mobile';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { PASSPORT_CERT_TYPE, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
+import { certifierClaims, PASSPORT_CERT_TYPE, resumePassportCertificate, withDid, type AuthFetchLike, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { describe, expect, it, vi } from 'vitest';
 import { walletDatabaseName } from '../secrets/dbKey';
 import { createWalletMonitor } from '../platform/monitor';
@@ -109,6 +109,46 @@ describe('openLocalStorage', () => {
     expect(sql[0]).toBe(`PRAGMA key = "x'${DB_KEY}'"`);
   });
 
+  it('imports one issued certificate and recovers its receipt after reopening the wallet', async () => {
+    const db = nodeSqliteDatabase();
+    const key = PrivateKey.fromRandom();
+    const holder = await walletOn(db, key);
+    const subject = (await holder.getPublicKey({ identityKey: true })).publicKey;
+    const issuer = new ProtoWallet(PrivateKey.fromRandom()) as unknown as WalletInterface;
+    const certifier = (await issuer.getPublicKey({ identityKey: true })).publicKey;
+    const claims = withDid(certifierClaims(READ), 'did:bsv:' + '12'.repeat(32));
+    const storage = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(db));
+    let calls = 0;
+    const auth: AuthFetchLike = { fetch: async (_url, config) => {
+      calls++;
+      const { fields, clientNonce } = JSON.parse(String(config?.body));
+      const serverNonce = await createNonce(issuer, subject);
+      const { hmac } = await issuer.createHmac({
+        protocolID: [2, 'certificate issuance'], keyID: serverNonce + clientNonce, counterparty: subject,
+        data: Utils.toArray(clientNonce + serverNonce, 'base64'),
+      });
+      const certificate = new Certificate(PASSPORT_CERT_TYPE, Utils.toBase64(hmac), subject, certifier, 'cd'.repeat(32) + '.0', fields);
+      await certificate.sign(issuer);
+      return Response.json({ certificate, serverNonce }, { headers: { 'x-bsv-auth-identity-key': certifier } });
+    } };
+    const request = (wallet: WalletInterface) => resumePassportCertificate({
+      wallet, certifier, storage, auth, claims, url: 'https://cert.example', sod: 'AAAA',
+    });
+    const [serial, joined] = await Promise.all([request(holder), request(holder)]);
+    expect(joined).toBe(serial);
+    const reopened = await walletOn(db, key);
+    expect(await request(reopened)).toBe(serial);
+    expect(calls).toBe(1);
+    const { certificates } = await reopened.listCertificates({ certifiers: [certifier], types: [PASSPORT_CERT_TYPE] });
+    expect(certificates).toHaveLength(1);
+    const certificate = certificates[0]!;
+    const { keyringForVerifier } = await reopened.proveCertificate({
+      certificate, fieldsToReveal: Object.keys(certificate.fields), verifier: subject,
+    });
+    const read = VerifiableCertificate.fromCertificate(certificate, keyringForVerifier);
+    expect(await read.decryptFields(reopened as unknown as ProtoWallet)).toEqual(claims);
+  });
+
   it('holds a self-signed passport certificate the holder can read back', async () => {
     const wallet = await walletOn(nodeSqliteDatabase(), PrivateKey.fromRandom());
     const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(READ, await localDid(wallet)));
@@ -136,6 +176,14 @@ describe('openLocalStorage', () => {
     await expect(walletOn(db, key)).rejects.toThrow();
   });
 
+  it('refuses to rebuild the missing wallet progress table', async () => {
+    const db = nodeSqliteDatabase();
+    const key = PrivateKey.fromRandom();
+    await walletOn(db, key);
+    await db.execAsync('DROP TABLE key_value_store');
+    await expect(walletOn(db, key)).rejects.toThrow();
+  });
+
   it('finds an interrupted local issuance and refuses ambiguous matches', async () => {
     const db = nodeSqliteDatabase();
     const id = new KeyDeriver(PrivateKey.fromRandom()).identityKey;
@@ -154,7 +202,12 @@ describe('openLocalStorage', () => {
     expect(await local.didAction('reference', 'first')).toBe(txid);
     await db.execAsync("UPDATE transactions SET status='unsigned'");
     await expect(local.didAction('reference', 'first')).rejects.toMatchObject({ name: 'DidHistoryPending' });
-    await db.execAsync("UPDATE transactions SET status='nosend'");
+    await expect(local.didHistory()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await db.execAsync("UPDATE transactions SET description='Publish did:bsv document fixture'");
+    await expect(local.recoverDocument('reference', 'first')).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await db.execAsync("UPDATE transactions SET status='failed'");
+    expect(await local.didHistory()).toBeNull();
+    await db.runAsync("UPDATE transactions SET status='nosend', description=?", [description]);
     await insert('second');
     await expect(local.didAction('description', description)).rejects.toMatchObject({ name: 'DidHistoryPending' });
     await local.destroy();

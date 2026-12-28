@@ -42,6 +42,16 @@ No request body, MRZ, SOD or claim value is logged, persisted or echoed in error
 event name and the identity key / serial / DID. The issuance record lives in `data/issued.jsonl`
 (`{ serialNumber, holderDid }` per line).
 
+### Certificate retries
+
+Deploy the certifier before the mobile build. Stop older writers first. Use one writer with a private, persistent local filesystem. Back up `data/issued.jsonl.requests/`, `data/issued.jsonl`, the sponsorship ledger and the operator wallet consistently. Never split the request directory between replicas or restore it in isolation. Older issuance logs alone cannot reconstruct a pending request.
+
+Each request is scoped to the network, issuer, authenticated subject, verified document digest, holder DID and certificate type. Exclusive creation reserves the operation before preparing the revocation output. The private files include hashes of the operation and encrypted request, server nonce, serial, transaction ID and signature. They are linkable to the audit log. Restrict access and review retention before deployment. No client keyring, raw document or certificate fields are stored here.
+
+- Repeat verification is required. The exact client request can resume submission of the recorded transaction or retrieve the same signature. A renewed document with a new verified digest is a different operation.
+- HTTP 409 means the original request needs attention. Retry from the original installation. If the draft exists, reconcile its transaction ID with the operator wallet. If only the reservation exists, check for an unsent or submitted action before any intervention. Never delete a reservation based on its age.
+- A lost client request, replacement phone or intentional reissue for the same document may need issuer assistance. Preserve the records and review the original credential’s status before reissue. There is no automatic override. Replaying a signed response does not establish current revocation status or chain finality.
+
 ### Sponsorship storage
 
 Run a single certifier writer per funding wallet and network with a private, persistent data
@@ -57,7 +67,7 @@ an exclusive `.lock` file and reads intervening entries before checking eligibil
 This protects overlapping restarts on the same host. Separate replicas or rolled-back copies
 cannot coordinate. Stop older versions before upgrading. They do not understand draft entries.
 
-1. Reserve the holder and document and flush the reservation before requesting a payment.
+1. Prepare the public keys, recheck eligibility under the lock and flush the reservation before asking the wallet for a payment.
 2. Prepare with `noSend`. Verify the transaction ID, amount and destination. Flush the complete
    signed payment and remittance before submitting with `sendWith`.
 3. Require a matching submission acknowledgement. Record it before returning the payment.

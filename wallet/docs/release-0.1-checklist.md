@@ -61,6 +61,12 @@ Use disposable wallets on dedicated devices. Keep words and codes out of recordi
 25. Interrupt a document request before saving its reference and again after signing. Check unsigned cancellation, failed cancellation, a matching signed transaction and a conflicting transaction. Restore with empty records and an unfinished sealed request. Check that the app directs the holder to the original wallet or issuer.
 26. Hold a restore open past 15 seconds and the phrase timeout. Open and dismiss help. Verify the words stay hidden, saved progress stays intact and a second operation cannot start.
 27. Remove an unacknowledged payment before retry. Require the exact receipt and a positive wallet response. Stall an older payment and time the new check. With a disposable ledger, overlap writers and stop one before and after draft persistence and submission. Confirm pending status, original transaction reuse, protection of orphan locks and the recovery steps in the certifier README.
+28. On separate disposable installs, lose the database after activation, restoration marker, wallet marker and registration writes. Repeat with only the full marker left. Require explicit empty-records consent and device authentication. With the database intact, remove both staging copies before registration and verify a consistent first restore resumes.
+29. Remove the active database during an idle session. Verify the next wallet job stops and matching-word repair closes the old connection. Repeat with a running job and check that switching waits.
+30. Lose both digital ID progress copies with a complete transaction pair, then with only one action. Verify the first recovers the same ID and the second pauses. Remove the progress table itself and confirm no new table is created.
+31. Drop a certificate response and restart the issuer with its request files. Retry on the original phone. Check one serial, one revocation output and one audit entry. Repeat after interruption before draft persistence and after local import. Check that a different request for the same credential pauses.
+32. Stall sealed payment storage and confirm retry guidance appears while the original wallet stays pinned. Simulate pending sponsorship after passport verification. Test an existing ID, no funds, unresolved history and explicit wallet fee consent.
+33. Pair two practice helpers and rehearse with one. Verify only that helper gets a date. Remove that contact and check that the other person’s history is unchanged.
 
 ### Release gate for switching wallets
 

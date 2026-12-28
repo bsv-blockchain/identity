@@ -11,7 +11,7 @@ import {
 
 /**
  * Verifying screen. A pending record from earlier is settled best effort; the
- * payment from this verify is held in the keychain, reported via `onVerified`
+ * payment from this verify is held in the keychain, reported via `onPayment`
  * (so a retry does not verify again), and must be in the wallet before success.
  * `sponsored`: null before a successful verify, else whether it carried a payment.
  */
@@ -19,7 +19,7 @@ export async function verifyStep(
   wallet: WalletInterface,
   opts: { sponsored: boolean | null; paymentKey?: string; onPayment?: (key: string) => void; verify: () => Promise<VerifyResult>; onVerified: (sponsored: boolean) => void }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  let sponsored = opts.sponsored;
+  let sponsored = opts.sponsored ?? (opts.paymentKey ? true : null);
   let key = opts.paymentKey;
   const pending = () => Object.assign(new Error('The previous payment is still being checked. Keep this phone and try again later.'), { name: 'SponsorPending' });
   if (sponsored === null) {
@@ -27,17 +27,17 @@ export async function verifyStep(
     await settlePendingQuietly(wallet);
     const r = await opts.verify();
     if (!r.ok) return r;
-    if (r.paymentPending) throw pending();
+    if (r.paymentPending) throw Object.assign(pending(), { verifiedPending: true });
     if (r.payment !== null) {
       try {
         key = await holdSponsorPayment(r.payment);
         opts.onPayment?.(key);
-      } catch {
+      } catch (e) {
+        if (e instanceof Error && e.name === 'SponsorStoragePending') throw Object.assign(e, { verified: true });
         throw Object.assign(new Error('Couldn’t save the sponsorship. Retry to request the same payment.'), { name: 'SponsorSaveFailed' });
       }
     }
     sponsored = r.payment !== null;
-    opts.onVerified(sponsored);
   }
   if (sponsored) {
     if (!key) throw pending();
@@ -51,6 +51,7 @@ export async function verifyStep(
       await settleSponsorPayment(wallet, key);
     }
   }
+  opts.onVerified(sponsored);
   return { ok: true };
 }
 
@@ -72,7 +73,10 @@ export async function didFailure(e: unknown, sponsored: boolean | null): Promise
   if (e instanceof Error && e.name === 'DidSendPending') {
     return { title: 'The wallet hasn’t confirmed submission yet. Retry to send the same signed transaction.', retry: true };
   }
-  if (isInsufficientFunds(e) && sponsored === false) return { title: NO_FUNDS, retry: await hasPendingSponsorPayment() };
+  if (isInsufficientFunds(e) && sponsored === false) {
+    try { return { title: NO_FUNDS, retry: await hasPendingSponsorPayment() }; }
+    catch { return { title: 'Unable to check the pending payment. Keep Assert installed and try again.', retry: true }; }
+  }
   return { title: DID_RETRY, retry: true };
 }
 
@@ -85,6 +89,9 @@ export const CERT_CONNECTION = "We couldn't get your certificate. Check your con
 export const CERT_REFUSED = "The verification service didn't issue a certificate for this passport check. Try again to check your passport with it again.";
 
 function certificateFailure(e: unknown): string {
+  if (e instanceof Error && e.name === 'CertificatePending') {
+    return 'We couldn’t confirm the original certificate request. Keep this phone. Retry on the original device or contact the issuer before requesting another certificate.';
+  }
   const msg = e instanceof Error ? e.message : '';
   return /No certificate received from certifier/i.test(msg) ? CERT_REFUSED : CERT_CONNECTION;
 }
@@ -104,27 +111,27 @@ export async function certificateStep(
     try {
       const v = await verifyStep(wallet, {
         sponsored: null,
-        verify: opts.verify,
-        onVerified: () => {
-          verified = true;
+        verify: async () => {
+          const result = await opts.verify();
+          verified = result.ok;
+          return result;
         },
+        onVerified: () => {},
       });
       if (!v.ok) return { ok: false, title: verifyFailureMessage(v.reason).title };
     } catch (e) {
-      if (e instanceof Error && (e.name === 'SponsorPending' || e.name === 'SponsorSaveFailed')) {
+      if (e instanceof Error && (e.name === 'SponsorStoragePending' || e.name === 'SponsorSaveFailed' || (e.name === 'SponsorPending' && !('verifiedPending' in e)))) {
         return { ok: false, title: e.message };
       }
       if (!verified) {
         return { ok: false, title: e instanceof CertifierUnreachable ? verifyFailureMessage('unreachable').title : CERT_CONNECTION };
       }
-      // Verified, but the payment did not settle: it is held in the keychain.
+      // A verified, existing DID needs no holder payment to request a certificate.
     }
   }
   try {
     return { ok: true, serial: await opts.acquire() };
   } catch (e) {
-    // Dev only: the screen shows one generic line for every non-refusal failure.
-    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[dev] certificate acquire failed:', (e as Error)?.name, (e as Error)?.message);
     return { ok: false, title: certificateFailure(e) };
   }
 }

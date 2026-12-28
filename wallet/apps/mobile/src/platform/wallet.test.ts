@@ -1324,6 +1324,82 @@ describe('recovery failure boundaries', () => {
     expect(h.store.get('assert.walletReady.v1')).toBe(ready);
   });
 
+  it.each(['assert.restoredIdentity', MARKER, 'assert.walletReady.v1'])(
+    'offers explicit key-only repair after activation but before saving %s', async key => {
+      h.failWrite = key;
+      await expect((await fresh()).restoreWallet(phrase, { replace: false })).rejects.toThrow();
+      h.failWrite = '';
+      h.files.clear();
+      const w = await fresh();
+      await expect(w.resumeRecovery()).rejects.toThrow();
+      const expected = await w.restoreReference(phrase);
+      expect(expected.repair).toBe('committed-empty');
+      await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+      await w.restoreWallet(phrase, { replace: false, expected });
+      expect(await w.withWalletJob(async () => true)).toBe(true);
+    });
+
+  it('requires an empty decision even when only the public marker remains', async () => {
+    h.store.set(MARKER, identityOf(root));
+    const w = await fresh();
+    const expected = await w.restoreReference(phrase);
+    expect(expected.repair).toBe('empty');
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    expect(h.files.size).toBe(0);
+    await w.restoreWallet(phrase, { replace: false, expected });
+    expect(h.files.size).toBe(1);
+  });
+
+  it('blocks stale cached jobs and closes the idle connection before authenticated repair', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    await w.loadWallet();
+    h.files.clear();
+    const work = vi.fn();
+    await expect(w.withWalletJob(work)).rejects.toMatchObject({ name: 'RecordsMissing' });
+    expect(work).not.toHaveBeenCalled();
+    await w.restoreWallet(phrase, { replace: false, expected: await w.restoreReference(phrase) });
+    expect(h.monitor).toContain('stop');
+    expect(await w.withWalletJob(async () => true)).toBe(true);
+  });
+
+  it('checks registration on warm access and backup comparison', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    await w.loadWallet();
+    h.store.set('assert.walletReady.v1', 'test:' + w.recoveryIdentity(other));
+    await expect(w.withWalletJob(async () => true)).rejects.toThrow();
+    await expect(w.backupReference()).rejects.toThrow();
+  });
+
+  it('rechecks the active key and file if both setup copies were lost just before registration', async () => {
+    h.failWrite = 'assert.walletReady.v1';
+    await expect((await fresh()).restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.failWrite = '';
+    h.store.delete(candidate);
+    h.store.delete('assert.vault.recoveryCopy');
+    const w = await fresh();
+    await w.resumeRecovery();
+    expect(await w.withWalletJob(async () => true)).toBe(true);
+  });
+
+  it('repairs only the activated replacement with the earlier wallet file preserved', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    const expected = await w.restoreReference(other);
+    h.failWrite = CONFIRMED;
+    await expect(w.restoreWallet(other, { replace: true, expected })).rejects.toThrow();
+    h.failWrite = '';
+    h.files.delete(walletDatabaseName('test', w.recoveryIdentity(other)));
+    const next = await fresh();
+    const repair = await next.restoreReference(other);
+    expect(repair.repair).toBe('committed-empty');
+    await expect(next.restoreWallet(phrase, { replace: false, expected: repair })).rejects.toThrow();
+    await next.restoreWallet(other, { replace: false, expected: repair });
+    expect(h.files.has(walletDatabaseName('test', identityOf(root)))).toBe(true);
+    expect(await next.withWalletJob(async () => true)).toBe(true);
+  });
+
   it('requires matching words, a separate decision and a device check after interrupted registration loses its file', async () => {
     h.failWrite = CONFIRMED;
     await expect((await fresh()).restoreWallet(phrase, { replace: false })).rejects.toThrow();
@@ -1422,6 +1498,17 @@ describe('recovery failure boundaries', () => {
     await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
     await w.restoreWallet(phrase, { replace: false, expected });
     expect(await vaultRoot()).toBe(root);
+  });
+
+  it('stops first-ID setup when missing records hide incomplete action history', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    await w.loadWallet();
+    const db = await w.activeDidStorage();
+    db.hasDidActions = async () => true;
+    db.didHistory = async () => { throw Object.assign(new Error(), { name: 'DidHistoryPending' }); };
+    const store = await (await import('./didStore')).didStoreForWallet();
+    await expect(store.load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
   });
 
   it('keeps an unresolved sealed issuance paused after deliberate empty recovery', async () => {

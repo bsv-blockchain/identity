@@ -89,6 +89,7 @@ export default function MainLayout() {
       body="We couldn’t verify the wallet on this phone. Unlock your device and try again. Keep Assert installed. If you have your 24 words, you can also restore them on another trusted phone."
       primary={{ label: 'Check saved wallet', onPress: retry }}
       secondary={canRepair ? { label: 'Repair with matching words', onPress: () => router.push('/(onboarding)/restore') } : undefined}>
+      {!canRepair && !canCancel && <TextButton label="See recovery options" onPress={() => router.push('/(onboarding)/unlock-help')} />}
       {canCancel && <TextButton label="Review unfinished setup" onPress={() => setConfirm(true)} />}
     </OnboardingStep>
   );

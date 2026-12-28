@@ -43,7 +43,11 @@ export default function Home() {
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState<boolean | string>(false);
+  function paymentNotice(error: unknown) {
+    return error instanceof Error && ['SponsorStoragePending', 'SponsorSettlementPending'].includes(error.name)
+      ? error.message : 'Couldn’t check your payment. Keep Assert installed and try again.';
+  }
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const backedUp = useBackedUp();
@@ -60,7 +64,7 @@ export default function Home() {
     withWalletSession(async wallet => {
       // A late settlement must finish under the wallet that started it.
       await settlePendingQuietly(wallet);
-      setNotice(await hasPendingSponsorPayment().catch(() => true));
+      setNotice(await hasPendingSponsorPayment().catch(paymentNotice));
       return wallet.getPublicKey({ identityKey: true });
     }, allowDegraded)
       .then(({ publicKey }) => {
@@ -130,7 +134,7 @@ export default function Home() {
           </View>
         )}
         {notice && <View>
-          <Text className="text-footnote text-muted-foreground">A sponsorship payment is still pending. You can try again without scanning your passport.</Text>
+          <Text className="text-footnote text-muted-foreground">{typeof notice === 'string' ? notice : 'A sponsorship payment is still pending. You can try again without scanning your passport.'}</Text>
           <TextButton disabled={retrying} label={retrying ? 'Checking payment…' : 'Retry payment'} onPress={async () => {
             if (retrying) return;
             setRetrying(true);
@@ -139,7 +143,7 @@ export default function Home() {
                 await settleSponsorPayment(wallet);
                 setNotice(await hasPendingSponsorPayment());
               });
-            } catch { setNotice(true); } finally { setRetrying(false); }
+            } catch (e) { setNotice(paymentNotice(e)); } finally { setRetrying(false); }
           }} />
         </View>}
 

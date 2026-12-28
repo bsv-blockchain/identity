@@ -1,4 +1,5 @@
-import type { DidCreationState, DidStore } from 'identity-core';
+import type { WalletInterface } from '@bsv/sdk';
+import { recoverCompletedDid, type DidCreationState, type DidStore } from 'identity-core';
 import { activeDidStorage } from './wallet';
 import { chain } from '../config';
 import { activeGeneration, sealedGet, sealedSet } from './keyVault';
@@ -7,7 +8,7 @@ import { RecoveryPending } from './recoveryJournal';
 // Existing sealed records were already encrypted under the wallet state key.
 // Bind new records to the network too. A key repair can change the generation
 // while preserving that same identity, so generation only scopes live jobs.
-export async function didStoreForWallet(): Promise<DidStore> {
+export async function didStoreForWallet(wallet?: WalletInterface): Promise<DidStore> {
   const generation = await activeGeneration();
   const network = chain();
   async function check() {
@@ -17,13 +18,16 @@ export async function didStoreForWallet(): Promise<DidStore> {
   function unresolved(): never {
     throw Object.assign(new Error('Check existing digital ID records.'), { name: 'DidHistoryPending' });
   }
-  return {
+  const store: DidStore = {
     async recoverIssuance(description) {
       await check();
       const db = await activeDidStorage();
       if (!await db.getKeyValue(key)) return unresolved();
       const txid = await db.didAction('description', description);
-      if (!txid) return null;
+      if (!txid) {
+        if (await db.hasDidActions() && await db.didHistory()) return unresolved();
+        return null;
+      }
       const beef = await db.getValidBeefForTxid(txid);
       await check();
       if (!beef) return unresolved();
@@ -51,7 +55,16 @@ export async function didStoreForWallet(): Promise<DidStore> {
             a.stage === b.stage && a.description && b.description && a.description !== b.description) return unresolved();
       }
       await check();
-      if (raw === null) return null;
+      if (raw === null) {
+        if (!await db.hasDidActions()) return null;
+        const history = await db.didHistory();
+        if (!history) return null; // Only failed actions remain.
+        if (!wallet) return unresolved();
+        const recovered = await recoverCompletedDid(wallet, history).catch(unresolved);
+        await check();
+        await store.save(recovered);
+        return recovered;
+      }
       const record = JSON.parse(raw);
       if (record.network !== undefined && record.network !== network) throw new RecoveryPending();
       // An empty replacement store cannot establish that an earlier
@@ -70,4 +83,5 @@ export async function didStoreForWallet(): Promise<DidStore> {
       await sealedSet('didState', raw);
     },
   };
+  return store;
 }

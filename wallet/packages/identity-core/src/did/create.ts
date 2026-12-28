@@ -61,6 +61,29 @@ function assertOutput0(tx: Transaction, expected: LockingScript, what: string): 
   }
 }
 
+function matchesDocument(tx: Transaction, id: string, subject: PublicKey, controller: PublicKey) {
+  const script = documentLockingScript(subject, controller, JSON.stringify(buildDidDocument(didFromTxid(id), subject)))
+  return tx.outputs[0]?.satoshis === DID_OUTPUT_SATS && tx.outputs[0].lockingScript.toHex() === script.toHex() &&
+    tx.inputs.some(i => i.sourceTXID === id && i.sourceOutputIndex === 0 && !!i.unlockingScript?.toHex())
+}
+
+/** Recover only from the wallet's acknowledged pair, without requesting a new action. */
+export async function recoverCompletedDid(wallet: WalletInterface, history: {
+  issuanceTxid: string; documentTxid: string; first: number[]; second: number[]
+}): Promise<Extract<DidCreationState, { stage: 'done' }>> {
+  const { issuanceTxid, documentTxid } = history
+  const subject = await didKey(wallet, DID_SUBJECT_KEY_ID)
+  const controller = await didKey(wallet, DID_CONTROLLER_KEY_ID)
+  const issuance = Transaction.fromBinary(history.first)
+  const document = Transaction.fromBinary(history.second)
+  assertOutput0(issuance, issuanceLockingScript(subject, controller), 'issuance')
+  if (issuance.id('hex') !== issuanceTxid || issuance.outputs[0]?.satoshis !== DID_OUTPUT_SATS ||
+      document.id('hex') !== documentTxid || !matchesDocument(document, issuanceTxid, subject, controller)) {
+    throw new Error('Unverified digital ID history')
+  }
+  return { stage: 'done', did: didFromTxid(issuanceTxid), issuanceTxid, documentTxid }
+}
+
 /**
  * Creates a did:bsv: issuance tx, then the document tx spending issuance
  * output 0. Each step is persisted via `store` before the next irreversible
@@ -126,19 +149,21 @@ export async function createDid(
     if (prior?.status === 'signed') {
       const tx = Transaction.fromBinary(prior.rawTx)
       const id = state.issuanceTxid
-      const expected = documentLockingScript(subjectPub, controllerPub, JSON.stringify(buildDidDocument(didFromTxid(id), subjectPub)))
-      if (tx.id('hex') !== prior.txid || tx.outputs[0]?.satoshis !== DID_OUTPUT_SATS ||
-          tx.outputs[0]?.lockingScript.toHex() !== expected.toHex() ||
-          !tx.inputs.some(i => i.sourceTXID === id && i.sourceOutputIndex === 0 && i.unlockingScript?.toHex())) throw unresolved()
+      if (tx.id('hex') !== prior.txid || !matchesDocument(tx, id, subjectPub, controllerPub)) throw unresolved()
       state = { stage: 'document-signed', issuanceTxid: id, documentTxid: prior.txid }
       await store.save(state)
     } else {
+      // A reference means the wallet previously reserved an input.
+      // Absence alone does not establish that the reservation was released.
+      if (!prior && state.stage === 'document-pending') throw unresolved()
       if (prior) {
+        if (state.stage === 'document-pending' && prior.reference !== state.reference) throw unresolved()
         try {
           if (!(await wallet.abortAction({ reference: prior.reference })).aborted) throw unresolved()
         } catch { throw unresolved() }
       }
       state = { stage: 'issuance-sent', issuanceTxid: state.issuanceTxid, issuanceBeef: state.issuanceBeef }
+      await store.save(state)
     }
   }
 

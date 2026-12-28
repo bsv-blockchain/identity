@@ -24,10 +24,11 @@ export type AppDeps = {
   claims: ClaimsStore
   /** Parsed once by the caller. server.ts loads them only from CSCA_PEM_PATH. */
   cscas: pkijs.Certificate[]
+  chain?: 'test' | 'main'
   issuedPath: string
 }
 
-export function buildApp({ wallet, sponsor, claims, cscas, issuedPath }: AppDeps): Express {
+export function buildApp({ wallet, sponsor, claims, cscas, chain, issuedPath }: AppDeps): Express {
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json({ limit: '256kb' }))
@@ -41,7 +42,7 @@ export function buildApp({ wallet, sponsor, claims, cscas, issuedPath }: AppDeps
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
   app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))
-  app.post('/signCertificate', signCertificateRoute({ wallet, claims, issuedPath }))
+  app.post('/signCertificate', signCertificateRoute({ wallet, claims, chain, issuedPath }))
   // Replaces Express's default handler, which prints the error (and body-parser snippets) to stderr.
   app.use((err: { status?: unknown }, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) return

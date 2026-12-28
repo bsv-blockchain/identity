@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { P2PKH, PrivateKey, ProtoWallet, PublicKey, Random, Utils } from '@bsv/sdk'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DAILY_CAP_SATS, SPONSOR_SATS, Sponsor } from '../src/sponsor'
 import { draftPayment, FakeWallet } from './fakeWallet'
 
@@ -11,6 +11,20 @@ const spends = (wallet: FakeWallet) => wallet.createAction.mock.calls.filter(([a
 const sod = () => Utils.toHex(Random(32))
 
 describe('Sponsor', () => {
+  it('retries key lookup after restart without stranding a reservation', async () => {
+    const w = new FakeWallet()
+    const file = join(mkdtempSync(join(tmpdir(), 'sponsor-')), 'ledger')
+    const key = holderKey()
+    const doc = sod()
+    vi.spyOn(w, 'getPublicKey').mockRejectedValueOnce(new Error('offline'))
+    const s = new Sponsor(w.asWallet(), Date.now, file)
+    expect(await s.pay(key, doc)).toBeNull()
+    expect(s.isPending(key, doc)).toBe(true)
+    expect(w.createAction).not.toHaveBeenCalled()
+    expect(await new Sponsor(w.asWallet(), Date.now, file).pay(key, doc)).not.toBeNull()
+    expect(spends(w)).toHaveLength(1)
+  })
+
   it('uses the agreed amounts', () => {
     expect(SPONSOR_SATS).toBe(1000)
     expect(DAILY_CAP_SATS).toBe(50_000)

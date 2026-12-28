@@ -237,6 +237,25 @@ export class StorageExpoSQLite extends StorageProvider {
     )
   }
 
+  // A missing progress record cannot turn positive wallet history into
+  // a blank wallet. Only a single complete pair can be reconstructed.
+  async didHistory() {
+    const rows = await this.getDB().getAllAsync<{ description: string; status: string; txid: string | null }>(
+      `SELECT description, status, txid FROM transactions WHERE status <> 'failed' AND
+       (description LIKE 'Create did:bsv identifier%' OR description LIKE 'Publish did:bsv document%') LIMIT 3`
+    )
+    if (!rows.length) return null
+    const issuance = rows.find(row => row.description.startsWith('Create did:bsv identifier'))
+    const document = rows.find(row => row.description.startsWith('Publish did:bsv document'))
+    if (rows.length === 2 && issuance?.txid && document?.txid &&
+        rows.every(row => ['unproven', 'completed'].includes(row.status))) {
+      const first = await this.getRawTxOfKnownValidTransaction(issuance.txid)
+      const second = await this.getRawTxOfKnownValidTransaction(document.txid)
+      if (first && second) return { issuanceTxid: issuance.txid, documentTxid: document.txid, first, second }
+    }
+    throw Object.assign(new Error('Unresolved digital ID activity'), { name: 'DidHistoryPending' })
+  }
+
   async didAction(field: 'description' | 'reference', value: string) {
     const rows = await this.getDB().getAllAsync<{ txid: string | null; status: string }>(
       `SELECT txid, status FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
@@ -248,15 +267,15 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async recoverDocument(field: 'description' | 'reference', value: string) {
-    const rows = await this.getDB().getAllAsync<{ reference: string; status: string; description: string }>(
-      `SELECT reference, status, description FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
+    const rows = await this.getDB().getAllAsync<{ reference: string; status: string; description: string; txid: string | null }>(
+      `SELECT reference, status, description, txid FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
     )
     if (!rows.length) return null
     const row = rows[0]
     const pending = new Error('Unresolved wallet document')
     pending.name = 'DidHistoryPending'
     if (rows.length !== 1 || !row?.reference || !row.description?.startsWith('Publish did:bsv document')) throw pending
-    if (row.status === 'unsigned') return { status: 'unsigned' as const, reference: row.reference }
+    if (row.status === 'unsigned' && !row.txid) return { status: 'unsigned' as const, reference: row.reference }
     const txid = await this.didAction('reference', row.reference)
     if (!txid) throw pending
     const rawTx = await this.getRawTxOfKnownValidTransaction(txid)

@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   claims.start()
   const sponsor = new Sponsor(wallet, Date.now, resolve('data', `sponsorship-${chain}-${publicKey}.jsonl`))
 
-  const app = buildApp({ wallet, sponsor, claims, cscas, issuedPath: resolve('data/issued.jsonl') })
+  const app = buildApp({ wallet, sponsor, claims, cscas, chain, issuedPath: resolve('data/issued.jsonl') })
 
   // Express 5 passes listen errors (EADDRINUSE, ...) to this callback instead of throwing.
   app.listen(port, (err?: Error) => {

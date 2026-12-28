@@ -181,14 +181,18 @@ export class Sponsor {
   }
 
   private async processPayment(holder: string, key: string, sod: string, pair: string) {
-    const reserved = await this.write(() => {
+    // Key lookup cannot spend. Recheck eligibility under the writer lock
+    // after that fallible work and reserve immediately before createAction.
+    const eligible = await this.write(() => this.eligible(key, sod, Math.floor(this.now() / DAY_MS)))
+    const plan = eligible ? await this.plan(holder) : undefined
+    const reserved = plan && await this.write(() => {
       const day = Math.floor(this.now() / DAY_MS)
       if (!this.eligible(key, sod, day)) return false
       this.append({ key, sod, day })
       return true
     })
-    if (reserved) {
-      const draft = await this.prepare(holder)
+    if (plan && reserved) {
+      const draft = await this.prepare(holder, plan)
       await this.write(() => this.append({ pair, ...draft }))
     }
     const draft = this.drafts.get(pair)
@@ -206,7 +210,7 @@ export class Sponsor {
     return this.receipts.get(pair) ?? null
   }
 
-  private async prepare(holder: string): Promise<Draft> {
+  private async plan(holder: string) {
     const derivationPrefix = Utils.toBase64(Random(16))
     const derivationSuffix = Utils.toBase64(Random(16))
     const { publicKey } = await this.wallet.getPublicKey({
@@ -216,6 +220,12 @@ export class Sponsor {
     })
     const { publicKey: senderIdentityKey } = await this.wallet.getPublicKey({ identityKey: true })
     const lockingScript = new P2PKH().lock(PublicKey.fromString(publicKey).toAddress()).toHex()
+    if (!senderIdentityKey) throw new Error('Missing sponsor identity')
+    return { derivationPrefix, derivationSuffix, senderIdentityKey, lockingScript }
+  }
+
+  private async prepare(holder: string, plan: Awaited<ReturnType<Sponsor['plan']>>): Promise<Draft> {
+    const { derivationPrefix, derivationSuffix, senderIdentityKey, lockingScript } = plan
     const { tx, txid } = await this.wallet.createAction({
       description: 'Identity verification sponsorship',
       outputs: [

@@ -6,7 +6,7 @@ import type {
   AbortActionArgs, CreateActionArgs, CreateActionResult, CreateSignatureArgs, GetPublicKeyArgs,
   SignActionArgs, SignActionResult, WalletInterface
 } from '@bsv/sdk'
-import { createDid } from '../../src/did/create'
+import { createDid, recoverCompletedDid } from '../../src/did/create'
 import type { DidCreationState, DidStore } from '../../src/did/create'
 import { DID_CONTROLLER_KEY_ID, DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID } from '../../src/did/constants'
 import { didFromTxid, documentLockingScript, issuanceLockingScript } from '../../src/did/scripts'
@@ -303,6 +303,26 @@ describe('createDid', () => {
     expect(w.aborted).toEqual([])
     expect(w.documentCreates).toBe(1)
     expect(w.sendWithCalls).toHaveLength(wrong ? 1 : 2)
+  })
+
+  it('reconstructs the exact acknowledged pair without issuing again', async () => {
+    const w = new FakeWallet(ROOT)
+    const result = await createDid(w.asWallet, new MemStore())
+    const first = Transaction.fromAtomicBEEF(w.documentArgs[0]!.inputBEEF!).toBinary()
+    const history = { ...result, first, second: w.signedDocument!.rawTx }
+    await expect(recoverCompletedDid(w.asWallet, history)).resolves.toEqual({ stage: 'done', ...result })
+    await expect(recoverCompletedDid(w.asWallet, { ...history, documentTxid: 'ab'.repeat(32) })).rejects.toThrow()
+    expect(w.documentCreates).toBe(1)
+  })
+
+  it('does not replace a known reservation when the provider lost its reference', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    store.crashAfter = 'document-pending'
+    await expect(createDid(w.asWallet, store)).rejects.toThrow()
+    const retry = Object.assign(store, { recoverDocument: async () => null })
+    await expect(createDid(w.asWallet, retry)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    expect(w.documentCreates).toBe(1)
   })
 
   it('issuance state saved before first send', async () => {

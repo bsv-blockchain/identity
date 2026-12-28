@@ -1,7 +1,7 @@
 // Disposable, public exercise data only. Codes correlate live screens. They are
 // neither credentials nor authenticated messages and must never unlock a wallet.
 export type Practice = {
-  mine?: { card: string; helpers: string[]; last?: number };
+  mine?: { card: string; helpers: string[]; last?: number; practiced?: Record<string, number> };
   helping: { card: string; id: string }[];
 };
 export type Request = { action: 'invite' | 'practice'; card: string; check: string; until: number };
@@ -50,9 +50,26 @@ export function readReply(raw: string, request: Request, data: Practice, now: nu
   if (request.action === 'practice') {
     if (mine?.card !== request.card) return { next: data };
     if (!mine.helpers.includes(parsed.reply)) return 'This helper isn’t paired with this card.';
-    return { next: { ...data, mine: { ...mine, last: now } } };
+    return { next: { ...data, mine: { ...mine, last: now, practiced: { ...mine.practiced, [parsed.reply]: now } } } };
   }
   if (!mine || mine.card !== request.card || mine.helpers.length >= 2) return 'Start a new invitation from your practice plan.';
   if (mine.helpers.includes(parsed.reply)) return 'This phone is already paired. Choose someone else for your second contact.';
   return { next: { ...data, mine: { ...mine, helpers: [...mine.helpers, parsed.reply] } } };
+}
+
+// Older plans recorded one date for the whole plan. Never attribute it to a specific helper.
+export function practiceDetail(last: number | undefined, now: number) {
+  if (!last || !Number.isFinite(last) || last > now) return 'No practice recorded with this contact';
+  const date = new Date(last);
+  const due = new Date(last);
+  due.setFullYear(date.getFullYear() + 1);
+  const prefix = due.getTime() <= now ? 'Practice again · Last tried ' : 'Practiced ';
+  return prefix + date.toLocaleDateString();
+}
+
+export function removePracticeHelper(mine: NonNullable<Practice['mine']>, id: string) {
+  const practiced = { ...mine.practiced };
+  delete practiced[id];
+  const helpers = mine.helpers.filter(saved => saved !== id);
+  return { card: mine.card, helpers, practiced, last: Math.max(0, ...helpers.map(h => practiced[h] ?? 0)) || undefined };
 }

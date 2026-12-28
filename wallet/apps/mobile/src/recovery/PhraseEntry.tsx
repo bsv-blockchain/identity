@@ -199,9 +199,11 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
 
   if (finished) return (
     <OnboardingStep icon={ShieldCheck} back={false} title="Wallet storage opened"
-      body="Your key works with local storage. Keep your old phone until you’ve checked your certificates, digital ID and access to each service. Ask issuers about missing records."
+      body="Your key works on this phone. Keep your old phone until you finish these checks."
       primary={{ label: 'Open my wallet', onPress: home }}>
-      <Body tone="muted">Keep your written backup and check it in Settings. Other copies of your key still work. If a device is missing, lock it remotely and contact each service.</Body>
+      <Body>1. Check your digital ID and certificates. Ask the issuer about anything missing.</Body>
+      <Body>2. Check access to each service. Other copies of your key still work. Lock a lost phone remotely.</Body>
+      <Body>3. Check your written backup in Settings. Practice contacts can’t restore your key.</Body>
     </OnboardingStep>
   );
 

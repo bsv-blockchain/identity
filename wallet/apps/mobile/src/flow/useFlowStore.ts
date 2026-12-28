@@ -3,10 +3,9 @@ import { useSyncExternalStore } from 'react';
 import type { MatchVerdict } from '../face/faceEmbed';
 
 /**
- * Passport flow state. In memory only, by design: the read (names, dates, SOD,
- * portrait) must never reach AsyncStorage, the keychain, a file or a log.
- * The one exception is the portrait, sealed for the home card once the
- * certificate is issued (src/identity/portrait.ts).
+ * Keep the raw passport read in memory and out of storage and logs.
+ * The optional portrait is sealed for the home card. The wallet also holds
+ * encrypted certificate fields during issuance and the signed credential afterward.
  * Cleared when the flow finishes and whenever home is shown (flow abandoned).
  */
 export type FlowState = {
@@ -37,7 +36,7 @@ export function getFlow(): FlowState {
 /** A face check result belongs to the read it was run on: changing the read drops it. */
 export function setFlow(patch: Partial<FlowState>): void {
   const newRead = 'read' in patch;
-  state = { ...state, ...(newRead ? { faceCheck: null, paymentKey: undefined, sponsored: null } : {}), ...patch };
+  state = { ...state, ...(newRead ? { did: null, faceCheck: null, paymentKey: undefined, sponsored: null } : {}), ...patch };
   emit();
 }
 

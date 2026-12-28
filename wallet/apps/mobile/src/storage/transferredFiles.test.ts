@@ -47,7 +47,7 @@ vi.mock('expo-sqlite', () => ({
     fixture.events.push('open');
     return {
       execAsync: async () => {},
-      getAllAsync: async (q: string) => q.includes('pragma_table_info') ? [] : ['users', 'settings', 'certificates', 'certificate_fields', 'transactions', 'outputs', 'output_baskets', 'proven_txs', 'proven_tx_reqs'].map(name => ({ name })),
+      getAllAsync: async (q: string) => q.includes('pragma_table_info') ? [] : ['users', 'settings', 'certificates', 'certificate_fields', 'transactions', 'outputs', 'output_baskets', 'proven_txs', 'proven_tx_reqs', 'key_value_store'].map(name => ({ name })),
       getFirstAsync: async (sql: string) => {
         if (sql.includes('foreign_key_check') || sql.includes('identityKey IS NOT')) return null;
         if (sql.includes('cipher_version')) return { cipher_version: '4' };

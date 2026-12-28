@@ -24,7 +24,7 @@ async function createOnce(): Promise<Created> {
     return creating.result;
   }
   const result = withWalletJob(async wallet => {
-    const store = await didStoreForWallet();
+    const store = await didStoreForWallet(wallet);
     return createDidAfterSettle(wallet, w => createDid(w, store));
   })
     .finally(() => {
@@ -48,13 +48,13 @@ export default function Did() {
   useEffect(() => {
     // Only after a verified passport read: a stray navigation must never mint a DID.
     const f = getFlow();
-    if (f.read === null || f.sponsored === null) return;
+    if (f.read === null || f.sponsored === null || f.did !== null) return;
     let cancelled = false;
     (async () => {
       try {
         // The phrase restores the root, not the local DID creation record.
-        const check = !firstId && await withWalletJob(async () =>
-          await shouldCheckDidHistory() && await (await didStoreForWallet()).load() === null);
+        const check = !firstId && await withWalletJob(async wallet =>
+          await shouldCheckDidHistory() && await (await didStoreForWallet(wallet)).load() === null);
         if (check) {
           if (!cancelled) setCheckHistory(true);
           return;

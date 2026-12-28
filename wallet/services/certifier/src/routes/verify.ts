@@ -70,10 +70,10 @@ export async function handleVerify(
     return { status: 422, body: { ok: false, reason: 'claims-mismatch' } }
   }
 
-  deps.claims.put(identityKey, input.claims)
   log.info('verify.ok', { identityKey })
   // PA succeeded, so sodB64 is valid base64.
   const sodDigest = createHash('sha256').update(Buffer.from(input.sodB64.replace(/\s+/g, ''), 'base64')).digest('hex')
+  deps.claims.put(identityKey, input.claims, sodDigest)
   const payment = await deps.sponsor.pay(identityKey, sodDigest)
   if (!payment && deps.sponsor.isPending?.(identityKey, sodDigest)) {
     return { status: 200, body: { ok: true, payment: null, paymentPending: true } }

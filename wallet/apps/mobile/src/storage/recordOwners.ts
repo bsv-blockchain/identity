@@ -1,7 +1,7 @@
 // These tables predate encrypted storage. Optional newer tables may
 // still be added by migrations, but a missing core table means lost history.
 export function hasWalletSchema(names: Set<string>) {
-  return ['users', 'settings', 'certificates', 'certificate_fields', 'transactions', 'outputs',
+  return ['users', 'settings', 'key_value_store', 'certificates', 'certificate_fields', 'transactions', 'outputs',
     'output_baskets', 'proven_txs', 'proven_tx_reqs'].every(name => names.has(name));
 }
 

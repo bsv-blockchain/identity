@@ -3,14 +3,22 @@ import { Stack, router } from 'expo-router';
 import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type VerifyRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { StatusCard } from '@/components/StatusCard';
-import { Button, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { requireCertifier } from '@/platform/certifierStore';
+import { didStoreForWallet } from '@/platform/didStore';
 import { withWalletJob } from '@/platform/wallet';
 
-type Failure = { title: string; retry: VerifyRetry; verified?: boolean };
+type Failure = {
+  title: string;
+  retry: VerifyRetry;
+  verified?: boolean;
+  option?: 'existing' | 'funds';
+  existing?: ReturnType<typeof getFlow>['did'];
+  read?: ReturnType<typeof getFlow>['read'];
+};
 
 /**
  * Sends the read to the certifier (`/verify`) once, keeps any sponsor payment in
@@ -34,8 +42,27 @@ async function verifyAndAccept(): Promise<Failure | null> {
     });
   } catch (e) {
     if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
+    if (e instanceof Error && e.name === 'SponsorPending' && 'verifiedPending' in e) {
+      const failure: Failure = { title: 'Try again later or contact your issuer about the payment. Never send your recovery words.', verified: true, retry: 'verify', read };
+      try {
+        return await withWalletJob(async wallet => {
+          const state = await (await didStoreForWallet(wallet)).load();
+          if (state?.stage === 'done') return { ...failure, option: 'existing' as const, existing: state };
+          const { outputs } = await wallet.listOutputs({ basket: 'default', limit: 100 });
+          if (outputs.some(output => output.spendable && output.satoshis > 0) || state?.stage === 'document-signed') {
+            return { ...failure, option: 'funds' as const };
+          }
+          return failure;
+        });
+      } catch {
+        return { ...failure, title: 'Keep this phone. We couldn’t check your digital ID history or balance. Retry or contact your issuer.' };
+      }
+    }
+    if (e instanceof Error && (e.name === 'SponsorStoragePending' || e.name === 'SponsorSettlementPending')) {
+      return { title: e.message, verified: !!getFlow().paymentKey || 'verified' in e, retry: 'verify' };
+    }
     if (e instanceof Error && (e.name === 'SponsorSaveFailed' || e.name === 'SponsorPending')) return { title: e.message, verified: true, retry: 'verify' };
-    if (getFlow().sponsored !== null) return { verified: true, title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
+    if (getFlow().paymentKey || getFlow().sponsored !== null) return { verified: true, title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
     return { title: e instanceof Error ? e.message : "We couldn't verify this passport", retry: 'verify' };
   }
 }
@@ -57,6 +84,7 @@ function runOnce(): Promise<Failure | null> {
 export default function Verifying() {
   const { read } = useFlowStore();
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [review, setReview] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -86,11 +114,25 @@ export default function Verifying() {
         </>
       ) : (
         <>
-          <StatusCard status="fail" title={failure.verified ? 'Passport verified. Payment pending' : "Your passport wasn't checked"} text={failure.title} />
+          <StatusCard status={failure.verified ? 'warning' : 'fail'} title={failure.verified ? 'Passport verified. Payment pending' : "Your passport wasn't checked"} text={failure.title} />
+          {failure.option && failure.read === read && <>
+            <Body>{failure.option === 'existing'
+              ? 'Your digital ID is already on this phone. You can use it without paying to create another ID.'
+              : 'Creating or finishing a digital ID can use your wallet balance for network fees and lock 1 satoshi in the ID. Fees vary. Sponsorship may never arrive.'}</Body>
+            <Button label={failure.option === 'existing' ? 'Use existing digital ID' : review ? 'Use my balance and continue' : 'Review wallet fees'}
+              onPress={() => {
+                if (getFlow().read !== failure.read) return;
+                if (failure.option === 'funds' && !review) return setReview(true);
+                setFlow({ sponsored: false, did: failure.existing ?? null });
+                router.replace('/flow/did');
+              }} />
+            {review && <Body tone="muted">Continue only if you agree to pay from this wallet. You can wait for sponsorship instead.</Body>}
+          </>}
           {failure.retry === 'verify' && (
-            <Button
+            <Button variant={failure.option ? 'secondary' : 'primary'}
               label="Try again"
               onPress={() => {
+                setReview(false);
                 setFailure(null);
                 setAttempt(a => a + 1);
               }}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { digits, encode, expired, lifetime, readReply, readRequest, type Practice, type Request } from './practice';
+import { digits, encode, expired, lifetime, practiceDetail, removePracticeHelper, readReply, readRequest, type Practice, type Request } from './practice';
 
 const now = 1_800_000_000_000;
 const invite: Request = { action: 'invite', check: digits(1), card: digits(2), until: now + lifetime };
@@ -14,10 +14,19 @@ describe('disposable recovery rehearsal', () => {
     const two = { ...empty, mine: { card: invite.card, helpers: [digits(3), digits(4)] } };
     expect(readReply(encode(invite, digits(4)), invite, owner, now)).toEqual({ next: two });
     for (const id of two.mine.helpers) {
-      expect(readReply(encode(practice, id), practice, two, now)).toEqual({ next: { ...two, mine: { ...two.mine, last: now } } });
+      expect(readReply(encode(practice, id), practice, two, now)).toEqual({ next: { ...two, mine: { ...two.mine, last: now, practiced: { [id]: now } } } });
     }
     expect(typeof readReply(encode(invite, digits(3)), invite, owner, now)).toBe('string');
     expect(typeof readReply(encode(invite, digits(5)), invite, two, now)).toBe('string');
+  });
+
+  it('tracks practice separately, prompts after a year and forgets a removed helper’s date', () => {
+    const [a, b] = [digits(3), digits(4)];
+    const mine = { card: invite.card, helpers: [a, b], last: now, practiced: { [a]: now } };
+    expect(practiceDetail(undefined, now)).toMatch(/No practice/);
+    expect(practiceDetail(now, now)).toMatch(/^Practiced/);
+    expect(practiceDetail(now, now + 367 * 86400000)).toMatch(/Practice again/);
+    expect(removePracticeHelper(mine, a)).toEqual({ card: invite.card, helpers: [b], practiced: {}, last: undefined });
   });
 
   it('requires an invitation on the helper and leaves replacement phones unchanged', () => {

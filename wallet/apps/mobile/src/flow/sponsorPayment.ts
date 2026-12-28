@@ -13,12 +13,25 @@ const settling = new Map<string, Promise<void>>();
 let updates = Promise.resolve();
 let active = 0;
 
+// A UI deadline must never unlock the wallet or let later writes overtake this one.
+async function bounded<T>(pending: Promise<T>, storage = true): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([pending, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error(storage
+        ? 'Payment storage is taking longer than usual. Keep Assert installed and try again shortly.'
+        : 'Payment confirmation is taking longer than usual. Try again shortly.'),
+      { name: storage ? 'SponsorStoragePending' : 'SponsorSettlementPending' })), storage ? 5000 : 15000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
 // Never hold the write queue across a wallet or network call.
 async function update<T>(fn: () => Promise<T>): Promise<T> {
   active++;
-  const result = updates.then(fn);
+  const result = updates.then(fn).finally(() => { active--; });
   updates = result.then(() => {}, () => {});
-  try { return await result; } finally { active--; }
+  return bounded(result);
 }
 
 type PendingRecord = SponsorPayment & { attempts: number };
@@ -135,13 +148,15 @@ export async function settleSponsorPayment(wallet: WalletInterface, target?: str
     const existing = settling.get(key);
     if (existing) return existing;
     const run = settleOne(wallet, rec, key).finally(() => settling.delete(key));
+    // A delayed read may start this after the foreground caller timed out.
+    void run.catch(() => {});
     settling.set(key, run);
     return run;
   }));
   if (target !== undefined && !runs.length && !accepted.has(target)) {
     throw Object.assign(new Error('Payment receipt is missing.'), { name: 'ReceiptMissing' });
   }
-  const results = await Promise.allSettled(runs);
+  const results = await bounded(Promise.allSettled(runs), false);
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 

@@ -310,7 +310,7 @@ describe('verifyStep (verifying screen)', () => {
   it('does not report success while the fresh payment is not in the wallet', async () => {
     const onVerified = vi.fn();
     await expect(verifyStep(failing().w, { sponsored: null, verify: ok(PAYMENT), onVerified })).rejects.toThrow();
-    expect(onVerified).toHaveBeenCalledWith(true); // a retry settles without verifying again
+    expect(onVerified).not.toHaveBeenCalled();
     expect(h.store.has(KEY)).toBe(true);
   });
 
@@ -329,11 +329,49 @@ describe('verifyStep (verifying screen)', () => {
     expect(internalizeAction).toHaveBeenCalledOnce();
   });
 
+  it('keeps the payment key for retry without enabling the DID screen before settlement', async () => {
+    const verify = ok(PAYMENT);
+    const onVerified = vi.fn();
+    const onPayment = vi.fn();
+    await expect(verifyStep(failing().w, { sponsored: null, verify, onVerified, onPayment })).rejects.toThrow();
+    expect(onVerified).not.toHaveBeenCalled();
+    await verifyStep(wallet().w, { sponsored: null, paymentKey: onPayment.mock.calls[0]![0], verify, onVerified });
+    expect(verify).toHaveBeenCalledOnce();
+    expect(onVerified).toHaveBeenCalledWith(true);
+  });
+
   it('keeps an uncertain sponsor reservation distinct from a decision not to sponsor', async () => {
     const onVerified = vi.fn();
     const verify = async () => ({ ok: true as const, payment: null, paymentPending: true as const });
     await expect(verifyStep(wallet().w, { sponsored: null, verify, onVerified })).rejects.toMatchObject({ name: 'SponsorPending' });
     expect(onVerified).not.toHaveBeenCalled();
+  });
+
+  it('bounds a blocked queue without releasing its wallet or starting verification', async () => {
+    const { sealedDelete } = await import('../platform/keyVault');
+    const { resetSponsorSession } = await import('./sponsorPayment');
+    const { w } = wallet();
+    await holdSponsorPayment(PAYMENT);
+    let release!: () => void;
+    vi.useFakeTimers();
+    try {
+      vi.mocked(sealedDelete).mockImplementationOnce(() => new Promise<void>(resolve => {
+        release = () => { h.store.delete(KEY); resolve(); };
+      }));
+      const old = settlePendingQuietly(w);
+      await vi.advanceTimersByTimeAsync(2000);
+      await old;
+      const verify = ok(null);
+      const next = expect(verifyStep(w, { sponsored: null, verify, onVerified: vi.fn() }))
+        .rejects.toMatchObject({ name: 'SponsorStoragePending' });
+      await vi.advanceTimersByTimeAsync(6000);
+      await next;
+      expect(verify).not.toHaveBeenCalled();
+      expect(resetSponsorSession).toThrow();
+      release();
+      await settleSponsorPayment(w);
+      expect(resetSponsorSession).not.toThrow();
+    } finally { release?.(); vi.useRealTimers(); }
   });
 
   it('bounds waiting for old work while keeping its wallet pinned', async () => {
@@ -386,6 +424,13 @@ describe('verifyStep (verifying screen)', () => {
 
 describe('certificateStep (certificate screen)', () => {
   const ok = (payment: SponsorPayment | null) => vi.fn(async () => ({ ok: true as const, payment }));
+
+  it('lets a freshly verified holder use an existing ID while sponsorship is pending', async () => {
+    const verify = async () => ({ ok: true as const, payment: null, paymentPending: true as const });
+    const acquire = vi.fn(async () => 'serial');
+    expect(await certificateStep(wallet().w, { retry: true, verify, acquire })).toEqual({ ok: true, serial: 'serial' });
+    expect(acquire).toHaveBeenCalledOnce();
+  });
 
   it('a first attempt acquires without verifying again', async () => {
     const verify = ok(null);

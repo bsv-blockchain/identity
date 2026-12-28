@@ -4,7 +4,7 @@ export const CLAIMS_TTL_MS = 600_000
 
 /** In-memory only, keyed by identity key. Never persisted, never logged. */
 export class ClaimsStore {
-  private readonly entries = new Map<string, { claims: VerifiedClaims; expires: number }>()
+  private readonly entries = new Map<string, { claims: VerifiedClaims; document?: string; expires: number }>()
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -31,15 +31,19 @@ export class ClaimsStore {
     this.timer = null
   }
 
-  put(identityKey: string, claims: VerifiedClaims): void {
+  put(identityKey: string, claims: VerifiedClaims, document?: string): void {
     this.purge()
-    this.entries.set(identityKey, { claims, expires: this.now() + CLAIMS_TTL_MS })
+    this.entries.set(identityKey, { claims, document, expires: this.now() + CLAIMS_TTL_MS })
   }
 
   take(identityKey: string): VerifiedClaims | null {
+    return this.takeVerified(identityKey)?.claims ?? null
+  }
+
+  takeVerified(identityKey: string) {
     const e = this.entries.get(identityKey)
     if (!e) return null
     this.entries.delete(identityKey)
-    return this.now() < e.expires ? e.claims : null
+    return this.now() < e.expires ? e : null
   }
 }

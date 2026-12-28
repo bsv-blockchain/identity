@@ -1,6 +1,6 @@
 import { AuthFetch } from '@bsv/sdk';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
+import { resumePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { IdentityCard } from '@/components/home/IdentityCard';
 import { DidDetails } from '@/components/DidDetails';
@@ -13,7 +13,7 @@ import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
 import { requireCertifier } from '@/platform/certifierStore';
-import { withWalletJob } from '@/platform/wallet';
+import { activeDidStorage, withWalletJob } from '@/platform/wallet';
 import { haptic } from '@/platform/haptics';
 
 /**
@@ -44,9 +44,10 @@ export default function Certificate() {
       const r = await certificateStep(wallet, {
         retry,
         verify: () => verifyPassport(new AuthFetch(wallet), url, read),
-        acquire: async () =>
-          (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
-            .serialNumber,
+        acquire: async () => resumePassportCertificate({
+          wallet, url, certifier: identityKey, auth: new AuthFetch(wallet), storage: await activeDidStorage(),
+          claims: withDid(certifierClaims(read), did.did), sod: read.verification.securityObject?.sod ?? '',
+        }),
       });
       // The certificate is in the wallet: keep the card photo and any face check result with it.
       if (r.ok && getFlow().read === read) await keepWithCertificate(r.serial, { read, faceCheck });
@@ -87,7 +88,7 @@ export default function Certificate() {
       )}
       {error !== null && (
         <>
-          <StatusCard status="fail" title="Your certificate wasn't issued" text={error} />
+          <StatusCard status="warning" title="Certificate setup paused" text={error} />
           <Button
             label="Try again"
             onPress={() => {
