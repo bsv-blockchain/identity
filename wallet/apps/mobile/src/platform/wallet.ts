@@ -18,7 +18,7 @@ import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { dropWords, setAfterBackup } from '../backup/session';
 import { generateKekId } from '../secrets/envelope';
 import { journal, RecoveryPending } from './recoveryJournal';
-import { previewStorage, inspectDestination, inspectTransferredFiles, migrateLegacyDatabase } from '../storage/legacyDb';
+import { initializeDestination, previewStorage, inspectDestination, inspectTransferredFiles, migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
 import { cleanupRecoveryFiles, deleteWalletDatabases, hasWalletDatabase } from '../storage/walletFiles';
 import { backupConfirmed, notifyBackupReset, setBackupConfirmed } from './backupGate';
@@ -30,10 +30,13 @@ import {
   checkedRoot,
   clearStage,
   forgetUnlock,
+  hasCachedUnlock,
   hasOrphanEnvelope,
   hasWalletHistory,
   requiresHistoryCheck,
   requireStagedDatabase,
+  removeUnselectedAliases,
+  unpublishUnused,
   retirePrevious,
   stageRoot,
   verifyStage,
@@ -125,7 +128,7 @@ async function openRootKey(mode: Mode, allowDegraded: boolean): Promise<{ rootKe
     const legacy = await getState(LEGACY_ROOT_KEY);
     if (legacy !== null && legacy !== rootKeyHex) throw new RecoveryPending();
     if (marker === '1') await setMarker(rootKeyHex);
-    if (legacy !== null) await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
+    // Retire any surviving legacy record only after provider registration.
     return { rootKeyHex, isNew: false };
   }
   const legacy = await getState(LEGACY_ROOT_KEY);
@@ -194,21 +197,38 @@ export function withWalletJob<T>(work: (wallet: WalletInterface) => Promise<T>) 
   });
 }
 
+const lockListeners = new Set<() => void>();
 export function sessionLocked() { return locked; }
+export function subscribeLock(listener: () => void) {
+  lockListeners.add(listener);
+  return () => { lockListeners.delete(listener); };
+}
+function setLocked(value: boolean) {
+  locked = value;
+  for (const listener of lockListeners) listener();
+}
 
 export function lockSession() {
   dropWords();
   lockEpoch++;
-  if (pending) locked = true;
+  // Activation can precede both Home and the first database session.
+  if (pending || hasCachedUnlock()) setLocked(true);
   return locked;
 }
 
 export async function unlockSession() {
   if (!locked) return;
   const epoch = lockEpoch;
-  await backupReference();
+  await exclusive(async () => {
+    if (await deletionIntent() || await (await journal()).read() || await candidateId()) throw new RecoveryPending();
+    const root = await checkedRoot(UNLOCK_PROMPT, true);
+    const marker = await markerIdentity();
+    if (marker !== '1' && identityOf(root) !== marker) throw new RecoveryPending();
+  });
+  // Subscribers may synchronously mount Home and open a session. Release
+  // the exclusive coordinator before letting any of them observe unlock.
   if (epoch !== lockEpoch) throw new UnlockCancelled();
-  locked = false;
+  setLocked(false);
 }
 
 async function finishClosing() {
@@ -237,6 +257,11 @@ async function build(mode: Mode, allowDegraded: boolean): Promise<Built> {
   const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
   try {
     await storageManager.addWalletStorageProvider(local);
+    const legacy = await getState(LEGACY_ROOT_KEY);
+    if (legacy !== null) {
+      if (legacy !== rootKeyHex) throw new RecoveryPending();
+      await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
+    }
   } catch (error) {
     await local.destroy();
     throw error;
@@ -323,7 +348,6 @@ async function closeSession() {
   resetSponsorSession();
   const open = await pending?.catch(() => null);
   pending = null;
-  locked = false;
   unfinishedClose = open ?? null;
   clearFlow();
   forgetUnlock();
@@ -378,6 +402,7 @@ async function finishDelete(id: string) {
     await recordDelete(done);
   }
   await verifyDeleted();
+  setLocked(false);
   await (await journal()).finish({ id, phase: 'deleting' });
   await deleteVerified(DELETE_INTENT, markerOptions);
   notifyBackupReset();
@@ -424,12 +449,15 @@ async function verifyDestination(id: string) {
   const name = walletDatabaseName(c, stage.identity);
   const key = walletDatabaseKey(stage.root);
   if (stage.purpose === 'files') await inspectTransferredFiles(name, key, stage.identity, c);
-  else if (stage.purpose === 'restore') {
+  else if (stage.purpose === 'restore' || stage.purpose === 'migrate') {
     // When the operation already verified a destination, its disappearance
     // must stop replay before a stale legacy copy can take its place.
     if (stage.existingDatabase && !await inspectDestination(name, key, stage.identity, c)) throw new RecoveryPending();
     await migrateLegacyDatabase(c, name, key, stage.identity);
-    if (!stage.existingDatabase && await inspectDestination(name, key, stage.identity, c)) await requireStagedDatabase(id);
+    if (!stage.existingDatabase && await inspectDestination(name, key, stage.identity, c)) {
+      await requireStagedDatabase(id);
+      stage.existingDatabase = true;
+    }
   }
   return stage;
 }
@@ -449,10 +477,23 @@ async function verifyStorage(root: string, identity: string, copy?: string) {
 
 // While the decision exists, no ordinary wallet open or signing is allowed.
 // Every step can be repeated after an interrupted write or a lost response.
-async function publish(id: string, stage: Awaited<ReturnType<typeof verifyStage>>) {
+async function publish(id: string, stage: Awaited<ReturnType<typeof verifyStage>>, epoch: number) {
   const restored = stage.purpose === 'restore' || stage.purpose === 'files';
-  if (restored) await verifyStorage(stage.root, stage.identity);
-  await stage.activate();
+  if (stage.purpose !== 'create') {
+    if (!stage.existingDatabase && stage.purpose !== 'files') {
+      const c = chain();
+      await initializeDestination(walletDatabaseName(c, stage.identity), id, walletDatabaseKey(stage.root),
+        stage.identity, c, copy => verifyStorage(stage.root, stage.identity, copy));
+      await requireStagedDatabase(id);
+    } else await verifyStorage(stage.root, stage.identity);
+    // Registration can outlive the native protection that was checked at
+    // preflight. Re-read it before publishing or retiring anything.
+    const live = await verifyStage(id);
+    if (live.root !== stage.root || live.identity !== stage.identity || live.network !== chain() ||
+        live.purpose !== stage.purpose || live.different !== stage.different) throw new RecoveryPending();
+    await live.activate();
+  } else await stage.activate();
+  if (lockEpoch !== epoch) setLocked(true);
   if (restored) await setState(RESTORED, stage.identity);
   if (stage.different) await clearWalletState();
   await setMarker(stage.root);
@@ -465,9 +506,11 @@ async function publish(id: string, stage: Awaited<ReturnType<typeof verifyStage>
   await retirePrevious(id);
   await (await journal()).finish({ id, phase: 'committed' });
   await clearStage(id, false);
+  setLocked(lockEpoch !== epoch);
 }
 
 async function reconcile() {
+  const epoch = lockEpoch;
   const j = await journal();
   const op = await j.read();
   const intent = await deletionIntent();
@@ -485,21 +528,31 @@ async function reconcile() {
       const marker = await markerIdentity();
       const info = await committedInfo(orphan);
       const restored = info.purpose === 'restore' || info.purpose === 'files';
-      if (!info.activated) throw new RecoveryPending();
+      if (!info.activated) {
+        const legacy = await getState(LEGACY_ROOT_KEY);
+        if (info.purpose !== 'migrate' || info.previous || info.different || !legacy ||
+            identityOf(legacy) !== info.identity || (marker && marker !== '1' && marker !== info.identity)) {
+          throw new RecoveryPending();
+        }
+        await appLevelCheck('Resume protecting this wallet');
+        if (legacy !== await getState(LEGACY_ROOT_KEY) || lockEpoch !== epoch) throw new RecoveryPending();
+        await j.begin(orphan, 'committed');
+        return reconcile();
+      }
       if (marker !== info.identity || (restored && (marker !== await getState(RESTORED) || !await backupConfirmed()))) {
         // The active descriptor is independent evidence of activation. Never
         // select an unpublished candidate just because its journal is gone.
         const stage = await verifyDestination(orphan);
         await j.begin(orphan, 'committed');
-        return publish(orphan, stage);
+        return publish(orphan, stage, epoch);
       }
       // An acknowledgement may be lost on either side of retirement.
       // Verify the live key before deleting any old alias.
       const live = await checkedRoot('Finish checking this wallet');
       if (identityOf(live) !== info.identity) throw new RecoveryPending();
-      if (restored) {
+      if (restored || info.purpose === 'migrate') {
         const name = walletDatabaseName(chain(), info.identity);
-        if ((info.existingDatabase || info.purpose === 'files') &&
+        if ((info.existingDatabase || info.purpose === 'files' || info.purpose === 'migrate') &&
             !await inspectDestination(name, walletDatabaseKey(live), info.identity, chain())) throw new RecoveryPending();
         await verifyStorage(live, info.identity);
       }
@@ -509,8 +562,22 @@ async function reconcile() {
     return;
   }
   if (op.phase === 'deleting') return finishDelete(op.id);
-  if (op.phase === 'preparing') {
+  if (op.phase === 'discarding') {
+    const remaining = await candidateId();
+    if (await hasSetupHistory() || (remaining && remaining !== op.id)) throw new RecoveryPending();
+    if (remaining && (await stageInfo(remaining)).network !== chain()) throw new RecoveryPending();
+    if (await activeGeneration()) await unpublishUnused(op.id);
     await clearStage(op.id, true);
+    await j.finish(op);
+    setLocked(false);
+    return;
+  }
+  if (op.phase === 'preparing') {
+    const previous = await j.previous(op.id);
+    if (!await candidateId() && previous) {
+      if (previous.network !== chain()) throw new RecoveryPending();
+      await removeUnselectedAliases(op.id, previous.generation);
+    } else await clearStage(op.id, true);
     await j.finish(op);
     return;
   }
@@ -526,7 +593,11 @@ async function reconcile() {
     await repairStage(op.id, legacy, false);
     stage = await verifyDestination(op.id);
   }
-  await publish(op.id, stage);
+  if (info.purpose === 'migrate') {
+    const legacy = await getState(LEGACY_ROOT_KEY);
+    if (legacy !== null && legacy !== stage.root) throw new RecoveryPending();
+  }
+  await publish(op.id, stage, epoch);
 }
 
 /** Explicit startup step. Presence checks themselves never repair or erase data. */
@@ -651,18 +722,13 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
         const stage = await verifyDestination(generation);
         if (stage.root !== root) throw new RecoveryPending();
         await preflight(stage);
-        await checkReference();
         const j = await journal();
+        await checkReference();
         // One insert records renewed consent. A preparing row would let
         // startup discard an already activated generation after a crash.
         await j.begin(generation, 'committed');
       }
-      const info = await committedInfo(generation);
       await reconcile();
-      if (info.purpose === 'migrate') {
-        await migrateLegacyDatabase(chain(), walletDatabaseName(chain(), identity), walletDatabaseKey(root), identity);
-        await verifyStorage(root, identity);
-      }
       return;
     }
     if (different) {
@@ -680,7 +746,7 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
           await verifyStorage(root, identity);
         }
         await checkReference();
-        locked = false;
+        setLocked(false);
         return;
       } catch (e) {
         if (!(e instanceof WalletKeyUnreadable || e instanceof NoUserCheck)) throw e;
@@ -689,28 +755,49 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
     await checkReference();
     await closeSession();
     return install(root, repair === 'files' ? 'files' : 'restore', current, !!opts.allowDegraded, async () => {
-      if (opts.active && !opts.active()) throw new UnlockCancelled();
       if (await deletionIntent() || await activeGeneration() !== generation ||
           await currentIdentity() !== (repair === 'files' ? 'unknown' : current)) throw new RecoveryPending();
+      if (opts.active && !opts.active()) throw new UnlockCancelled();
     });
   });
 }
 
 async function preflight(stage: Awaited<ReturnType<typeof verifyStage>>) {
-  if (stage.purpose !== 'restore' && stage.purpose !== 'files') return;
+  if (stage.purpose === 'create') return;
   await previewStorage(walletDatabaseName(chain(), stage.identity), copy =>
     verifyStorage(stage.root, stage.identity, copy));
 }
 
-// Only an unselected candidate may be discarded. A previous wallet must
-// still be unlockable. For creation there must be no evidence of any use.
+async function hasSetupHistory() {
+  return await markerIdentity() !== null || await getState(LEGACY_ROOT_KEY) !== null ||
+    await hasOrphanEnvelope() || hasWalletDatabase(chain()) || await getState(RESTORED) !== null ||
+    await getState(BACKUP_CONFIRMED) !== null || await getState(PRACTICE) !== null || await hasWalletHistory();
+}
+
+// A previous wallet must still be unlockable. Only a journaled first
+// creation with no evidence of use can be discarded after activation.
 async function cancellableSetup() {
   const id = await candidateId();
-  if (!id || await deletionIntent()) return null;
-  const op = await (await journal()).read();
+  if (await deletionIntent()) return null;
+  const j = await journal();
+  const op = await j.read();
+  if (!id) {
+    if (op?.phase !== 'committed') return null;
+    const previous = await j.previous(op.id);
+    const prior = await currentIdentity();
+    if (!previous || previous.network !== chain() || previous.generation === op.id ||
+        await activeGeneration() !== previous.generation || !prior || prior === 'unknown' ||
+        await markerIdentity() !== prior) return null;
+    return { id: op.id, op, prior, missing: true };
+  }
   if (op && (op.id !== id || op.phase !== 'committed')) return null;
   const info = await committedInfo(id);
-  if (info.activated || info.priorIdentity === undefined) return null;
+  if (info.activated) {
+    if (!op || info.purpose !== 'create' || info.previous || info.priorIdentity !== null ||
+        await hasSetupHistory()) return null;
+    return { id, op, prior: null, unused: true };
+  }
+  if (info.priorIdentity === undefined) return null;
   const prior = await currentIdentity();
   if (info.previous) {
     if (!info.priorIdentity || prior !== info.priorIdentity) return null;
@@ -724,15 +811,24 @@ export async function canCancelSetup() {
 
 export function cancelSetup() {
   return exclusive(async () => {
+    const epoch = lockEpoch;
     const saved = await cancellableSetup();
     if (!saved) throw new RecoveryPending();
     if (saved.prior) {
-      if (identityOf(await checkedRoot('Keep your previous wallet')) !== saved.prior) throw new RecoveryPending();
+      const root = await checkedRoot('Keep your previous wallet');
+      if (identityOf(root) !== saved.prior) throw new RecoveryPending();
+      if (saved.missing) {
+        const name = walletDatabaseName(chain(), saved.prior);
+        if (!await inspectDestination(name, walletDatabaseKey(root), saved.prior, chain())) throw new RecoveryPending();
+        await verifyStorage(root, saved.prior);
+      }
     } else await appLevelCheck('Discard unfinished setup');
     const again = await cancellableSetup();
-    if (again?.id !== saved.id || again.prior !== saved.prior) throw new RecoveryPending();
+    if (again?.id !== saved.id || again.prior !== saved.prior || again.missing !== saved.missing || again.unused !== saved.unused) throw new RecoveryPending();
     const j = await journal();
-    if (again.op) await j.cancelBeforeActivation(saved.id);
+    if (epoch !== lockEpoch) throw new UnlockCancelled();
+    if (again.unused) await j.discardUnused(saved.id);
+    else if (again.op) await j.cancelBeforeActivation(saved.id);
     else await j.begin(saved.id, 'preparing');
     await reconcile();
   });
@@ -742,6 +838,7 @@ async function install(root: string, purpose: Purpose, current: string | null, a
   beforeCommit?: () => Promise<void>) {
   const j = await journal();
   const id = generateKekId();
+  const epoch = lockEpoch;
   try {
     await j.begin(id, 'preparing');
     const identity = identityOf(root);
@@ -749,9 +846,11 @@ async function install(root: string, purpose: Purpose, current: string | null, a
     const stage = await verifyDestination(id);
     if (stage.root !== root) throw new RecoveryPending();
     await preflight(stage);
+    const previous = await activeGeneration();
+    if (previous) await j.rememberPrevious(id, previous, chain());
     await beforeCommit?.();
     await j.commit(id);
-    await publish(id, stage);
+    await publish(id, stage, epoch);
   } catch (error) {
     const op = await j.read();
     if (op?.phase === 'preparing' && op.id === id) await reconcile();

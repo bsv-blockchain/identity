@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { inspectDestination, migrateLegacyDatabase, type LegacyDbDeps } from './legacyDb';
+import { initializeDestination, inspectDestination, migrateLegacyDatabase, type LegacyDbDeps } from './legacyDb';
 
 vi.mock('expo-sqlite', () => ({}));
 vi.mock('expo-file-system', () => ({}));
@@ -40,7 +40,7 @@ function deps(
       return {
         execAsync: async (q: string) => {
           sql.push(q);
-          if (/ATTACH/.test(q)) files.push(q.split("'")[1]!.split('/').pop()!);
+          if (/AS enc KEY/.test(q)) files.push(q.split("'")[1]!.split('/').pop()!);
           if (failOn?.test(q)) throw new Error('export failed');
         },
         runAsync: async (q: string, params: unknown[]) => {
@@ -106,7 +106,7 @@ describe('migrateLegacyDatabase', () => {
     await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow('lost reply');
     expect(t.removed).toEqual([]);
     expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
-    expect(t.sql.filter(q => q.startsWith('ATTACH'))).toHaveLength(1);
+    expect(t.sql.filter(q => q.includes('AS enc KEY'))).toHaveLength(1);
     expect(t.removed).toEqual(['assert-wallet-test.db']);
   });
 
@@ -143,25 +143,26 @@ describe('migrateLegacyDatabase', () => {
     expect(t.removed).not.toContain('assert-wallet-test.db');
   });
 
-  it("a plain file other wallets share is copied but kept for their own migration, and not copied again", async () => {
+  it('keeps a shared legacy file intact without exporting other wallets', async () => {
     const t = deps(['assert-wallet-test.db'], undefined, { others: 1 });
-    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toMatchObject({ name: 'DatabaseConflict' });
     expect(t.removed).toEqual([]);
-    const attaches = () => t.sql.filter((q) => q.startsWith('ATTACH')).length;
-    expect(attaches()).toBe(1);
-    // The next launch must not overwrite the encrypted file with the stale plain rows.
-    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('none');
-    expect(attaches()).toBe(1);
-    expect(t.removed).toEqual([]);
+    expect(t.sql.some(q => q.startsWith('ATTACH'))).toBe(false);
   });
 
-  it('the plain file goes once the last wallet in it has moved', async () => {
-    const OTHER = '03' + 'cc'.repeat(32);
-    const t = deps(['assert-wallet-test.db'], undefined, { others: [OTHER] });
-    expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
+  it('preserves both copies on a same-count change after the move', async () => {
+    const t = deps(['assert-wallet-test.db']);
+    const open = t.d.open;
+    t.d.open = async name => {
+      const db = await open(name);
+      const get = db.getFirstAsync;
+      db.getFirstAsync = (async (q: string, params?: unknown[]) =>
+        q.includes('EXCEPT') ? { changed: 1 } : get(q, params)) as typeof get;
+      return db;
+    };
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toMatchObject({ name: 'DatabaseConflict' });
+    expect(t.d.exists(NEW)).toBe(true);
     expect(t.removed).toEqual([]);
-    expect(await migrateLegacyDatabase('test', 'assert-wallet-test-other.db', KEY, OTHER, t.d)).toBe('migrated');
-    expect(t.removed).toEqual(['assert-wallet-test.db']);
   });
 
   it('a plain file with no users table (killed before its tables were made) is not an error', async () => {
@@ -205,4 +206,25 @@ describe('inspectDestination', () => {
       expect(t.removed).toEqual([]);
     }
   });
+});
+
+it('rebuilds only interrupted setup files and never overwrites a destination or its sidecars', async () => {
+  const id = 'a'.repeat(16);
+  const files: string[] = [];
+  const { d } = deps(files);
+  const init = (build: (copy: string) => Promise<void>) =>
+    initializeDestination(NEW, id, KEY, ID, 'test', build, d);
+  await expect(init(async copy => {
+    files.push(copy);
+    throw new Error('interrupted');
+  })).rejects.toThrow('interrupted');
+  expect(files).toEqual(['assert-setup-' + id + '.db']);
+  await init(async copy => { files.push(copy); });
+  expect(files).toEqual([NEW]);
+  const build = vi.fn();
+  await expect(init(build)).rejects.toThrow();
+  files[0] = NEW + '-wal';
+  await expect(init(build)).rejects.toThrow();
+  expect(build).not.toHaveBeenCalled();
+  expect(files).toEqual([NEW + '-wal']);
 });

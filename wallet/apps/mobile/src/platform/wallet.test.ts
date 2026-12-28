@@ -89,6 +89,11 @@ vi.mock('../storage/local', () => ({
 }));
 
 vi.mock('../storage/legacyDb', () => ({
+  initializeDestination: async (_name: string, _id: string, _key: string, _owner: string, _network: string,
+    verify: (copy: string) => Promise<void>) => {
+      await verify('setup');
+      h.inspectDestination.mockResolvedValue(true);
+    },
   previewStorage: async (_: string, verify: (copy: string) => Promise<void>) => verify('preview'),
   inspectTransferredFiles: h.probe, inspectDestination: h.inspectDestination, migrateLegacyDatabase: h.migrateLegacyDatabase }));
 
@@ -1155,6 +1160,162 @@ describe('recovery failure boundaries', () => {
     expect(h.store.get(MARKER)).toBe(identityOf(root));
     expect(h.store.has(candidate)).toBe(false);
     expect(await vaultRoot()).toBe(root);
+  });
+
+  it.each([false, true])('locks after restoration before first open (replayed=%s)', async replay => {
+    let w = await fresh();
+    if (replay) {
+      h.failWrite = MARKER;
+      await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+      h.failWrite = '';
+      w = await fresh();
+      await w.resumeRecovery();
+    } else await w.restoreWallet(phrase, { replace: false });
+    h.getSecret.mockClear();
+    expect(w.lockSession()).toBe(true);
+    await expect(w.loadWallet()).rejects.toThrow();
+    await expect(w.withWalletSession(async () => {})).rejects.toThrow();
+    await w.unlockSession();
+    expect(h.getSecret).toHaveBeenCalledOnce();
+    expect((await w.loadWallet()).isNew).toBe(false);
+  });
+
+  it('tracks both native handles when the stronger descriptor cannot be published', async () => {
+    h.level = 'degraded';
+    await (await fresh()).loadOrCreateWallet(true);
+    h.level = 'protected';
+    h.putSecret.mockImplementationOnce(async (alias: string, value: string) => {
+      expect(JSON.parse(h.store.get(SENTINEL)!).retired.alias).toBe(alias);
+      h.native.set(alias, value);
+      h.failWrite = SENTINEL;
+    });
+    await expect((await fresh()).loadWallet()).rejects.toThrow('injected write failure');
+    expect(h.native.size).toBe(2);
+    h.failWrite = '';
+    await (await fresh()).deleteWalletFromDevice();
+    expect(h.native.size).toBe(0);
+  });
+
+  it('allows the first Home read synchronously from the unlock notification', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    w.lockSession();
+    let firstRead: Promise<string> | undefined;
+    const stop = w.subscribeLock(() => {
+      if (!w.sessionLocked()) firstRead = w.withWalletSession(async () => 'opened');
+    });
+    h.getSecret.mockRejectedValueOnce(new Error('cancelled'));
+    await expect(w.unlockSession()).rejects.toThrow();
+    expect(firstRead).toBeUndefined();
+    await w.unlockSession();
+    stop();
+    await expect(firstRead).resolves.toBe('opened');
+  });
+
+  it('aborts before commit when the entry expires during the final storage check', async () => {
+    const w = await fresh();
+    let active = true;
+    h.preview.mockImplementationOnce(async () => {
+      h.hasWalletDatabase.mockImplementationOnce(() => { active = false; return false; });
+      return { destroy: vi.fn() };
+    });
+    await expect(w.restoreWallet(phrase, { replace: false, active: () => active }))
+      .rejects.toMatchObject({ name: 'UnlockCancelled' });
+    expect(h.store.has(SENTINEL)).toBe(false);
+    expect(h.store.has(candidate)).toBe(false);
+    expect(h.native.size).toBe(0);
+  });
+
+  it('locks a restore backgrounded while the provider opens', async () => {
+    const w = await fresh();
+    h.openLocalStorage.mockImplementationOnce(async () => {
+      w.lockSession();
+      return { destroy: h.destroy };
+    });
+    await w.restoreWallet(phrase, { replace: false });
+    await expect(w.loadWallet()).rejects.toThrow();
+    await w.unlockSession();
+    await w.loadWallet();
+  });
+
+  it('rejects publication if the handle vanishes while registering storage', async () => {
+    const w = await fresh();
+    h.openLocalStorage.mockImplementationOnce(async () => {
+      h.native.clear();
+      return { destroy: h.destroy };
+    });
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    expect(h.store.has(SENTINEL)).toBe(false);
+    expect(h.store.has(candidate)).toBe(true);
+    const expected = await w.restoreReference(phrase);
+    await w.restoreWallet(phrase, { replace: false, expected });
+    expect(await vaultRoot()).toBe(root);
+  });
+
+  it('resumes authenticated legacy migration after losing its journal', async () => {
+    h.store.set(LEGACY_KEY, root);
+    h.failWrite = SENTINEL;
+    await expect((await fresh()).loadWallet()).rejects.toThrow();
+    h.db = nodeSqliteDatabase();
+    h.failWrite = '';
+    const w = await fresh();
+    h.authenticateAsync.mockResolvedValueOnce({ success: false });
+    await expect(w.resumeRecovery()).rejects.toThrow();
+    expect(h.store.get(LEGACY_KEY)).toBe(root);
+    await w.resumeRecovery();
+    expect(h.store.has(LEGACY_KEY)).toBe(false);
+    expect(await vaultRoot()).toBe(root);
+  });
+
+  it('keeps the original key on legacy database conflict', async () => {
+    h.store.set(LEGACY_KEY, root);
+    h.migrateLegacyDatabase.mockRejectedValue(new Error('database conflict'));
+    await expect((await fresh()).loadWallet()).rejects.toThrow('database conflict');
+    expect(h.store.has(SENTINEL)).toBe(false);
+    expect(h.store.get(LEGACY_KEY)).toBe(root);
+  });
+
+  it('permits a restart only with proof of unused first creation and renewed consent', async () => {
+    h.failWrite = MARKER;
+    await expect((await fresh()).loadOrCreateWallet()).rejects.toThrow();
+    h.failWrite = '';
+    h.native.clear();
+    const w = await fresh();
+    await expect(w.resumeRecovery()).rejects.toThrow();
+    expect(h.store.has(SENTINEL)).toBe(true);
+    h.hasWalletDatabase.mockReturnValue(true);
+    expect(await w.canCancelSetup()).toBe(false);
+    h.hasWalletDatabase.mockReturnValue(false);
+    h.authenticateAsync.mockResolvedValueOnce({ success: false });
+    await expect(w.cancelSetup()).rejects.toThrow();
+    expect(h.store.has(SENTINEL)).toBe(true);
+    h.stuck.set(candidate, 10);
+    await expect(w.cancelSetup()).rejects.toThrow();
+    h.stuck.clear();
+    const restarted = await fresh();
+    await restarted.resumeRecovery();
+    expect(await restarted.walletPresent()).toBe(false);
+    expect((await restarted.loadOrCreateWallet()).isNew).toBe(true);
+  });
+
+  it('returns to an independently recorded previous generation only after checking its key and database', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const before = h.store.get(SENTINEL);
+    h.failWrite = SENTINEL;
+    await expect(w.restoreWallet(phrase, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
+    h.failWrite = '';
+    h.store.delete(candidate);
+    const restarted = await fresh();
+    await expect(restarted.resumeRecovery()).rejects.toThrow();
+    expect(await restarted.canCancelSetup()).toBe(true);
+    h.inspectDestination.mockResolvedValueOnce(false);
+    await expect(restarted.cancelSetup()).rejects.toThrow();
+    expect(h.native.size).toBe(2);
+    await restarted.cancelSetup();
+    expect(h.store.get(SENTINEL)).toBe(before);
+    expect(h.native.size).toBe(1);
+    expect((await restarted.loadWallet()).isNew).toBe(false);
   });
 
   it('can abandon a failed restore on an otherwise empty device before publication', async () => {

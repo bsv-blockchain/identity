@@ -1,7 +1,7 @@
 import { WordTimeout } from '@/backup/WordTimeout';
 import { router, useFocusEffect } from 'expo-router';
 import { InvalidPhrase } from 'identity-core';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Text, View } from 'react-native';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { LifeBuoy, ShieldAlert, ShieldCheck } from '@/components/icons';
@@ -55,7 +55,14 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
   const normalized = normalizePhrase(phrase);
   const count = normalized ? normalized.split(' ').length : 0;
   const result = preview && compareWallet(preview.key, preview.expected.identity);
+  const revision = useRef(0);
+  const deadline = useRef(0);
+  const [expires, setExpires] = useState(0);
+  const extend = () => { deadline.current = Date.now() + 120_000; setExpires(deadline.current); };
   const clear = () => {
+    revision.current++;
+    deadline.current = 0;
+    setBusy(false);
     setPhrase('');
     setPreview(undefined);
     setConfirm(false);
@@ -87,9 +94,11 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     Keyboard.dismiss();
     setBusy(true);
     setError(undefined);
-    const active = session();
+    const current = session();
+    const request = revision.current;
+    const active = () => current() && revision.current === request && (!deadline.current || Date.now() < deadline.current);
     try {
-      await action(active);
+      if (active()) await action(active);
     } catch (e) {
       if (e instanceof ConsentRequired && active()) {
         setConsent(true);
@@ -98,10 +107,11 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
         setPending(true);
       } else if (active()) {
         void haptic.error();
+        if (!preview) setPhrase('');
         setError(e instanceof InvalidPhrase ? phraseErrorCopy(normalized) : unlockMessage(e));
       }
     } finally {
-      setBusy(false);
+      if (revision.current === request) setBusy(false);
     }
   }
 
@@ -121,13 +131,22 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
         (!review && comparison !== 'match'))) return;
     void attempt(async active => {
       await restoreWallet(normalized, { replace: confirm, expected: preview.expected, active, allowDegraded });
+      if (!active()) {
+        setPending(true);
+        return;
+      }
       clear();
       setFinished(true);
       void haptic.success();
     });
   }
 
-  const timeout = !busy && phrase.length > 0 && <WordTimeout hide={clear} />;
+  const expire = () => {
+    clear();
+    setReference(undefined);
+    setError('Your entry expired. Enter your words again when you’re ready.');
+  };
+  const timeout = phrase.length > 0 && <WordTimeout hide={expire} deadline={expires} onExtend={extend} />;
   const failure = error && <Body tone="error">{error}</Body>;
   if (consent && preview) return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Screen lock protection only"
@@ -272,11 +291,11 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
       body="Enter your 24 words in order, separated by spaces. Use a trusted device and keyboard in private. Assert holds the words in memory during this check."
       primary={{ label: 'Check my words', onPress: check, busy, disabled: count !== 24 }}>
       <Field label={'Recovery phrase · ' + count + ' of 24 words'} accessibilityLabel={'Recovery phrase, ' + count + ' of 24 words'}
-        value={phrase} editable={!busy} onChangeText={v => { setPhrase(v); setError(undefined); }}
+        value={busy ? '' : phrase} editable={!busy} onChangeText={v => { if (busy) return; extend(); setPhrase(v); setError(undefined); }}
         multiline numberOfLines={5} textAlignVertical="top" autoCapitalize="none" autoComplete="off"
         autoCorrect={false} spellCheck={false} importantForAutofill="no" contextMenuHidden style={{ minHeight: 120 }} />
       {count > 24 && <Body tone="error">{phraseErrorCopy(normalized)}</Body>}
-      {phrase.length > 0 && !busy && <WordTimeout key={count} hide={clear} />}
+      {timeout}
       {failure}
       <PhraseWarning restoring />
     </OnboardingStep>

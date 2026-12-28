@@ -100,7 +100,7 @@ export default function Did() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Title>Your DID</Title>
       {did === null && error === null && (
-        <StatusCard status="working" title="Creating your DID" text="Your DID is being written to the blockchain. This can take a minute." />
+        <StatusCard status="working" title="Creating your DID" text="Your wallet is submitting your DID. This can take a minute." />
       )}
       {error !== null && (
         <>
@@ -118,7 +118,7 @@ export default function Did() {
       )}
       {did !== null && (
         <>
-          <StatusCard status="pass" title="Your DID is ready" text="It is on the blockchain. Next, the verification service issues your passport certificate." />
+          <StatusCard status="pass" title="DID submitted" text="Network confirmation may still be pending. Next, the verification service checks your passport certificate request." />
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} />
           <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />
         </>

@@ -39,7 +39,7 @@ export async function deleteWalletDatabases(chain: Chain, deps: WalletFileDeps =
 export async function cleanupRecoveryFiles() {
   const deps = nativeDeps();
   for (const name of deps.list()) {
-    if (/^assert-preview-[a-f0-9]{16}\.db(-wal|-shm|-journal)?$/.test(name)) await deps.remove(name);
+    if (/^assert-(?:preview|setup)-[a-f0-9]{16}\.db(-wal|-shm|-journal)?$/.test(name)) await deps.remove(name);
   }
   for (const entry of Paths.cache.list()) {
     if (entry instanceof Directory && /^assert-verify-[0-9a-f]{16}$/.test(entry.name)) entry.delete();

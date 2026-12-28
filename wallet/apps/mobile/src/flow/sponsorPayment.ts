@@ -15,23 +15,34 @@ const MAX_ATTEMPTS = 3;
 
 let dropped = false;
 /** R22: a failed internalize counts at most once per app session (reset only by a cold start). */
-let countedThisSession = false;
+const countedThisSession = new Set<string>();
+const settling = new Map<string, Promise<void>>();
+let updates = Promise.resolve();
+let active = 0;
+
+// Never hold the write queue across a wallet or network call.
+async function update<T>(fn: () => Promise<T>): Promise<T> {
+  active++;
+  const result = updates.then(fn);
+  updates = result.then(() => {}, () => {});
+  try { return await result; } finally { active--; }
+}
 
 type PendingRecord = SponsorPayment & { attempts: number };
 
-function record(p: SponsorPayment, attempts: number): string {
+function record(p: SponsorPayment, attempts: number) {
   const { tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex } = p;
-  return JSON.stringify({ tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts, network: chain() });
+  return { tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts, network: chain() };
 }
 
-function parse(raw: string): PendingRecord | null {
-  let r: Record<string, unknown>;
-  try {
-    r = JSON.parse(raw);
-    if (!r || typeof r !== 'object') return null;
-  } catch {
-    return null;
-  }
+function paymentKey(p: SponsorPayment) {
+  return JSON.stringify(record(p, 0));
+}
+
+function parse(value: unknown): PendingRecord | null {
+  if (!value || typeof value !== 'object') return null;
+  const r = value as Record<string, unknown>;
+  if (r.version !== undefined) throw new Error('Unsupported sponsorship record.');
   if (r.network !== undefined && r.network !== chain()) {
     throw new Error('Pending sponsorship belongs to a different network.');
   }
@@ -48,11 +59,30 @@ function parse(raw: string): PendingRecord | null {
   return { ...(r as unknown as SponsorPayment), attempts: Number.isInteger(r.attempts) ? (r.attempts as number) : 0 };
 }
 
-/** Single slot: a still-pending older payment is given up (with the home notice) rather than silently replaced. */
-export async function holdSponsorPayment(p: SponsorPayment): Promise<void> {
-  const existing = await sealedGet('pendingSponsor');
-  if (existing !== null && parse(existing) !== null) dropped = true;
-  await sealedSet('pendingSponsor', record(p, 0));
+async function readQueue(): Promise<PendingRecord[]> {
+  const raw = await sealedGet('pendingSponsor');
+  if (raw === null) return [];
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { value = null; }
+  const items = Array.isArray(value) ? value : [value];
+  const records = items.map(parse).filter((p): p is PendingRecord => p !== null);
+  if (!records.length) await sealedDelete('pendingSponsor');
+  return records;
+}
+
+async function saveQueue(queue: PendingRecord[]) {
+  if (!queue.length) return sealedDelete('pendingSponsor');
+  const records = queue.map(p => record(p, p.attempts));
+  // Keep the existing single-payment representation for older installations.
+  await sealedSet('pendingSponsor', JSON.stringify(records.length === 1 ? records[0] : records));
+}
+
+export function holdSponsorPayment(p: SponsorPayment): Promise<void> {
+  return update(async () => {
+    const queue = await readQueue();
+    if (queue.some(item => paymentKey(item) === paymentKey(p))) return;
+    await saveQueue([...queue, record(p, 0)]);
+  });
 }
 
 /** wallet-toolbox 2.18 merges a repeat internalize without error; this covers storages that refuse it instead. */
@@ -68,8 +98,7 @@ export function isInsufficientFunds(e: unknown): boolean {
 
 /** Whether a usable (parseable) sponsor payment is still waiting in the keychain. */
 export async function hasPendingSponsorPayment(): Promise<boolean> {
-  const raw = await sealedGet('pendingSponsor');
-  return raw !== null && parse(raw) !== null;
+  return update(async () => (await readQueue()).length > 0);
 }
 
 /** True once after a pending payment was given up on; home shows a notice. */
@@ -79,42 +108,44 @@ export function takeDroppedNotice(): boolean {
   return d;
 }
 
-async function settle(wallet: WalletInterface): Promise<void> {
-  const raw = await sealedGet('pendingSponsor');
-  if (raw === null) return;
-  const rec = parse(raw);
-  if (rec === null) {
-    await sealedDelete('pendingSponsor');
-    return;
-  }
+async function acknowledge(key: string, failed: boolean) {
+  return update(async () => {
+    const queue = await readQueue();
+    const index = queue.findIndex(p => paymentKey(p) === key);
+    if (index < 0 || (failed && countedThisSession.has(key))) return;
+    const remove = !failed || ++queue[index]!.attempts >= MAX_ATTEMPTS;
+    if (remove) queue.splice(index, 1);
+    await saveQueue(queue);
+    if (failed && remove) dropped = true;
+    if (remove) countedThisSession.delete(key);
+    else countedThisSession.add(key);
+  });
+}
+
+async function settleOne(wallet: WalletInterface, rec: PendingRecord, key: string) {
   try {
     await acceptSponsorPayment(wallet, rec);
   } catch (e) {
     if (!isAlreadyInternalized(e)) {
-      if (!countedThisSession) {
-        countedThisSession = true;
-        const attempts = rec.attempts + 1;
-        if (attempts >= MAX_ATTEMPTS) {
-          await sealedDelete('pendingSponsor');
-          dropped = true;
-        } else {
-          await sealedSet('pendingSponsor', record(rec, attempts));
-        }
-      }
+      await acknowledge(key, true);
       throw e;
     }
   }
-  await sealedDelete('pendingSponsor');
+  await acknowledge(key, false);
 }
 
-let settling: Promise<void> | null = null;
-
-/** Internalize and clear a pending sponsor payment, if any. One run at a time. Throws if it stays pending. */
-export function settleSponsorPayment(wallet: WalletInterface): Promise<void> {
-  settling ??= settle(wallet).finally(() => {
-    settling = null;
-  });
-  return settling;
+/** Join only work on the same payment. A late reply cannot erase a newer one. */
+export async function settleSponsorPayment(wallet: WalletInterface): Promise<void> {
+  const runs = await update(async () => (await readQueue()).map(rec => {
+    const key = paymentKey(rec);
+    const existing = settling.get(key);
+    if (existing) return existing;
+    const run = settleOne(wallet, rec, key).finally(() => settling.delete(key));
+    settling.set(key, run);
+    return run;
+  }));
+  const results = await Promise.allSettled(runs);
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 
 /** Best effort: for a record left from earlier, which must never block the flow. */
@@ -128,12 +159,12 @@ export async function settlePendingQuietly(wallet: WalletInterface): Promise<voi
 
 // A late payment completion must never write under the next wallet’s key.
 export function resetSponsorSession(): void {
-  if (settling) throw new Error('A wallet payment is still in progress. Try again.');
-  countedThisSession = false;
+  if (active || settling.size) throw new Error('A wallet payment is still in progress. Try again.');
+  countedThisSession.clear();
   dropped = false;
 }
 
 /** Test-only: what a cold start does to the session state. */
 export function __newSessionForTests(): void {
-  countedThisSession = false;
+  countedThisSession.clear();
 }

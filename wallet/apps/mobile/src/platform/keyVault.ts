@@ -409,6 +409,31 @@ export function retirePrevious(id: string) {
   });
 }
 
+// Only after the coordinator has recorded explicit consent and established
+// there is no previous selection, marker, history or database.
+export function unpublishUnused(id: string) {
+  return serial(async () => {
+    const c = await candidate(id);
+    const selected = await readSentinel();
+    if (c.purpose !== 'create' || c.previous || c.priorIdentity !== null || !c.next.createdHere ||
+        !selected?.createdHere || selected.kekId !== id || selected.alias !== c.next.alias ||
+        selected.retired) throw new WalletKeyUnreadable();
+    await deleteVerified(SENTINEL, STORE);
+    forgetUnlock();
+  });
+}
+
+export function removeUnselectedAliases(id: string, previous: string) {
+  return serial(async () => {
+    if (!/^[a-f0-9]{16}$/.test(id) || id === previous || await activeGeneration() !== previous ||
+        await candidateId()) throw new WalletKeyUnreadable();
+    for (const alias of ['assert.kek.' + id, 'assert.kek.' + id + '.repair']) {
+      await Keystore.deleteSecret(alias);
+      await deleteVerified(alias, STORE);
+    }
+  });
+}
+
 export function clearStage(id: string, discard: boolean) {
   return serial(async () => {
     if (await candidateId() === null) return;
@@ -477,12 +502,21 @@ async function openRootKey(kek: number[], s: Sentinel): Promise<string> {
  * earlier upgrade that didn't get to delete its old alias finishes that first.
  */
 async function upgradeIfNeeded(s: Sentinel, kek: number[]): Promise<void> {
-  if (s.retired) await retire(s, s.retired);
+  if (s.retired) {
+    await retire(s, s.retired);
+    s = { ...s, retired: undefined };
+  }
   if (devBuild()) return;
   const target = resolvePolicy(await Keystore.capability(), false);
   if (target === null || RANK[target] <= RANK[s.policy]) return;
   const alias = `assert.kek.${s.kekId}.${target}`;
   const next = { ...s, policy: target, alias, retired: { policy: s.policy, alias: s.alias } };
+  // Record the unused alias before creation. On either side of the
+  // switch a restart can remove exactly the unselected handle.
+  await writeSentinel({ ...s, retired: { alias, policy: target } });
+  const prepared = await readSentinel();
+  if (prepared?.alias !== s.alias || prepared.retired?.alias !== alias ||
+      prepared.retired.policy !== target) throw new WalletKeyUnreadable();
   try {
     await putKek(target, alias, kek, 'Protect your wallet key');
     await appCheckIfNeeded(next, 'Verify stronger protection');
@@ -490,7 +524,7 @@ async function upgradeIfNeeded(s: Sentinel, kek: number[]): Promise<void> {
     if (!saved || saved !== Utils.toHex(kek)) throw new WalletKeyUnreadable();
     await openRootKey(Utils.toArray(saved, 'hex'), next);
   } catch (error) {
-    await deleteKek(next);
+    await retire(s, next);
     throw error;
   }
   // From here on a lost acknowledgement may mean the switch succeeded.
@@ -635,6 +669,10 @@ export async function deleteVerified(key: string, options: SecureStore.SecureSto
     if ((await SecureStore.getItemAsync(key, options).catch(() => 'unknown')) === null) return;
   }
   throw new DeleteIncomplete();
+}
+
+export function hasCachedUnlock() {
+  return held !== null;
 }
 
 /** Drops the KEK held in memory, so the next unlock asks the OS again. */

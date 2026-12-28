@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   LockingScript, OP, PrivateKey, ProtoWallet, PublicKey, Spend, Transaction, UnlockingScript
 } from '@bsv/sdk'
@@ -233,6 +233,20 @@ describe('createDid', () => {
     await createDid(w.asWallet, new MemStore())
     expect(w.sendOptions).toHaveLength(2)
     for (const o of w.sendOptions) expect(o?.acceptDelayedBroadcast).toBe(false)
+  })
+
+  it.each(['missing', 'empty', 'sending', 'unrelated'])('resumes a signed document after a %s response', async kind => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const txid = 'ab'.repeat(32)
+    store.state = { stage: 'document-signed', issuanceTxid: '12'.repeat(32), documentTxid: txid }
+    const result: CreateActionResult = kind === 'missing' ? {} : { sendWithResults: kind === 'empty' ? [] :
+      [kind === 'sending' ? { txid, status: 'sending' } : { txid: '00'.repeat(32), status: 'unproven' }] }
+    vi.spyOn(w, 'createAction').mockResolvedValueOnce(result)
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidSendPending' })
+    expect(store.state.stage).toBe('document-signed')
+    await expect(createDid(w.asWallet, store)).resolves.toMatchObject({ documentTxid: txid })
+    expect(w.issuanceCreates + w.documentCreates).toBe(0)
   })
 
   it('done state returns without touching the wallet', async () => {

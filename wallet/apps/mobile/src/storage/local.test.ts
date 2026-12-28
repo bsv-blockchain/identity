@@ -138,13 +138,13 @@ describe('openLocalStorage', () => {
     expect((await passportCerts(again)).map((c) => c.serialNumber)).toEqual([serial]);
   });
 
-  it('keeps wallets with different keys apart in one database', async () => {
+  it('refuses to open another wallet’s existing database', async () => {
     const db = nodeSqliteDatabase();
     const a = await walletOn(db, PrivateKey.fromRandom());
     await issueSelfSignedPassportCertificate(a, selfSignedClaims(READ, await localDid(a)));
 
-    const b = await walletOn(db, PrivateKey.fromRandom());
-    expect(await passportCerts(b)).toEqual([]);
+    expect(await passportCerts(a)).toHaveLength(1);
+    await expect(walletOn(db, PrivateKey.fromRandom())).rejects.toThrow();
   });
 
   // The phone's Monitor runs this on the storage every few minutes (src/platform/monitor.ts).
@@ -199,5 +199,5 @@ it('rejects a second owner during inspection and provider initialization on the 
   );
   const deps = { exists: () => true, open: async () => ({ ...db, closeAsync: async () => {} }) } as unknown as LegacyDbDeps;
   await expect(inspectDestination('fixture', DB_KEY, owner, 'test', deps)).rejects.toMatchObject({ name: 'FilesUnreadable' });
-  await expect(openLocalStorage('test', owner, services, DB_KEY, onDatabase(db), true)).rejects.toThrow('another wallet or network');
+  await expect(openLocalStorage('test', owner, services, DB_KEY, onDatabase(db))).rejects.toThrow('another wallet or network');
 });

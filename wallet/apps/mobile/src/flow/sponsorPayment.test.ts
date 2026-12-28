@@ -121,6 +121,24 @@ describe('sponsor payment hand-off', () => {
     expect(internalizeAction).not.toHaveBeenCalled();
   });
 
+  it('acknowledges only the payment that finished when a new one arrives mid-settlement', async () => {
+    await holdSponsorPayment(PAYMENT);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const first = wallet(() => waiting);
+    const earlier = settleSponsorPayment(first.w);
+    await vi.waitFor(() => expect(first.internalizeAction).toHaveBeenCalledOnce());
+    await holdSponsorPayment({ ...PAYMENT, tx: [4] });
+    const second = failing();
+    const later = settleSponsorPayment(second.w);
+    await vi.waitFor(() => expect(second.internalizeAction).toHaveBeenCalledOnce());
+    release();
+    await earlier;
+    await expect(later).rejects.toThrow();
+    expect(second.internalizeAction.mock.calls[0]![0].tx).toEqual([4]);
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject({ tx: [4], attempts: 1 });
+  });
+
   it('two concurrent entries (double effect run) internalize once', async () => {
     await holdSponsorPayment(PAYMENT);
     const { w, internalizeAction } = wallet();
@@ -175,20 +193,24 @@ describe('poisoned pending records', () => {
     expect(takeDroppedNotice()).toBe(false);
   });
 
-  it('holding a new payment over a pending one raises the notice', async () => {
+  it('keeps the existing payment and its retry count when another arrives', async () => {
     await holdSponsorPayment(PAYMENT);
     await settlePendingQuietly(failing().w);
     expect(takeDroppedNotice()).toBe(false);
     await holdSponsorPayment({ ...PAYMENT, derivationSuffix: 'bmV3' });
-    expect(takeDroppedNotice()).toBe(true);
-    expect(JSON.parse(h.store.get(KEY)!).derivationSuffix).toBe('bmV3');
+    expect(takeDroppedNotice()).toBe(false);
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject([
+      { derivationSuffix: PAYMENT.derivationSuffix, attempts: 1 },
+      { derivationSuffix: 'bmV3', attempts: 0 },
+    ]);
   });
 
   it('holding over a corrupt record or nothing raises no notice', async () => {
     h.store.set(KEY, '{oops');
     await holdSponsorPayment(PAYMENT);
-    await holdSponsorPayment(PAYMENT); // second hold: replaces a pending record (notice)
-    expect(takeDroppedNotice()).toBe(true);
+    await holdSponsorPayment(PAYMENT);
+    expect(takeDroppedNotice()).toBe(false);
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject(PAYMENT);
     h.store.clear();
     h.store.set(KEY, '{oops');
     await holdSponsorPayment(PAYMENT);

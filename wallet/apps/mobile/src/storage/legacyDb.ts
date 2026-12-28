@@ -85,13 +85,11 @@ export async function migrateLegacyDatabase(
     if (await hasTable('assert_migrated') &&
         await db.getFirstAsync('SELECT 1 AS x FROM assert_migrated WHERE identityKey = ?', [identityKey])) return 'none';
     if (deps.exists(newName) && !await hasTable('assert_export_ready')) throw new DatabaseConflict();
+    // A chain-wide export would also copy other holders' records.
     const expected = await inventory(db);
-    await db.execAsync('CREATE TABLE IF NOT EXISTS assert_migrated (identityKey TEXT PRIMARY KEY)');
+    if ((await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM users'))?.n !== 1) throw new DatabaseConflict();
+    await checkOwner(db, identityKey, chain);
     await db.execAsync('CREATE TABLE IF NOT EXISTS assert_export_ready (identityKey TEXT PRIMARY KEY, token TEXT NOT NULL)');
-    const others = await db.getFirstAsync<{ n: number }>(
-      'SELECT count(*) AS n FROM users WHERE identityKey <> ? AND identityKey NOT IN (SELECT identityKey FROM assert_migrated)',
-      [identityKey]
-    );
     let ready = await token(db, identityKey);
     const verify = async (name: string) => {
       if (!ready || !deps.exists(name)) throw new DatabaseConflict();
@@ -122,8 +120,27 @@ export async function migrateLegacyDatabase(
       await deps.move(temp, newName);
     }
     await verify(newName);
-    removeSource = others?.n === 0;
-    if (!removeSource) await db.runAsync('INSERT OR IGNORE INTO assert_migrated (identityKey) VALUES (?)', [identityKey]);
+    // A matching token proves origin, not freshness after a lost rename
+    // acknowledgement. Compare both directions in one SQLite snapshot.
+    const path = deps.path(newName).replaceAll("'", "''");
+    await db.execAsync(`ATTACH DATABASE '${path}' AS saved KEY "x'${keyHex}'"`);
+    await db.execAsync('BEGIN IMMEDIATE');
+    try {
+      if (await inventory(db) !== expected) throw new DatabaseConflict();
+      for (const [table] of JSON.parse(expected) as [string, number][]) {
+        const name = '"' + table.replaceAll('"', '""') + '"';
+        // Include rowid so equal rows with different multiplicities cannot disappear.
+        const source = 'SELECT rowid, * FROM main.' + name;
+        const copy = 'SELECT rowid, * FROM saved.' + name;
+        if (await db.getFirstAsync(`SELECT 1 WHERE EXISTS (${source} EXCEPT ${copy})
+            OR EXISTS (${copy} EXCEPT ${source})`)) throw new DatabaseConflict();
+      }
+      await db.execAsync('COMMIT');
+      removeSource = true;
+    } catch (error) {
+      await db.execAsync('ROLLBACK');
+      throw error;
+    }
   } finally {
     await db.closeAsync();
   }
@@ -139,6 +156,10 @@ async function checkOwner(db: Db, identity: string, network: Chain) {
     'SELECT storageIdentityKey, chain FROM settings LIMIT 1'
   );
   if (saved?.chain !== network || saved.storageIdentityKey !== identity) throw new FileMismatch();
+  if (await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'") &&
+      await db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [identity])) {
+    throw new DatabaseConflict();
+  }
 }
 
 /** Verify an existing destination before selecting its key. Never initialize,
@@ -232,4 +253,26 @@ export async function previewStorage<T>(name: string, verify: (copy: string) => 
       if (file.exists) file.delete();
     }
   }
+}
+
+
+// Build a first database away from its final path. Only scratch files tied to
+// this operation may be rebuilt. A stranded destination is never overwritten.
+export async function initializeDestination(
+  name: string, id: string, key: string, identity: string, network: Chain,
+  initialize: (copy: string) => Promise<void>, deps: LegacyDbDeps = nativeDeps()
+) {
+  if (!/^[a-f0-9]{16}$/.test(id)) throw new FilesUnreadable();
+  const scratch = 'assert-setup-' + id + '.db';
+  const suffixes = ['', '-wal', '-journal', '-shm'];
+  const occupied = () => suffixes.some(s => deps.exists(name + s));
+  if (occupied()) throw new DatabaseConflict();
+  if (deps.exists(scratch)) await deps.remove(scratch);
+  if (suffixes.some(s => deps.exists(scratch + s))) throw new FilesUnreadable();
+  await initialize(scratch);
+  if (!await inspectDestination(scratch, key, identity, network, deps) ||
+      suffixes.slice(1).some(s => deps.exists(scratch + s))) throw new FilesUnreadable();
+  if (occupied()) throw new DatabaseConflict();
+  await deps.move(scratch, name);
+  if (!await inspectDestination(name, key, identity, network, deps)) throw new FilesUnreadable();
 }

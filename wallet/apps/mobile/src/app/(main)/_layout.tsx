@@ -1,6 +1,6 @@
 import { Redirect, Stack, router, useSegments } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AppState, Modal, View } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Modal, View } from 'react-native';
 import { OfflineBar } from '@/components/OfflineBar';
 import { PrivacyCover } from '@/components/PrivacyCover';
 import { LifeBuoy } from '@/components/icons';
@@ -8,7 +8,7 @@ import { OnboardingStep } from '@/components/OnboardingStep';
 import { TextButton } from '@/components/ui';
 import { unlockMessage } from '@/onboarding/restore';
 import {
-  canCancelSetup, cancelSetup, deleteWalletFromDevice, deletionPending, lockSession,
+  canCancelSetup, cancelSetup, deleteWalletFromDevice, deletionPending, subscribeLock,
   restoreReference, resumeRecovery, sessionLocked, unlockSession, walletPresent,
 } from '@/platform/wallet';
 
@@ -16,16 +16,11 @@ import {
 // document flow separately requires a confirmed backup before a passport scan.
 export default function MainLayout() {
   const segments = useSegments();
-  const [locked, setLocked] = useState(sessionLocked);
+  const locked = useSyncExternalStore(subscribeLock, sessionLocked, sessionLocked);
+  const [mounted, setMounted] = useState(false);
   const [message, setMessage] = useState<string>();
   const [canRepair, setCanRepair] = useState(false);
   const [canCancel, setCanCancel] = useState(false);
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', state => {
-      if (state === 'background') setLocked(lockSession());
-    });
-    return () => sub.remove();
-  }, []);
   const [present, setPresent] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [deleting, setDeleting] = useState(false);
@@ -35,7 +30,12 @@ export default function MainLayout() {
   useEffect(() => {
     let live = true;
     resumeRecovery().then(walletPresent).then(
-      (v) => live && setPresent(v),
+      (v) => {
+        if (live) {
+          setPresent(v);
+          setMounted(v && !sessionLocked());
+        }
+      },
       async () => {
         const pending = await deletionPending().catch(() => false);
         const discard = !pending && await canCancelSetup().catch(() => false);
@@ -98,18 +98,18 @@ export default function MainLayout() {
   // in-flight request after the system authentication prompt.
   return (
     <View style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false }}>
+      {(mounted || !locked) && <Stack screenOptions={{ headerShown: false }}>
         {/* The backup is its own short flow, presented over whatever asked for it. */}
         <Stack.Screen name="backup" options={{ presentation: 'modal', gestureEnabled: false }} />
-      </Stack>
+      </Stack>}
       <OfflineBar />
       <PrivacyCover />
-      <Modal visible={locked && sessionLocked() && segments[0] === '(main)'} onRequestClose={() => {}}>
+      <Modal visible={locked && segments[0] === '(main)'} onRequestClose={() => {}}>
         <OnboardingStep icon={LifeBuoy} back={false} title="Unlock your wallet"
           body={message ?? 'Verify it’s you to return to your wallet.'}
           primary={{ label: 'Unlock', busy, onPress: () => {
             setBusy(true);
-            void unlockSession().then(() => { setLocked(sessionLocked()); setMessage(undefined); },
+            void unlockSession().then(() => { setMounted(true); setMessage(undefined); },
               e => setMessage(unlockMessage(e))).finally(() => setBusy(false));
           } }}
           secondary={{ label: 'I can’t unlock my wallet', disabled: busy,

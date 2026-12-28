@@ -38,8 +38,14 @@ async function send(wallet: WalletInterface, txid: string): Promise<void> {
     // No delayed broadcast: a failure must throw here, before the caller saves the next stage.
     options: { sendWith: [txid], acceptDelayedBroadcast: false }
   })
-  const failed = (sendWithResults ?? []).filter(r => r.status === 'failed')
+  const matching = (sendWithResults ?? []).filter(r => r.txid === txid)
+  const failed = matching.filter(r => r.status === 'failed')
   if (failed.length > 0) throw new Error(`broadcast failed: ${failed.map(r => r.txid).join(', ')}`)
+  // Only an acknowledgement for this transaction advances the signed
+  // stage. The wallet's unproven status is not a chain confirmation.
+  if (matching.length !== 1 || matching[0]?.status !== 'unproven') {
+    throw Object.assign(new Error('Waiting for transaction acknowledgement'), { name: 'DidSendPending' })
+  }
 }
 
 function assertOutput0(tx: Transaction, expected: LockingScript, what: string): void {

@@ -43,6 +43,9 @@ const DID_RETRY = "We couldn't create your DID. Your progress is saved, so tryin
 
 /** DID screen error. No funds is final unless a sponsorship is still pending in the keychain (a retry settles it first). */
 export async function didFailure(e: unknown, sponsored: boolean | null): Promise<{ title: string; retry: boolean }> {
+  if (e instanceof Error && e.name === 'DidSendPending') {
+    return { title: 'The wallet hasn’t confirmed submission yet. Retry to send the same signed transaction.', retry: true };
+  }
   if (isInsufficientFunds(e) && sponsored === false) return { title: NO_FUNDS, retry: await hasPendingSponsorPayment() };
   return { title: DID_RETRY, retry: true };
 }

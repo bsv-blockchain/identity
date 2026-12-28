@@ -136,7 +136,7 @@ export class StorageExpoSQLite extends StorageProvider {
   // Infrastructure methods
   // ============================================================================
 
-  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = false): Promise<string> {
+  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = true): Promise<string> {
     this.db = await this.openDatabase()
     if (this.keyStatement !== null) {
       // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
@@ -148,6 +148,23 @@ export class StorageExpoSQLite extends StorageProvider {
       }
       await this.db.getFirstAsync('SELECT count(*) AS n FROM sqlite_master')
     }
+    // Validate before WAL mode, CREATE TABLE or any other schema changes.
+    // The only database allowed to have no settings is a pristine file.
+    if (verifyOwner) {
+      const tables = await this.db.getAllAsync<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"
+      )
+      if (tables.length) {
+        const names = new Set(tables.map(t => t.name))
+        const owners = names.has('settings') ? await this.db.getAllAsync<{ storageIdentityKey: string; chain: string }>(
+          'SELECT storageIdentityKey, chain FROM settings LIMIT 2'
+        ) : []
+        if (owners.length !== 1 || owners[0]?.storageIdentityKey !== storageIdentityKey || owners[0]?.chain !== this.chain ||
+            (names.has('users') && await this.db.getFirstAsync(
+              'SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [storageIdentityKey]
+            ))) throw new Error('The saved database belongs to another wallet or network.')
+      }
+    }
     // Two connections share this file whenever a transaction is open (see
     // `transaction()`), and expo-sqlite sets no busy handler, so without these
     // any overlap fails instantly with "database is locked". WAL lets readers
@@ -157,16 +174,6 @@ export class StorageExpoSQLite extends StorageProvider {
     await this.db.execAsync(`PRAGMA journal_mode = WAL`)
     await this.db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
     await createTables(this.db)
-
-    // Recovery must not adopt a database for a second owner. Older
-    // shared databases still support multiple users outside recovery.
-    if (verifyOwner) {
-      const conflict = await this.db.getFirstAsync(
-        'SELECT 1 FROM settings WHERE storageIdentityKey IS NOT ? OR chain IS NOT ? LIMIT 1',
-        [storageIdentityKey, this.chain]
-      )
-      if (conflict) throw new Error('The saved database belongs to another wallet or network.')
-    }
 
     // Check/insert settings
     const existing = (await this.db.getFirstAsync('SELECT * FROM settings WHERE storageIdentityKey = ?', [
