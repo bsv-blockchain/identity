@@ -3,6 +3,7 @@ import { CertifierUnreachable, verifyFailureMessage, type VerifyResult } from 'i
 import {
   hasPendingSponsorPayment,
   holdSponsorPayment,
+  paymentKey,
   isInsufficientFunds,
   settlePendingQuietly,
   settleSponsorPayment,
@@ -20,11 +21,13 @@ export async function verifyStep(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   let sponsored = opts.sponsored;
   let key = opts.paymentKey;
+  const pending = () => Object.assign(new Error('The previous payment is still being checked. Keep this phone and try again later.'), { name: 'SponsorPending' });
   if (sponsored === null) {
     await hasPendingSponsorPayment(); // Refuse an unreadable or incompatible queue before /verify.
     await settlePendingQuietly(wallet);
     const r = await opts.verify();
     if (!r.ok) return r;
+    if (r.paymentPending) throw pending();
     if (r.payment !== null) {
       try {
         key = await holdSponsorPayment(r.payment);
@@ -36,7 +39,18 @@ export async function verifyStep(
     sponsored = r.payment !== null;
     opts.onVerified(sponsored);
   }
-  if (sponsored) await settleSponsorPayment(wallet, key);
+  if (sponsored) {
+    if (!key) throw pending();
+    try {
+      await settleSponsorPayment(wallet, key);
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'ReceiptMissing')) throw e;
+      const replay = await opts.verify();
+      if (!replay.ok || replay.paymentPending || !replay.payment || paymentKey(replay.payment) !== key) throw pending();
+      await holdSponsorPayment(replay.payment);
+      await settleSponsorPayment(wallet, key);
+    }
+  }
   return { ok: true };
 }
 
@@ -53,7 +67,7 @@ const DID_RETRY = "We couldn't create your DID. Your progress is saved, so tryin
 /** DID screen error. No funds is final unless a sponsorship is still pending in the keychain (a retry settles it first). */
 export async function didFailure(e: unknown, sponsored: boolean | null): Promise<{ title: string; retry: boolean }> {
   if (e instanceof Error && e.name === 'DidHistoryPending') {
-    return { title: 'We found an unfinished digital ID. Keep this phone and check its wallet records before trying again.', retry: true };
+    return { title: 'We can’t confirm the earlier digital ID request. Keep this phone, check the original wallet or contact your issuer before creating another ID.', retry: false };
   }
   if (e instanceof Error && e.name === 'DidSendPending') {
     return { title: 'The wallet hasn’t confirmed submission yet. Retry to send the same signed transaction.', retry: true };
@@ -97,6 +111,9 @@ export async function certificateStep(
       });
       if (!v.ok) return { ok: false, title: verifyFailureMessage(v.reason).title };
     } catch (e) {
+      if (e instanceof Error && (e.name === 'SponsorPending' || e.name === 'SponsorSaveFailed')) {
+        return { ok: false, title: e.message };
+      }
       if (!verified) {
         return { ok: false, title: e instanceof CertifierUnreachable ? verifyFailureMessage('unreachable').title : CERT_CONNECTION };
       }

@@ -29,9 +29,11 @@ export async function didStoreForWallet(): Promise<DidStore> {
       if (!beef) return unresolved();
       return { txid, tx: beef.toBinaryAtomic(txid) };
     },
-    async signedDocument(reference) {
+    async recoverDocument(field, value) {
       await check();
-      return (await activeDidStorage()).didAction('reference', reference);
+      const result = await (await activeDidStorage()).recoverDocument(field, value);
+      await check();
+      return result;
     },
     async load() {
       await check();
@@ -46,12 +48,16 @@ export async function didStoreForWallet(): Promise<DidStore> {
         const b = JSON.parse(backup);
         if (b.network && b.network !== network || b.issuanceTxid && b.issuanceTxid !== a.issuanceTxid ||
             b.documentTxid && b.documentTxid !== a.documentTxid ||
-            a.description && b.description && a.description !== b.description) return unresolved();
+            a.stage === b.stage && a.description && b.description && a.description !== b.description) return unresolved();
       }
       await check();
       if (raw === null) return null;
       const record = JSON.parse(raw);
       if (record.network !== undefined && record.network !== network) throw new RecoveryPending();
+      // An empty replacement store cannot establish that an earlier
+      // request failed. Keep its sealed evidence for the original device.
+      if (!saved && record.stage !== 'done' &&
+          (!await db.hasDidActions() || record.stage === 'issuance-pending' || record.stage === 'document-intent')) return unresolved();
       return record as DidCreationState;
     },
     async save(state) {

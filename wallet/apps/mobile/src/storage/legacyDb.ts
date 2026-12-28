@@ -1,4 +1,4 @@
-import { recordsHaveOwner } from './recordOwners';
+import { hasWalletSchema, recordsHaveOwner } from './recordOwners';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 import type { Chain } from '../config';
@@ -80,8 +80,17 @@ export async function migrateLegacyDatabase(
   let removeSource = false;
   try {
     if (!await db.getFirstAsync('PRAGMA cipher_version')) throw new Error('SQLCipher is unavailable.');
-    if (!await db.getFirstAsync("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'users'")) return 'none';
-    if (!await db.getFirstAsync('SELECT 1 AS x FROM users WHERE identityKey = ?', [identityKey])) return 'none';
+    if (!await db.getFirstAsync("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'users'")) {
+      if (await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' LIMIT 1")) {
+        throw new FilesUnreadable();
+      }
+      return 'none';
+    }
+    if (!await db.getFirstAsync('SELECT 1 AS x FROM users WHERE identityKey = ?', [identityKey])) {
+      if (!await db.getFirstAsync('SELECT 1 FROM users LIMIT 1') ||
+          await db.getFirstAsync('SELECT 1 FROM settings WHERE storageIdentityKey = ?', [identityKey])) throw new FilesUnreadable();
+      return 'none';
+    }
     const hasTable = (table: string) => db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table]);
     if (await hasTable('assert_migrated') &&
         await db.getFirstAsync('SELECT 1 AS x FROM assert_migrated WHERE identityKey = ?', [identityKey])) return 'none';
@@ -150,6 +159,8 @@ export async function migrateLegacyDatabase(
 }
 
 async function checkOwner(db: Db, identity: string, network: Chain) {
+  const tables = await db.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'");
+  if (!hasWalletSchema(new Set(tables.map(t => t.name)))) throw new FilesUnreadable();
   const check = await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check');
   const rows = await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM settings');
   if (check?.quick_check !== 'ok' || rows?.n !== 1) throw new FilesUnreadable();

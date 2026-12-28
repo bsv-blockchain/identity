@@ -48,7 +48,7 @@ function deps(
           if (/INSERT.*assert_export_ready/.test(q)) tokens.set(params[0] as string, params[1] as string);
           if (/INSERT.*assert_migrated/.test(q)) migrated.add(params[0] as string);
         },
-        getAllAsync: (async (q: string) => q.includes('pragma_table_info') ? [] : [{ name: 'users' }, { name: 'certificates' }]) as never,
+        getAllAsync: (async (q: string) => q.includes('pragma_table_info') ? [] : ['users', 'settings', 'certificates', 'certificate_fields', 'transactions', 'outputs', 'output_baskets', 'proven_txs', 'proven_tx_reqs'].map(name => ({ name }))) as never,
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
           if (q.includes('FROM "certificates"')) return { n: isNew && o.missingCertificate ? 0 : 1 };
@@ -56,6 +56,8 @@ function deps(
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
           if (/quick_check/.test(q)) return { quick_check: o.integrity ?? 'ok' };
           if (/count.*FROM settings/.test(q)) return { n: o.rows ?? 1 };
+          if (q.includes('SELECT 1 FROM users LIMIT')) return { x: 1 };
+          if (q.includes('FROM settings WHERE storageIdentityKey')) return null;
           if (/FROM settings/.test(q)) return { storageIdentityKey: n.includes('other') ? others[0] : o.owner ?? ID, chain: 'test' };
           if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
           if (/^SELECT 1 AS x FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
@@ -141,6 +143,21 @@ describe('migrateLegacyDatabase', () => {
     const t = deps(['assert-wallet-test.db'], undefined, { newCount: 0 });
     await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow(/copy/);
     expect(t.removed).not.toContain('assert-wallet-test.db');
+  });
+
+  it('keeps legacy records when their user row disappeared', async () => {
+    const t = deps(['assert-wallet-test.db']);
+    const open = t.d.open;
+    t.d.open = async name => {
+      const db = await open(name);
+      const get = db.getFirstAsync;
+      db.getFirstAsync = (async (q: string, params?: unknown[]) =>
+        q.includes('FROM users') ? null : get(q, params)) as typeof get;
+      return db;
+    };
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toMatchObject({ name: 'FilesUnreadable' });
+    expect(t.removed).toEqual([]);
+    expect(t.sql.some(q => q.startsWith('ATTACH'))).toBe(false);
   });
 
   it('keeps a shared legacy file intact without exporting other wallets', async () => {

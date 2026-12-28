@@ -51,10 +51,26 @@ Treat these linked records as sensitive. Restrict access, protect backups and re
 before deployment. Deleting, rolling back or splitting the ledger can allow duplicate payments.
 Earlier in-memory reservations cannot be recovered automatically.
 
-A reservation is flushed before the wallet call. A saved receipt can be replayed after restart.
-A reservation with no receipt could be a completed spend. Investigate against the funding wallet
-before attempting any remediation. A malformed ledger stops startup. A write failure suspends
-new payments in that process. Never discard the ledger to restart sponsorship.
+All writers must use the same local filesystem with exclusive file creation, durable flushes
+and a private directory. Use one service instance in normal operation. Each ledger change acquires
+an exclusive `.lock` file and reads intervening entries before checking eligibility or appending.
+This protects overlapping restarts on the same host. Separate replicas or rolled-back copies
+cannot coordinate. Stop older versions before upgrading. They do not understand draft entries.
+
+1. Reserve the holder and document and flush the reservation before requesting a payment.
+2. Prepare with `noSend`. Verify the transaction ID, amount and destination. Flush the complete
+   signed payment and remittance before submitting with `sendWith`.
+3. Require a matching submission acknowledgement. Record it before returning the payment.
+   Repeating verified requests for the same pair can resubmit only that draft or retrieve the
+   saved receipt. Acknowledgement does not establish network confirmation.
+
+A successful passport check can return `payment: null` with `paymentPending: true`. A reservation
+without a draft stays reserved. Check the funding wallet for an earlier spend or an unsent action
+and reconcile it before intervening. A malformed ledger stops startup. A write failure pauses
+payments in that process. Brief lock contention is retried. A crash can leave a lock behind.
+Stop all writers, preserve the ledger, check the last reservation and transaction against the
+funding wallet and verify that no writer remains before removing an orphaned lock. Restart one
+writer and retry the original verified pair. Never delete or truncate the ledger to resume payments.
 
 ## Run
 
@@ -79,7 +95,7 @@ CSCA_PEM_PATH=./test-passports/csca.pem pnpm --filter certifier dev   # trust th
 pnpm --filter certifier make:test-passports                           # regenerate (new CSCA + passports)
 ```
 
-`test-passports/csca.pem` holds synthetic CSCAs for the fictional state Utopia (`C=UT`), and `apps/mobile/src/dev/testPassports.json` holds passports signed under them (ICAO specimen data, from `test/fixtures/makeSod.ts`). The signing keys are discarded when the script exits, so nobody can sign more passports under this CSCA. `server.ts` refuses to start with `CHAIN=main` if `CSCA_PEM_PATH` holds any `C=UT` CSCA. `test/testPassports.test.ts` checks that the committed passports pass Passive Authentication and the MRZ claim check. The sponsor pays each SOD once per process, so each passport gives one funded run until a restart.
+`test-passports/csca.pem` holds synthetic CSCAs for the fictional state Utopia (`C=UT`), and `apps/mobile/src/dev/testPassports.json` holds passports signed under them (ICAO specimen data, from `test/fixtures/makeSod.ts`). The signing keys are discarded when the script exits, so nobody can sign more passports under this CSCA. `server.ts` refuses to start with `CHAIN=main` if `CSCA_PEM_PATH` holds any `C=UT` CSCA. `test/testPassports.test.ts` checks that the committed passports pass Passive Authentication and the MRZ claim check. A verified document and holder can receive one sponsorship. Restarting keeps reservations and receipts. Use a fresh synthetic document and holder for a separate funded test.
 
 ## Funding the wallet
 

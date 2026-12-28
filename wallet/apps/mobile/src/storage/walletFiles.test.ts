@@ -30,6 +30,14 @@ describe('deleteWalletDatabases', () => {
     expect(walletDatabaseFiles('main', files)).toEqual([]);
   });
 
+  it('ignores discarded setup ciphertext until an explicit wipe of its network', async () => {
+    const names = ['assert-unused-test-0123456789abcdef.db', 'assert-unused-main-0123456789abcdef.db', 'assert-unused-test-other.db'];
+    expect(walletDatabaseFiles('test', names)).toEqual([]);
+    const removed: string[] = [];
+    await deleteWalletDatabases('test', { list: () => names, remove: async name => void removed.push(name) });
+    expect(removed).toEqual([names[0]]);
+  });
+
   it('removes exactly those files', async () => {
     const removed: string[] = [];
     await deleteWalletDatabases('test', { list: () => NAMES, remove: async (n) => void removed.push(n) });

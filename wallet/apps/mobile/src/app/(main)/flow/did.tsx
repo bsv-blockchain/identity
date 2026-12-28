@@ -104,7 +104,7 @@ export default function Did() {
       )}
       {error !== null && (
         <>
-          <StatusCard status="fail" title="Your DID wasn't created" text={error.title} />
+          <StatusCard status="fail" title="Digital ID setup paused" text={error.title} />
           {error.retry && (
             <Button
               label="Try again"

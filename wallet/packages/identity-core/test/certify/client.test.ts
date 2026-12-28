@@ -97,6 +97,12 @@ describe('verifyPassport', () => {
     expect(JSON.parse(init.body)).toEqual({ sodB64: 'U09E', mrz: MRZ, claims: certifierClaims(READ) })
   })
 
+  it('preserves pending sponsorship separately from successful verification', async () => {
+    const result = { ok: true, payment: null, paymentPending: true }
+    const af = fakeFetch(async () => jsonResponse(200, result))
+    await expect(verifyPassport(af, URL_, READ)).resolves.toEqual(result)
+  })
+
   it('returns a null payment as null', async () => {
     const af = fakeFetch(async () => jsonResponse(200, { ok: true, payment: null }))
     await expect(verifyPassport(af, URL_, READ)).resolves.toEqual({ ok: true, payment: null })

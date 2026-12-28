@@ -59,6 +59,15 @@ describe('POST /verify', () => {
     expect(d.claims.take(KEY)).toEqual(CLAIMS)
   })
 
+  it('keeps verified claims when sponsorship awaits reconciliation', async () => {
+    const d = deps()
+    d.pay.mockResolvedValueOnce(null)
+    const sponsor = { pay: d.pay, isPending: () => true }
+    const r = await handleVerify({ ...d, sponsor }, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    expect(r).toEqual({ status: 200, body: { ok: true, payment: null, paymentPending: true } })
+    expect(d.claims.take(KEY)).toEqual(CLAIMS)
+  })
+
   it('returns payment null when the sponsor declines', async () => {
     const d = deps()
     d.pay.mockResolvedValueOnce(null)
@@ -123,7 +132,7 @@ describe('POST /verify', () => {
       status: 200,
       body: { ok: true, payment: null }
     })
-    expect(wallet.createAction).toHaveBeenCalledTimes(1)
+    expect(wallet.createAction.mock.calls.filter(([a]) => !a.options?.sendWith)).toHaveLength(1)
     expect(d.claims.take(KEY2)).toEqual(CLAIMS)
   })
 

@@ -34,7 +34,7 @@ async function verifyAndAccept(): Promise<Failure | null> {
     });
   } catch (e) {
     if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
-    if (e instanceof Error && e.name === 'SponsorSaveFailed') return { title: e.message, verified: true, retry: 'verify' };
+    if (e instanceof Error && (e.name === 'SponsorSaveFailed' || e.name === 'SponsorPending')) return { title: e.message, verified: true, retry: 'verify' };
     if (getFlow().sponsored !== null) return { verified: true, title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
     return { title: e instanceof Error ? e.message : "We couldn't verify this passport", retry: 'verify' };
   }

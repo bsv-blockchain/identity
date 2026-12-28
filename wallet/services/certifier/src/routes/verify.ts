@@ -9,7 +9,7 @@ import { verifyPassiveAuthWithCscas, type PaVerdict } from '../pa/verify'
 import type { Payment } from '../sponsor'
 
 export type VerifyDeps = {
-  sponsor: { pay(identityKey: string, sodDigest: string): Promise<Payment | null> }
+  sponsor: { pay(identityKey: string, sodDigest: string): Promise<Payment | null>; isPending?(identityKey: string, sodDigest: string): boolean }
   claims: ClaimsStore
   /** Parsed once at startup with `loadCscas`. */
   cscas: pkijs.Certificate[]
@@ -18,7 +18,7 @@ export type VerifyDeps = {
 
 type PaFailure = Extract<PaVerdict, { ok: false }>['reason']
 export type VerifyBody =
-  | { ok: true; payment: Payment | null }
+  | { ok: true; payment: Payment | null; paymentPending?: true }
   | { ok: false; reason: PaFailure | 'document-expired' | 'claims-mismatch' | 'bad-request' | 'unauthenticated' }
 
 export type HandlerResult<B> = { status: number; body: B }
@@ -75,6 +75,9 @@ export async function handleVerify(
   // PA succeeded, so sodB64 is valid base64.
   const sodDigest = createHash('sha256').update(Buffer.from(input.sodB64.replace(/\s+/g, ''), 'base64')).digest('hex')
   const payment = await deps.sponsor.pay(identityKey, sodDigest)
+  if (!payment && deps.sponsor.isPending?.(identityKey, sodDigest)) {
+    return { status: 200, body: { ok: true, payment: null, paymentPending: true } }
+  }
   return { status: 200, body: { ok: true, payment } }
 }
 

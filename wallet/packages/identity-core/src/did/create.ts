@@ -9,6 +9,7 @@ export type DidCreationState =
   | { stage: 'issuance-pending'; description: string }
   | { stage: 'issuance-signed'; issuanceTxid: string; issuanceBeef: number[] }
   | { stage: 'issuance-sent'; issuanceTxid: string; issuanceBeef: number[] }
+  | { stage: 'document-intent'; issuanceTxid: string; issuanceBeef: number[]; description: string }
   | { stage: 'document-pending'; issuanceTxid: string; issuanceBeef: number[]; reference: string }
   | { stage: 'document-signed'; issuanceTxid: string; documentTxid: string }
   | { stage: 'done'; did: string; issuanceTxid: string; documentTxid: string }
@@ -18,7 +19,9 @@ export interface DidStore {
   save(s: DidCreationState): Promise<void>
   /** null means the local provider positively established that no action survives. */
   recoverIssuance?(description: string): Promise<{ txid: string; tx: number[] } | null>
-  signedDocument?(reference: string): Promise<string | null>
+  recoverDocument?(field: 'reference' | 'description', value: string): Promise<
+    { status: 'unsigned'; reference: string } | { status: 'signed'; txid: string; rawTx: number[] } | null
+  >
 }
 
 /** OP_0 + 2 x (1-byte push + up to 72-byte DER + sighash byte). */
@@ -112,24 +115,41 @@ export async function createDid(
     await store.save(state)
   }
 
-  if (state.stage === 'document-pending' && store.signedDocument) {
-    const documentTxid = await store.signedDocument(state.reference)
-    if (documentTxid) {
-      state = { stage: 'document-signed', issuanceTxid: state.issuanceTxid, documentTxid }
+  if (state.stage === 'document-intent' || state.stage === 'document-pending') {
+    const unresolved = () => Object.assign(new Error('Check the previous document action'), { name: 'DidHistoryPending' })
+    if (!store.recoverDocument && state.stage === 'document-intent') throw unresolved()
+    const prior = store.recoverDocument
+      ? await (state.stage === 'document-intent'
+        ? store.recoverDocument('description', state.description)
+        : store.recoverDocument('reference', state.reference))
+      : state.stage === 'document-pending' ? { status: 'unsigned' as const, reference: state.reference } : null
+    if (prior?.status === 'signed') {
+      const tx = Transaction.fromBinary(prior.rawTx)
+      const id = state.issuanceTxid
+      const expected = documentLockingScript(subjectPub, controllerPub, JSON.stringify(buildDidDocument(didFromTxid(id), subjectPub)))
+      if (tx.id('hex') !== prior.txid || tx.outputs[0]?.satoshis !== DID_OUTPUT_SATS ||
+          tx.outputs[0]?.lockingScript.toHex() !== expected.toHex() ||
+          !tx.inputs.some(i => i.sourceTXID === id && i.sourceOutputIndex === 0 && i.unlockingScript?.toHex())) throw unresolved()
+      state = { stage: 'document-signed', issuanceTxid: id, documentTxid: prior.txid }
       await store.save(state)
+    } else {
+      if (prior) {
+        try {
+          if (!(await wallet.abortAction({ reference: prior.reference })).aborted) throw unresolved()
+        } catch { throw unresolved() }
+      }
+      state = { stage: 'issuance-sent', issuanceTxid: state.issuanceTxid, issuanceBeef: state.issuanceBeef }
     }
   }
 
-  if (state.stage === 'issuance-sent' || state.stage === 'document-pending') {
-    if (state.stage === 'document-pending') {
-      // Release the issuance output held by the interrupted action; it may already be gone.
-      try { await wallet.abortAction({ reference: state.reference }) } catch { /* already aborted or unknown */ }
-    }
+  if (state.stage === 'issuance-sent') {
     const { issuanceTxid, issuanceBeef } = state
     const did = didFromTxid(issuanceTxid)
     const docLock = documentLockingScript(subjectPub, controllerPub, JSON.stringify(buildDidDocument(did, subjectPub)))
+    const description = 'Publish did:bsv document ' + Utils.toHex(Random(16))
+    await store.save({ stage: 'document-intent', issuanceTxid, issuanceBeef, description })
     const res = await wallet.createAction({
-      description: 'Publish did:bsv document',
+      description,
       inputBEEF: issuanceBeef,
       inputs: [{ outpoint: `${issuanceTxid}.0`, inputDescription: 'did:bsv issuance', unlockingScriptLength: UNLOCK_LEN }],
       outputs: [{

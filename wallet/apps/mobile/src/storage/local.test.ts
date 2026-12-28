@@ -128,6 +128,14 @@ describe('openLocalStorage', () => {
     expect(fields).toMatchObject({ paResult: 'self-signed', tier: '0', nationality: 'UTO' });
   });
 
+  it('refuses to rebuild missing certificate tables during an existing wallet open', async () => {
+    const db = nodeSqliteDatabase();
+    const key = PrivateKey.fromRandom();
+    await walletOn(db, key);
+    await db.execAsync('DROP TABLE certificate_fields; DROP TABLE certificates');
+    await expect(walletOn(db, key)).rejects.toThrow();
+  });
+
   it('finds an interrupted local issuance and refuses ambiguous matches', async () => {
     const db = nodeSqliteDatabase();
     const id = new KeyDeriver(PrivateKey.fromRandom()).identityKey;
@@ -144,6 +152,9 @@ describe('openLocalStorage', () => {
     expect(await local.hasDidActions()).toBe(true);
     expect(await local.didAction('description', description)).toBe(txid);
     expect(await local.didAction('reference', 'first')).toBe(txid);
+    await db.execAsync("UPDATE transactions SET status='unsigned'");
+    await expect(local.didAction('reference', 'first')).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await db.execAsync("UPDATE transactions SET status='nosend'");
     await insert('second');
     await expect(local.didAction('description', description)).rejects.toMatchObject({ name: 'DidHistoryPending' });
     await local.destroy();

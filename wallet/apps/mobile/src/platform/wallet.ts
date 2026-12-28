@@ -18,9 +18,9 @@ import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 import { dropWords, setAfterBackup } from '../backup/session';
 import { generateKekId } from '../secrets/envelope';
 import { journal, RecoveryPending } from './recoveryJournal';
-import { initializeDestination, previewStorage, inspectDestination, inspectTransferredFiles, migrateLegacyDatabase } from '../storage/legacyDb';
-import { openLocalStorage } from '../storage/local';
-import { cleanupRecoveryFiles, deleteWalletDatabases, hasDatabaseFile, hasWalletDatabase } from '../storage/walletFiles';
+import { FileMismatch, initializeDestination, previewStorage, inspectDestination, inspectTransferredFiles, migrateLegacyDatabase } from '../storage/legacyDb';
+import { localDatabaseName, openLocalStorage } from '../storage/local';
+import { cleanupRecoveryFiles, deleteWalletDatabases, hasDatabaseFile, hasWalletDatabase, onlySetupFile, preserveUnusedFile } from '../storage/walletFiles';
 import { backupConfirmed, notifyBackupReset, setBackupConfirmed } from './backupGate';
 import {
   NoUserCheck,
@@ -163,6 +163,11 @@ async function openRootKey(mode: Mode, allowDegraded: boolean): Promise<{ rootKe
   if (legacy !== null) {
     const marker = await markerIdentity();
     if (marker !== null && marker !== '1' && marker !== identityOf(legacy)) throw new RecoveryPending();
+    const owner = identityOf(legacy);
+    const ready = await readyOwner();
+    if (ready && ready !== owner) throw new RecoveryPending();
+    if (!hasDatabaseFile(walletDatabaseName(chain(), owner)) && !hasDatabaseFile(localDatabaseName(chain())) &&
+        (ready || await priorUse())) throw recordsMissing();
     await appLevelCheck(UNLOCK_PROMPT);
     await install(legacy, 'migrate', identityOf(legacy), allowDegraded);
     return { rootKeyHex: legacy, isNew: false };
@@ -287,9 +292,10 @@ async function build(mode: Mode, allowDegraded: boolean): Promise<Built> {
   if (expected !== null && expected !== keyDeriver.identityKey) throw new RecoveryPending();
   if (expected && !hasDatabaseFile(destination)) throw recordsMissing();
   await migrateLegacyDatabase(c, destination, dbKey, keyDeriver.identityKey);
-  const local = expected
-    ? await openLocalStorage(c, keyDeriver.identityKey, services, dbKey, undefined, true, destination, true)
-    : await openLocalStorage(c, keyDeriver.identityKey, services, dbKey);
+  // A pre-upgrade vault is already evidence of use. Only install() may
+  // initialize the first database. Normal opening never fills a missing one.
+  if (!hasDatabaseFile(destination)) throw recordsMissing();
+  const local = await openLocalStorage(c, keyDeriver.identityKey, services, dbKey, undefined, true, destination, true);
   try {
     await storageManager.addWalletStorageProvider(local);
     if (!expected) await recordReady(keyDeriver.identityKey);
@@ -522,7 +528,9 @@ async function verifyDestination(id: string) {
     // When the operation already verified a destination, its disappearance
     // must stop replay before a stale legacy copy can take its place.
     if (stage.existingDatabase && !await inspectDestination(name, key, stage.identity, c)) throw new RecoveryPending();
+    const hadLegacy = hasDatabaseFile(localDatabaseName(c));
     await migrateLegacyDatabase(c, name, key, stage.identity);
+    if (hadLegacy && !hasDatabaseFile(name)) throw recordsMissing();
     if (!stage.existingDatabase && await inspectDestination(name, key, stage.identity, c)) {
       await requireStagedDatabase(id);
       stage.existingDatabase = true;
@@ -536,7 +544,7 @@ async function verifyDestination(id: string) {
 async function verifyStorage(root: string, identity: string, copy?: string) {
   const services = new Services(chain());
   const manager = new WalletStorageManager(identity);
-  const local = await openLocalStorage(chain(), identity, services, walletDatabaseKey(root), undefined, true, copy);
+  const local = await openLocalStorage(chain(), identity, services, walletDatabaseKey(root), undefined, true, copy, !copy);
   try {
     await manager.addWalletStorageProvider(local);
   } finally {
@@ -648,9 +656,13 @@ async function reconcile() {
   if (op.phase === 'discarding') {
     const remaining = await candidateId();
     const info = remaining ? await stageInfo(remaining) : null;
-    if (await hasSetupHistory(info?.identity) || (remaining && remaining !== op.id) ||
+    if (await hasSetupHistory(info?.identity, op.id) || (remaining && remaining !== op.id) ||
         (info && (info.network !== chain() || info.purpose !== 'create' || info.previous ||
-          info.priorIdentity !== null || info.existingDatabase))) throw new RecoveryPending();
+          info.priorIdentity !== null))) throw new RecoveryPending();
+    if (info && hasWalletDatabase(chain())) {
+      await preserveUnusedFile(chain(), walletDatabaseName(chain(), info.identity), op.id);
+    }
+    if (info && await readyOwner() === info.identity) await deleteVerified(READY, markerOptions);
     if (info && await markerIdentity() === info.identity) await deleteVerified(ROOT_KEY_PRESENT, markerOptions);
     if (await activeGeneration()) await unpublishUnused(op.id);
     await clearStage(op.id, true);
@@ -664,6 +676,29 @@ async function reconcile() {
       if (previous.network !== chain()) throw new RecoveryPending();
       await removeUnselectedAliases(op.id, previous.generation);
     } else await clearStage(op.id, true);
+    await j.finish(op);
+    return;
+  }
+  if (!await candidateId()) {
+    // If both staging copies disappeared, only a first installation
+    // can finish without having to account for a previous key.
+    const first = await j.first(op.id);
+    const owner = await readyOwner();
+    if (!first || first.network !== chain() || !owner ||
+        (first.purpose !== 'restore' && first.purpose !== 'create')) throw new RecoveryPending();
+    const check = async () => {
+      if (epoch !== lockEpoch || await activeGeneration() !== op.id || await markerIdentity() !== owner ||
+          await readyOwner() !== owner || await candidateId() || await getState(LEGACY_ROOT_KEY) !== null ||
+          await j.previous(op.id) || await deletionIntent()) throw new RecoveryPending();
+      if (first.purpose === 'restore' ? await getState(RESTORED) !== owner : await priorUse()) throw new RecoveryPending();
+    };
+    await check();
+    const root = await checkedRoot('Finish checking this wallet');
+    if (identityOf(root) !== owner || !await inspectDestination(walletDatabaseName(chain(), owner),
+        walletDatabaseKey(root), owner, chain())) throw new RecoveryPending();
+    await verifyStorage(root, owner);
+    await check();
+    if (first.purpose === 'restore') await setBackupConfirmed('restored');
     await j.finish(op);
     return;
   }
@@ -710,21 +745,28 @@ async function currentIdentity(): Promise<string | 'unknown' | null> {
   const legacy = await getState(LEGACY_ROOT_KEY);
   if (legacy !== null) return identityOf(legacy);
   if (marker === '1' || await readyOwner() || await hasVault() || await hasOrphanEnvelope() || hasWalletDatabase(chain()) ||
-      await getState(RESTORED) !== null || await getState(CHECK_HISTORY) !== null || await getState(BACKUP_CONFIRMED) !== null || await hasWalletHistory()) return 'unknown';
+      await priorUse()) return 'unknown';
   return null;
+}
+
+async function priorUse() {
+  return await getState(RESTORED) !== null || await getState(CHECK_HISTORY) !== null ||
+    await getState(BACKUP_CONFIRMED) !== null || await hasWalletHistory();
 }
 
 async function committedInfo(id: string) {
   const info = await stageInfo(id);
   const marker = await markerIdentity();
   const legacy = await getState(LEGACY_ROOT_KEY);
+  const ready = await readyOwner();
   if (info.network !== chain() || await deletionIntent() ||
+      (ready && ready !== info.identity && (!info.different || ready !== info.priorIdentity)) ||
       (marker && marker !== '1' && marker !== info.identity && info.priorIdentity !== undefined && marker !== info.priorIdentity) ||
       (legacy && identityOf(legacy) !== info.identity && identityOf(legacy) !== info.priorIdentity)) throw new RecoveryPending();
   return info;
 }
 
-export type Reference = { identity: string | null; generation: string | null; repair?: 'files' | 'committed' | 'orphan' | 'empty' | 'marker' };
+export type Reference = { identity: string | null; generation: string | null; repair?: 'files' | 'committed' | 'orphan' | 'empty' | 'committed-empty' | 'marker' };
 
 async function reference(root?: string, probe = true): Promise<Reference> {
   if (await deletionIntent()) throw new RecoveryPending();
@@ -732,6 +774,12 @@ async function reference(root?: string, probe = true): Promise<Reference> {
   if (op?.phase === 'committed') {
     const info = await committedInfo(op.id);
     if (info.purpose === 'create') throw new RecoveryPending();
+    if (info.activated && info.purpose === 'restore' && info.existingDatabase && !info.different &&
+        await markerIdentity() === info.identity && await readyOwner() === info.identity &&
+        await getState(RESTORED) === info.identity && !hasDatabaseFile(walletDatabaseName(chain(), info.identity)) &&
+        !hasDatabaseFile(localDatabaseName(chain()))) {
+      return { identity: info.identity, generation: op.id, repair: 'committed-empty' };
+    }
     return { identity: info.identity, generation: op.id, repair: 'committed' };
   }
   if (op) throw new RecoveryPending();
@@ -747,17 +795,24 @@ async function reference(root?: string, probe = true): Promise<Reference> {
   const generation = await activeGeneration();
   const saved = await readyOwner();
   if (saved && identity !== 'unknown' && saved !== identity) throw new RecoveryPending();
-  if (root && saved && saved === identityOf(root)) {
-    const name = walletDatabaseName(chain(), saved);
+  // When the primary marker disappears the last verified owner still
+  // constrains file selection. Never infer a different owner from a file.
+  if (root && saved && identity === 'unknown' && identityOf(root) !== saved) throw Object.assign(new FileMismatch(), { lastOwner: saved });
+  const owner = saved ?? (identity !== 'unknown' ? identity : null);
+  if (root && owner && owner === identityOf(root)) {
+    const name = walletDatabaseName(chain(), owner);
     const restored = await getState(RESTORED);
-    if (restored !== null && restored !== saved) throw new RecoveryPending();
-    if (identity === 'unknown' && await markerIdentity() === null) {
-      if (probe) await inspectTransferredFiles(name, walletDatabaseKey(root), saved, chain());
-      return { identity: saved, generation, repair: 'marker' };
+    if (restored !== null && restored !== owner) throw new RecoveryPending();
+    if ((saved || generation || await priorUse()) &&
+        !hasDatabaseFile(name) && !hasDatabaseFile(localDatabaseName(chain()))) {
+      return { identity: owner, generation, repair: 'empty' };
     }
-    if (identity === saved && !hasDatabaseFile(name)) return { identity: saved, generation, repair: 'empty' };
+    if (identity === 'unknown' && await markerIdentity() === null) {
+      if (probe) await inspectTransferredFiles(name, walletDatabaseKey(root), owner, chain());
+      return { identity: owner, generation, repair: 'marker' };
+    }
   }
-  if (root && identity === 'unknown' && generation === null && await markerIdentity() === null &&
+  if (root && !saved && identity === 'unknown' && generation === null && await markerIdentity() === null &&
       !await hasOrphanEnvelope() && !await hasWalletHistory() && await getState(CHECK_HISTORY) === null && await getState(RESTORED) === null && await getState(BACKUP_CONFIRMED) === null &&
       hasWalletDatabase(chain())) {
     const key = identityOf(root);
@@ -807,7 +862,7 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
       await appLevelCheck('Repair the saved wallet on this phone');
       await checkReference();
     }
-    if ((repair === 'committed' || repair === 'orphan') && generation) {
+    if ((repair === 'committed' || repair === 'committed-empty' || repair === 'orphan') && generation) {
       await closeSession();
       try {
         await verifyStage(generation);
@@ -817,6 +872,16 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
         await repairStage(generation, root, !!opts.allowDegraded);
       }
       await checkReference();
+      if (repair === 'committed-empty') {
+        const stage = await verifyStage(generation);
+        if (stage.root !== root || stage.identity !== current) throw new RecoveryPending();
+        await checkReference();
+        await initializeDestination(walletDatabaseName(chain(), identity), generateKekId(), walletDatabaseKey(root),
+          identity, chain(), async copy => {
+            await verifyStorage(root, identity, copy);
+            await checkReference();
+          });
+      }
       if (repair === 'orphan') {
         const stage = await verifyDestination(generation);
         if (stage.root !== root) throw new RecoveryPending();
@@ -845,7 +910,13 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
           await setState(CHECK_HISTORY, '1');
           await checkReference();
           await initializeDestination(walletDatabaseName(chain(), identity), generateKekId(), walletDatabaseKey(root),
-            identity, chain(), copy => verifyStorage(root, identity, copy));
+            identity, chain(), async copy => {
+              await verifyStorage(root, identity, copy);
+              await checkReference();
+            });
+          if (await markerIdentity() === null) await setMarker(root);
+          if (await markerIdentity() !== identity) throw new RecoveryPending();
+          await recordReady(identity);
           if (opts.active && !opts.active()) throw new UnlockCancelled();
           setLocked(false);
           return;
@@ -853,7 +924,7 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
         if (!pending) {
           const name = walletDatabaseName(chain(), identity);
           await migrateLegacyDatabase(chain(), name, walletDatabaseKey(root), identity);
-          await inspectDestination(name, walletDatabaseKey(root), identity, chain());
+          if (!await inspectDestination(name, walletDatabaseKey(root), identity, chain())) throw recordsMissing();
           await verifyStorage(root, identity);
         }
         await checkReference();
@@ -869,9 +940,13 @@ export function restoreWallet(phrase: string, opts: { replace: boolean; expected
     }
     await checkReference();
     await closeSession();
+    const prior = await currentIdentity();
+    const priorReady = await readyOwner();
+    const missingMarker = repair === 'files' || repair === 'marker' || (repair === 'empty' && prior === 'unknown');
+    if (prior !== (missingMarker ? 'unknown' : current) || (priorReady && priorReady !== current)) throw new RecoveryPending();
     return install(root, repair === 'files' || repair === 'marker' ? 'files' : 'restore', current, !!opts.allowDegraded, async () => {
       if (await deletionIntent() || await activeGeneration() !== generation ||
-          await currentIdentity() !== (repair === 'files' || repair === 'marker' ? 'unknown' : current)) throw new RecoveryPending();
+          await currentIdentity() !== prior || await readyOwner() !== priorReady) throw new RecoveryPending();
       if (opts.active && !opts.active()) throw new UnlockCancelled();
     });
   });
@@ -883,11 +958,16 @@ async function preflight(stage: Awaited<ReturnType<typeof verifyStage>>) {
     verifyStorage(stage.root, stage.identity, copy));
 }
 
-async function hasSetupHistory(unpublished?: string) {
+async function hasSetupHistory(unpublished?: string, operation?: string) {
   const marker = await markerIdentity();
-  return (marker !== null && marker !== unpublished) || await readyOwner() !== null ||
-    await getState(LEGACY_ROOT_KEY) !== null || await hasOrphanEnvelope() || hasWalletDatabase(chain()) ||
-    await getState(RESTORED) !== null || await getState(CHECK_HISTORY) !== null || await getState(BACKUP_CONFIRMED) !== null || await hasWalletHistory();
+  const first = operation && unpublished ? await (await journal()).first(operation) : null;
+  const fresh = first?.purpose === 'create' && first.network === chain();
+  const ready = await readyOwner();
+  const hasFiles = hasWalletDatabase(chain());
+  return (marker !== null && marker !== unpublished) || (ready !== null && (!fresh || ready !== unpublished)) ||
+    await getState(LEGACY_ROOT_KEY) !== null || await hasOrphanEnvelope() ||
+    (hasFiles && (!fresh || !unpublished || !onlySetupFile(chain(), walletDatabaseName(chain(), unpublished)))) ||
+    await priorUse();
 }
 
 // A previous wallet must still be unlockable. Only a journaled first
@@ -910,7 +990,7 @@ async function cancellableSetup() {
   const info = await committedInfo(id);
   if (info.activated) {
     if (!op || info.purpose !== 'create' || info.previous || info.priorIdentity !== null ||
-        info.existingDatabase || await hasSetupHistory(info.identity)) return null;
+        (info.existingDatabase && !(await j.first(id))) || await hasSetupHistory(info.identity, id)) return null;
     return { id, op, prior: null, unused: true };
   }
   if (info.priorIdentity === undefined) return null;
@@ -956,12 +1036,17 @@ async function install(root: string, purpose: Purpose, current: string | null, a
   try {
     await j.begin(id, 'preparing');
     const identity = identityOf(root);
-    await stageRoot(id, root, identity, chain(), current, purpose, allowDegraded);
+    const name = walletDatabaseName(chain(), identity);
+    const hadFile = (purpose === 'restore' || purpose === 'migrate') && hasDatabaseFile(name);
+    const hadLegacy = (purpose === 'restore' || purpose === 'migrate') && hasDatabaseFile(localDatabaseName(chain()));
+    await stageRoot(id, root, identity, chain(), current, purpose, allowDegraded, hadFile);
     const stage = await verifyDestination(id);
     if (stage.root !== root) throw new RecoveryPending();
+    if (hadLegacy && !stage.existingDatabase) throw recordsMissing();
     await preflight(stage);
     const previous = await activeGeneration();
     if (previous) await j.rememberPrevious(id, previous, chain());
+    else if (!current && (purpose === 'create' || purpose === 'restore')) await j.rememberFirst(id, chain(), purpose);
     await beforeCommit?.();
     await j.commit(id);
     await publish(id, stage, epoch);

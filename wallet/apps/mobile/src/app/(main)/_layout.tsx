@@ -77,7 +77,7 @@ export default function MainLayout() {
   }
   if (failed && canCancel && confirm) return (
     <OnboardingStep icon={LifeBuoy} title="Discard unfinished setup?" back={false}
-      body={message ?? 'This removes the unfinished setup key from this phone. Any previous wallet and local records stay here. Keep your written backup.'}
+      body={message ?? 'This removes the unfinished setup key from this phone. Your previous wallet and records stay here. Any unused encrypted setup file is set aside. Keep your written backup.'}
       primary={{ label: 'Keep setup', disabled: busy, onPress: () => { setConfirm(false); setMessage(undefined); } }}
       secondary={{ label: 'Discard unfinished setup', tone: 'destructive', disabled: busy, onPress: () => {
         setBusy(true);

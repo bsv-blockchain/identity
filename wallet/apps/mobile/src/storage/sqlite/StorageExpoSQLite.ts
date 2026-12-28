@@ -1,4 +1,4 @@
-import { recordsHaveOwner } from '../recordOwners'
+import { hasWalletSchema, recordsHaveOwner } from '../recordOwners'
 /*
  * Vendored from bsv-blockchain/bsv-wallet (Apache-2.0),
  * packages/expo-wallet-toolbox/core/storage/StorageExpoSQLite.ts at 02abb71de (master, 2026-11-21).
@@ -161,7 +161,7 @@ export class StorageExpoSQLite extends StorageProvider {
           'SELECT storageIdentityKey, chain FROM settings LIMIT 2'
         ) : []
         if (owners.length !== 1 || owners[0]?.storageIdentityKey !== storageIdentityKey || owners[0]?.chain !== this.chain ||
-            !names.has('users') || await this.db.getFirstAsync('PRAGMA foreign_key_check') ||
+            !hasWalletSchema(names) || await this.db.getFirstAsync('PRAGMA foreign_key_check') ||
             !await recordsHaveOwner(this.db) ||
             await this.db.getFirstAsync('SELECT 1 FROM users LIMIT 1 OFFSET 1') ||
             await this.db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [storageIdentityKey])) throw new Error('The saved database belongs to another wallet or network.')
@@ -233,7 +233,7 @@ export class StorageExpoSQLite extends StorageProvider {
   async hasDidActions(): Promise<boolean> {
     return !!await this.getDB().getFirstAsync(
       `SELECT 1 FROM transactions WHERE description LIKE 'Create did:bsv identifier%'
-       OR description = 'Publish did:bsv document' LIMIT 1`
+       OR description LIKE 'Publish did:bsv document%' LIMIT 1`
     )
   }
 
@@ -242,9 +242,26 @@ export class StorageExpoSQLite extends StorageProvider {
       `SELECT txid, status FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
     )
     if (!rows.length) return null
-    if (rows.length === 1 && rows[0]?.txid && /^[0-9a-f]{64}$/.test(rows[0].txid)) return rows[0].txid
-    if (field === 'reference' && rows.length === 1 && rows[0]?.status === 'unsigned') return null
+    if (rows.length === 1 && rows[0]?.txid && ['nosend', 'sending', 'unproven', 'completed'].includes(rows[0].status) &&
+        /^[0-9a-f]{64}$/.test(rows[0].txid)) return rows[0].txid
     throw Object.assign(new Error('Unresolved wallet action'), { name: 'DidHistoryPending' })
+  }
+
+  async recoverDocument(field: 'description' | 'reference', value: string) {
+    const rows = await this.getDB().getAllAsync<{ reference: string; status: string; description: string }>(
+      `SELECT reference, status, description FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
+    )
+    if (!rows.length) return null
+    const row = rows[0]
+    const pending = new Error('Unresolved wallet document')
+    pending.name = 'DidHistoryPending'
+    if (rows.length !== 1 || !row?.reference || !row.description?.startsWith('Publish did:bsv document')) throw pending
+    if (row.status === 'unsigned') return { status: 'unsigned' as const, reference: row.reference }
+    const txid = await this.didAction('reference', row.reference)
+    if (!txid) throw pending
+    const rawTx = await this.getRawTxOfKnownValidTransaction(txid)
+    if (!rawTx) throw pending
+    return { status: 'signed' as const, txid, rawTx: Array.from(rawTx) }
   }
 
   async getKeyValue(key: string): Promise<string | undefined> {

@@ -28,7 +28,7 @@ export type VerifyReason =
 /** Everything the verify step can end with: a `/verify` reason, or `unreachable` for {@link CertifierUnreachable}. */
 export type VerifyFailureReason = VerifyReason | 'unreachable'
 
-export type VerifyResult = { ok: true; payment: SponsorPayment | null } | { ok: false; reason: string }
+export type VerifyResult = { ok: true; payment: SponsorPayment | null; paymentPending?: true } | { ok: false; reason: string }
 
 /** The certifier could not be reached (network failure, timeout, or the authenticated session failed). */
 export class CertifierUnreachable extends Error {
@@ -84,8 +84,9 @@ export async function verifyPassport(authFetch: AuthFetchLike, url: string, read
     throw new CertifierUnreachable({ cause })
   }
 
-  const json = (await res.json().catch(() => null)) as { ok?: unknown; reason?: unknown; payment?: unknown } | null
+  const json = (await res.json().catch(() => null)) as { ok?: unknown; reason?: unknown; payment?: unknown; paymentPending?: unknown } | null
   if (res.status === 200 && json?.ok === true) {
+    if (json.paymentPending === true) return { ok: true, payment: null, paymentPending: true }
     return { ok: true, payment: (json.payment ?? null) as SponsorPayment | null }
   }
   if (res.status === 422 && json?.ok === false && typeof json.reason === 'string') {

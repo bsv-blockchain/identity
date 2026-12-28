@@ -23,6 +23,11 @@ export async function makeJournal(db: SQLiteDatabase) {
     CREATE TABLE IF NOT EXISTS recovery_previous (
       id TEXT PRIMARY KEY, generation TEXT NOT NULL, network TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS first_setup (
+      id TEXT PRIMARY KEY, network TEXT NOT NULL, purpose TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS forget_first_setup AFTER DELETE ON operation
+      BEGIN DELETE FROM first_setup WHERE id=OLD.id; END;
     CREATE TRIGGER IF NOT EXISTS forget_previous AFTER DELETE ON operation
       BEGIN DELETE FROM recovery_previous WHERE id=OLD.id; END;`);
   async function change(sql: string, params: string[]) {
@@ -39,6 +44,13 @@ export async function makeJournal(db: SQLiteDatabase) {
     },
     begin: (id: string, phase: Phase) =>
       change('INSERT OR IGNORE INTO operation(slot,id,phase) VALUES (1,?,?)', [id, phase]),
+    // Independent proof of a first install. This row can never outlive
+    // handoff to Home, even if a SecureStore cleanup is interrupted.
+    rememberFirst: (id: string, network: string, purpose: 'restore' | 'create') =>
+      change("INSERT INTO first_setup SELECT id,?,? FROM operation WHERE slot=1 AND id=? AND phase='preparing'",
+        [network, purpose, id]),
+    first: (id: string) => db.getFirstAsync<{ network: string; purpose: string }>(
+      'SELECT network,purpose FROM first_setup WHERE id=?', [id]),
     rememberPrevious: (id: string, generation: string, network: string) =>
       change("INSERT INTO recovery_previous SELECT id,?,? FROM operation WHERE slot=1 AND id=? AND phase='preparing'",
         [generation, network, id]),

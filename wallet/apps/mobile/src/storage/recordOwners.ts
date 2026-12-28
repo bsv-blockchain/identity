@@ -1,3 +1,10 @@
+// These tables predate encrypted storage. Optional newer tables may
+// still be added by migrations, but a missing core table means lost history.
+export function hasWalletSchema(names: Set<string>) {
+  return ['users', 'settings', 'certificates', 'certificate_fields', 'transactions', 'outputs',
+    'output_baskets', 'proven_txs', 'proven_tx_reqs'].every(name => names.has(name));
+}
+
 // Older files may lack foreign key declarations. Check every user-scoped
 // table directly, including tables introduced after this version shipped.
 export async function recordsHaveOwner(db: {

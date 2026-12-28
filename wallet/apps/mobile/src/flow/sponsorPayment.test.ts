@@ -314,11 +314,51 @@ describe('verifyStep (verifying screen)', () => {
     expect(h.store.has(KEY)).toBe(true);
   });
 
+  it('requires actual acceptance after losing a rejected receipt', async () => {
+    const paymentKey = await holdSponsorPayment(PAYMENT);
+    await expect(settleSponsorPayment(failing().w, paymentKey)).rejects.toThrow();
+    h.store.clear();
+    const { w, internalizeAction } = wallet();
+    const opts = { sponsored: true, paymentKey, onVerified: vi.fn() };
+    for (const payment of [null, { ...PAYMENT, tx: fixtureTx(1001) }]) {
+      await expect(verifyStep(w, { ...opts, verify: ok(payment) })).rejects.toMatchObject({ name: 'SponsorPending' });
+    }
+    await expect(verifyStep(w, { ...opts, verify: ok(PAYMENT) })).resolves.toEqual({ ok: true });
+    expect(internalizeAction).toHaveBeenCalledOnce();
+    await verifyStep(w, { ...opts, verify: vi.fn() });
+    expect(internalizeAction).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an uncertain sponsor reservation distinct from a decision not to sponsor', async () => {
+    const onVerified = vi.fn();
+    const verify = async () => ({ ok: true as const, payment: null, paymentPending: true as const });
+    await expect(verifyStep(wallet().w, { sponsored: null, verify, onVerified })).rejects.toMatchObject({ name: 'SponsorPending' });
+    expect(onVerified).not.toHaveBeenCalled();
+  });
+
+  it('bounds waiting for old work while keeping its wallet pinned', async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    try {
+      await holdSponsorPayment(PAYMENT);
+      const old = new Promise<void>(resolve => { release = resolve; });
+      const { w } = wallet(async () => { await old; return { accepted: true }; });
+      const result = verifyStep(w, { sponsored: null, verify: ok(null), onVerified: vi.fn() });
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(await result).toEqual({ ok: true });
+      const { resetSponsorSession } = await import('./sponsorPayment');
+      expect(resetSponsorSession).toThrow();
+      release();
+      await settleSponsorPayment(w);
+      expect(resetSponsorSession).not.toThrow();
+    } finally { release(); vi.useRealTimers(); }
+  });
+
   it('a retry after a verified sponsorship only settles', async () => {
-    await holdSponsorPayment(PAYMENT);
+    const paymentKey = await holdSponsorPayment(PAYMENT);
     const verify = ok(PAYMENT);
     const { w, internalizeAction } = wallet();
-    await verifyStep(w, { sponsored: true, verify, onVerified: vi.fn() });
+    await verifyStep(w, { sponsored: true, paymentKey, verify, onVerified: vi.fn() });
     expect(verify).not.toHaveBeenCalled();
     expect(internalizeAction).toHaveBeenCalledTimes(1);
   });

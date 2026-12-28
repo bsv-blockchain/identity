@@ -8,6 +8,7 @@ import { sealedDelete, sealedGet, sealedSet } from '../platform/keyVault';
 const MAX_ATTEMPTS = 3;
 
 const countedThisSession = new Set<string>();
+const accepted = new Set<string>();
 const settling = new Map<string, Promise<void>>();
 let updates = Promise.resolve();
 let active = 0;
@@ -27,7 +28,7 @@ function record(p: SponsorPayment, attempts: number) {
   return { tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts, network: chain() };
 }
 
-function paymentKey(p: SponsorPayment) {
+export function paymentKey(p: SponsorPayment) {
   return Utils.toHex(Hash.sha256(JSON.stringify(record(p, 0))));
 }
 
@@ -103,6 +104,7 @@ async function acknowledge(key: string, failed: boolean) {
   return update(async () => {
     const queue = await readQueue();
     const index = queue.findIndex(p => paymentKey(p) === key);
+    if (!failed) accepted.add(key);
     if (index < 0 || (failed && countedThisSession.has(key))) return;
     if (failed) queue[index]!.attempts++;
     else queue.splice(index, 1);
@@ -136,26 +138,37 @@ export async function settleSponsorPayment(wallet: WalletInterface, target?: str
     settling.set(key, run);
     return run;
   }));
+  if (target !== undefined && !runs.length && !accepted.has(target)) {
+    throw Object.assign(new Error('Payment receipt is missing.'), { name: 'ReceiptMissing' });
+  }
   const results = await Promise.allSettled(runs);
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 
 /** Best effort: for a record left from earlier, which must never block the flow. */
 export async function settlePendingQuietly(wallet: WalletInterface): Promise<void> {
+  // A slow prior internalization must not hold Home or a fresh verification.
+  // The settling map still pins the wallet and joins any later matching call.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await settleSponsorPayment(wallet, undefined, true);
+    await Promise.race([
+      settleSponsorPayment(wallet, undefined, true),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, 1500); }),
+    ]);
   } catch {
     // Retained for manual retry.
-  }
+  } finally { clearTimeout(timer); }
 }
 
 // A late payment completion must never write under the next wallet’s key.
 export function resetSponsorSession(): void {
   if (active || settling.size) throw new Error('A wallet payment is still in progress. Try again.');
+  accepted.clear();
   countedThisSession.clear();
 }
 
 /** Test-only: what a cold start does to the session state. */
 export function __newSessionForTests(): void {
+  accepted.clear();
   countedThisSession.clear();
 }

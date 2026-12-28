@@ -44,6 +44,7 @@ class FakeWallet {
   documentCreates = 0
   sendWithCalls: string[][] = []
   sendOptions: CreateActionArgs['options'][] = []
+  signedDocument?: { txid: string; rawTx: number[] }
   aborted: string[] = []
   spendValid: boolean[] = []
   documentArgs: CreateActionArgs[] = []
@@ -137,7 +138,8 @@ class FakeWallet {
     this.spendValid.push(ok)
     if (!ok) throw new Error('unlocking script does not validate')
     this.pending.delete(args.reference)
-    return { txid: tx.id('hex') }
+    this.signedDocument = { txid: tx.id('hex'), rawTx: tx.toBinary() }
+    return { txid: tx.id('hex'), tx: tx.toBinary() }
   }
 
   async abortAction(args: AbortActionArgs): Promise<{ aborted: true }> {
@@ -203,9 +205,9 @@ describe('createDid', () => {
     await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
     store.save = save
     const signed = await sign.mock.results[0]!.value
-    const signedDocument = vi.fn(async () => signed.txid!)
-    const result = await createDid(w.asWallet, Object.assign(store, { signedDocument }))
-    expect(signedDocument).toHaveBeenCalledWith(sign.mock.calls[0]![0].reference)
+    const recoverDocument = vi.fn(async () => ({ status: 'signed' as const, txid: signed.txid!, rawTx: signed.tx! }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    expect(recoverDocument).toHaveBeenCalledWith('reference', sign.mock.calls[0]![0].reference)
     expect(result.documentTxid).toBe(signed.txid)
     expect(w.documentCreates).toBe(1)
     expect(sign).toHaveBeenCalledOnce()
@@ -215,7 +217,7 @@ describe('createDid', () => {
     const w = new FakeWallet(ROOT)
     const store = new MemStore()
     const r = await createDid(w.asWallet, store)
-    expect(store.history).toEqual(['issuance-pending', 'issuance-signed', 'issuance-sent', 'document-pending', 'document-signed', 'done'])
+    expect(store.history).toEqual(['issuance-pending', 'issuance-signed', 'issuance-sent', 'document-intent', 'document-pending', 'document-signed', 'done'])
     expect(r.did).toBe('did:bsv:' + r.issuanceTxid)
     expect(store.state).toEqual({ stage: 'done', ...r })
     expect(w.sendWithCalls).toEqual([[r.issuanceTxid], [r.documentTxid]])
@@ -251,14 +253,56 @@ describe('createDid', () => {
     }
   )
 
-  it('resume from document-pending tolerates an action that is already gone', async () => {
+  it('does not request another document when releasing the prior action fails', async () => {
     const w = new FakeWallet(ROOT)
     const store = new MemStore()
     store.crashAfter = 'document-pending'
     await expect(createDid(w.asWallet, store)).rejects.toThrow()
     w.abortFails = true
-    const r = await createDid(w.asWallet, store)
-    expect(store.state).toEqual({ stage: 'done', ...r })
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    expect(w.documentCreates).toBe(1)
+  })
+
+  it('finds and releases the exact reserved document when saving its reference failed', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    store.save = async s => {
+      if (s.stage === 'document-pending') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    expect(store.state?.stage).toBe('document-intent')
+    store.save = save
+    const recoverDocument = vi.fn(async () => ({ status: 'unsigned' as const, reference: 'ref-1' }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    expect(recoverDocument).toHaveBeenCalledWith('description', w.documentArgs[0]!.description)
+    expect(w.aborted).toEqual(['ref-1'])
+    expect(w.issuanceCreates).toBe(1)
+    expect(store.state).toEqual({ stage: 'done', ...result })
+  })
+
+  it.each([false, true])('checks an already signed document after a lost save (wrong ID=%s)', async wrong => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    store.save = async s => {
+      if (s.stage === 'document-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    store.save = save
+    const signed = w.signedDocument!
+    const recoverDocument = vi.fn(async () => ({
+      status: 'signed' as const, rawTx: signed.rawTx, txid: wrong ? 'aa'.repeat(32) : signed.txid
+    }))
+    const retry = createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    if (wrong) await expect(retry).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    else await expect(retry).resolves.toMatchObject({ documentTxid: signed.txid })
+    expect(recoverDocument).toHaveBeenCalledWith('reference', 'ref-1')
+    expect(w.aborted).toEqual([])
+    expect(w.documentCreates).toBe(1)
+    expect(w.sendWithCalls).toHaveLength(wrong ? 1 : 2)
   })
 
   it('issuance state saved before first send', async () => {

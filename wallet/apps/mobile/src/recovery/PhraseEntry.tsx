@@ -1,7 +1,7 @@
 import { WordTimeout } from '@/backup/WordTimeout';
 import { router, useFocusEffect } from 'expo-router';
 import { InvalidPhrase } from 'identity-core';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Text, View } from 'react-native';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { LifeBuoy, ShieldAlert, ShieldCheck } from '@/components/icons';
@@ -51,6 +51,13 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
   const [finished, setFinished] = useState(false);
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 15_000);
+    return () => clearTimeout(timer);
+  }, [busy]);
   const [error, setError] = useState<string>();
   const normalized = normalizePhrase(phrase);
   const count = normalized ? normalized.split(' ').length : 0;
@@ -94,6 +101,8 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
   async function attempt(action: (active: () => boolean) => Promise<void>) {
     if (busy) return;
     Keyboard.dismiss();
+    setSlow(false);
+    setHelp(false);
     setBusy(true);
     setError(undefined);
     const current = session();
@@ -110,7 +119,9 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
       } else if (active()) {
         void haptic.error();
         if (!preview) setPhrase('');
-        setError(e instanceof InvalidPhrase ? phraseErrorCopy(normalized) : unlockMessage(e));
+        if (e instanceof Error && e.name === 'FileMismatch' && 'lastOwner' in e && typeof e.lastOwner === 'string') {
+          setError(`These words don’t match the last wallet used here (${maskKey(e.lastOwner)}). Check its backup. Your files haven’t changed.`);
+        } else setError(e instanceof InvalidPhrase ? phraseErrorCopy(normalized) : unlockMessage(e));
       }
     } finally {
       if (revision.current === request) setBusy(false);
@@ -155,7 +166,13 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     setError('Your entry expired. Enter your words again when you’re ready.');
   };
   const timeout = phrase.length > 0 && <WordTimeout hide={expire} deadline={expires} onExtend={extend} />;
-  const failure = error && <Body tone="error">{error}</Body>;
+  const failure = <>
+    {error && <Body tone="error">{error}</Body>}
+    {busy && (slow || pending) && <>
+      <TextButton label={help ? 'Hide help' : 'Taking too long?'} onPress={() => setHelp(v => !v)} />
+      {help && <Body tone="muted">Finish any phone unlock prompt. If nothing changes, close and reopen Assert to check saved progress. Keep the app installed and your backup safe. Don’t start a second restore.</Body>}
+    </>}
+  </>;
   if (consent && preview) return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Screen lock protection only"
       body={DEGRADED_COPY}
@@ -168,14 +185,14 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
   );
 
   if (pending) return (
-    <OnboardingStep icon={LifeBuoy} back={false} title="Check interrupted setup"
-      body="We’ll check which wallet is ready. Keep Assert installed and your backup safe."
+    <OnboardingStep icon={LifeBuoy} back={false} title={busy ? 'Finishing your wallet check' : 'Check interrupted setup'}
+      body={busy ? 'Your entry has been cleared. The phone is still checking saved progress.' : 'We’ll check which wallet is ready. Keep Assert installed and your backup safe.'}
       primary={{ label: 'Check saved wallet', busy, onPress: () => void attempt(async () => {
         await resumeRecovery();
         home();
       }) }}
       secondary={{ label: 'Repair with matching words', disabled: busy, onPress: () => setPending(false) }}>
-      <TextButton disabled={busy} label="Review setup options" onPress={home} />
+      {!busy && <TextButton label="Review setup options" onPress={home} />}
       {failure}
     </OnboardingStep>
   );
@@ -271,7 +288,7 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     </OnboardingStep>
   );
 
-  if (preview?.expected.repair === 'empty') return (
+  if (preview?.expected.repair === 'empty' || preview?.expected.repair === 'committed-empty') return (
     <OnboardingStep icon={ShieldAlert} back={false} title="Your local records are missing"
       body="These words match your key, but this phone no longer has its wallet database. Check your old phone or another copy first. An empty wallet won’t recover certificates, payment history or a digital ID."
       primary={{ label: 'Keep looking for my records', disabled: busy, onPress: clear }}

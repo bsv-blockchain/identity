@@ -35,9 +35,29 @@ export function hasWalletDatabase(chain: Chain, deps: WalletFileDeps = nativeDep
   return walletDatabaseFiles(chain, deps.list()).length > 0;
 }
 
+// Only a journaled creation which never reached Home may set aside its
+// own file. Keep the ciphertext until explicit device deletion. Never
+// rename a live database, a file with sidecars or a different wallet.
+export function onlySetupFile(chain: Chain, name: string) {
+  const files = walletDatabaseFiles(chain, nativeDeps().list());
+  return files.length === 1 && files[0] === name;
+}
+
+export async function preserveUnusedFile(chain: Chain, name: string, id: string) {
+  if (!onlySetupFile(chain, name) || !/^[a-f0-9]{16}$/.test(id)) throw new Error('Review the saved files.');
+  const dir = new Directory('file://' + SQLite.defaultDatabaseDirectory.replace(/^file:\/\//, ''));
+  const target = new File(dir, `assert-unused-${chain}-${id}.db`);
+  if (target.exists) throw new Error('Setup files conflict.');
+  await new File(dir, name).move(target, { overwrite: false });
+}
+
 /** Delete everything: removes all of the above, so no wallet's data (or WAL to replay) stays behind. */
 export async function deleteWalletDatabases(chain: Chain, deps: WalletFileDeps = nativeDeps()): Promise<void> {
-  for (const name of walletDatabaseFiles(chain, deps.list())) await deps.remove(name);
+  const names = deps.list();
+  for (const name of walletDatabaseFiles(chain, names)) await deps.remove(name);
+  for (const name of names) {
+    if (new RegExp('^assert-unused-' + chain + '-[a-f0-9]{16}[.]db$').test(name)) await deps.remove(name);
+  }
 }
 
 export async function cleanupRecoveryFiles() {
