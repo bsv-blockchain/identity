@@ -18,7 +18,7 @@ import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
 import type { IssuerMode } from '@/issuer/mode';
 import { currentIssuer } from '@/platform/issuerStore';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
-import { lostKeyReason } from '@/onboarding/restore';
+import { unlockMessage } from '@/onboarding/restore';
 import { loadWallet } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
 
@@ -65,10 +65,8 @@ export default function Home() {
         setError(null);
       })
       .catch((e: unknown) => {
-        // The key can't be unlocked any more (reset phone, invalidated keystore key): restore it.
-        const reason = lostKeyReason(e);
-      if (reason !== null) router.replace({ pathname: '/(onboarding)/restore', params: { reason } });
-        else setError(e instanceof Error ? e.message : 'Could not open your wallet.');
+        setIdentityKey(null);
+        setError(unlockMessage(e));
       });
   }, []);
 
@@ -119,6 +117,7 @@ export default function Home() {
           <View className="items-start">
             <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>
             <TextButton label="Try again" onPress={retry} />
+            <TextButton label="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
           </View>
         )}
         {notice && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}

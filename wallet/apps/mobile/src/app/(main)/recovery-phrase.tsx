@@ -1,9 +1,9 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
-import { PhraseActions } from '@/components/PhraseActions';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { unlockMessage } from '@/onboarding/restore';
 import { PhraseWarning } from '@/components/PhraseWarning';
-import { Body, PhraseGrid, Screen, Title } from '@/components/ui';
+import { Body, Button, PhraseGrid, Screen, Title } from '@/components/ui';
 import { revealBackupPhrase } from '@/platform/wallet';
 
 /**
@@ -14,19 +14,22 @@ export default function RecoveryPhrase() {
   const [words, setWords] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      let live = true;
-      setError(null);
-      revealBackupPhrase()
-        .then((p) => live && setWords(p.split(' ')))
-        .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'Could not show your recovery phrase.'));
-      return () => {
-        live = false;
-        setWords(null);
-      };
-    }, [])
-  );
+  const [busy, setBusy] = useState(false);
+  const session = usePrivateScreen(() => setWords(null));
+
+  async function show() {
+    const active = session();
+    setBusy(true);
+    setError(null);
+    try {
+      const phrase = await revealBackupPhrase();
+      if (active()) setWords(phrase.split(' '));
+    } catch (e) {
+      if (active()) setError(unlockMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Screen back>
@@ -36,7 +39,11 @@ export default function RecoveryPhrase() {
         </View>
         {error !== null && <Body tone="error">{error}</Body>}
         {words !== null && <PhraseGrid words={words} />}
-        {words !== null && <PhraseActions phrase={words.join(' ')} />}
+        {words === null ? (
+          <Button label="Unlock to show words" busy={busy} onPress={() => void show()} />
+        ) : (
+          <Button label="Hide words" onPress={() => setWords(null)} />
+        )}
         <PhraseWarning />
     </Screen>
   );

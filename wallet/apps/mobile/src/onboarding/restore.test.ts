@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEGRADED_COPY, lostKeyReason, normalizePhrase, phraseErrorCopy, replaceCopy } from './restore';
+import { DEGRADED_COPY, unlockMessage, normalizePhrase, phraseErrorCopy, compareWallet } from './restore';
 
 describe('normalizePhrase', () => {
   it('drops numbering, newlines, extra spaces and capitals', () => {
@@ -18,15 +18,6 @@ describe('DEGRADED_COPY', () => {
   });
 });
 
-describe('lostKeyReason', () => {
-  it("is 'lost' for the vault's WalletKeyUnreadable, 'nocheck' for NoUserCheck, else null", () => {
-    expect(lostKeyReason(Object.assign(new Error('x'), { name: 'WalletKeyUnreadable' }))).toBe('lost');
-    expect(lostKeyReason(Object.assign(new Error('x'), { name: 'NoUserCheck' }))).toBe('nocheck');
-    expect(lostKeyReason(new Error('Unlock was cancelled or did not succeed.'))).toBeNull();
-    expect(lostKeyReason('WalletKeyUnreadable')).toBeNull();
-  });
-});
-
 describe('phraseErrorCopy', () => {
   it('names the word count when it is not 24', () => {
     expect(phraseErrorCopy('abandon ability able')).toBe('Your recovery phrase has 24 words. You entered 3.');
@@ -38,11 +29,20 @@ describe('phraseErrorCopy', () => {
   });
 });
 
-describe('replaceCopy', () => {
-  it('says the wallet is different only when it is known to be', () => {
-    expect(replaceCopy(false)).toBe("This phone has a different wallet. Its certificates stay on this phone but won't show until you restore its phrase again.");
-    expect(replaceCopy(true)).toBe(
-      "This phone has a wallet that may be different. If it is, its certificates stay on this phone but won't show until you restore its phrase again."
-    );
+describe('compareWallet', () => {
+  it('uses the entire identity and distinguishes a blank phone from a damaged record', () => {
+    expect(compareWallet('abc123xyz', 'abc456xyz')).toBe('different');
+    expect(compareWallet('abc123xyz', 'abc123xyz')).toBe('match');
+    expect(compareWallet('abc123xyz', null)).toBe('unverified');
+    expect(compareWallet('abc123xyz', 'unknown')).toBe('unknown');
   });
+});
+
+describe('unlockMessage', () => {
+  it.each(['CheckUnavailable', 'UnlockCancelled', 'NoUserCheck', 'NoScreenLock', 'WalletKeyUnreadable', 'RecoveryPending', 'Other'])(
+    'keeps native details private for %s', name => {
+      const copy = unlockMessage(Object.assign(new Error('private data'), { name }));
+      expect(copy).not.toMatch(/private data|delete|erase/i);
+    }
+  );
 });

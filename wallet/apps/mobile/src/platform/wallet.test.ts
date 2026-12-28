@@ -1,9 +1,16 @@
 import { PrivateKey } from '@bsv/sdk';
-import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
+import { nodeSqliteDatabase } from '../storage/sqlite/nodeSqlite.testing';
+import { rootKeyToPhrase } from 'identity-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 
 const h = vi.hoisted(() => ({
+  hasWalletDatabase: vi.fn(),
+  db: null as import('expo-sqlite').SQLiteDatabase | null,
+  inspectDestination: vi.fn(),
+  failRead: '',
+  failWrite: '',
+  afterWrite: '',
   store: new Map<string, string>(),
   native: new Map<string, string>(),
   level: 'protected' as 'protected' | 'degraded' | 'none',
@@ -23,8 +30,15 @@ const h = vi.hoisted(() => ({
 vi.mock('expo-secure-store', () => ({
   WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'passcode',
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afu',
-  getItemAsync: async (k: string) => h.store.get(k) ?? null,
-  setItemAsync: async (k: string, v: string) => void h.store.set(k, v),
+  getItemAsync: async (k: string) => {
+    if (k === h.failRead) throw new Error('injected read failure');
+    return h.store.get(k) ?? null;
+  },
+  setItemAsync: async (k: string, v: string) => {
+    if (k === h.failWrite) throw new Error('injected write failure');
+    h.store.set(k, v);
+    if (k === h.afterWrite) throw new Error('lost acknowledgement');
+  },
   deleteItemAsync: async (k: string) => {
     h.calls.push(`delete ${k}`);
     const n = h.stuck.get(k) ?? 0;
@@ -36,6 +50,7 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-local-authentication', () => ({ authenticateAsync: h.authenticateAsync }));
 
 vi.mock('../../modules/assert-keystore', () => ({
+  recoveryDirectory: async () => '/local',
   capability: async () => h.level,
   putSecret: h.putSecret,
   getSecret: h.getSecret,
@@ -71,9 +86,10 @@ vi.mock('../storage/local', () => ({
   openLocalStorage: h.openLocalStorage,
 }));
 
-vi.mock('../storage/legacyDb', () => ({ migrateLegacyDatabase: h.migrateLegacyDatabase }));
+vi.mock('../storage/legacyDb', () => ({ inspectDestination: h.inspectDestination, migrateLegacyDatabase: h.migrateLegacyDatabase }));
 
 vi.mock('../storage/walletFiles', () => ({
+  hasWalletDatabase: h.hasWalletDatabase,
   deleteWalletDatabases: async (chain: string) => void h.calls.push(`delete dbs ${chain}`),
 }));
 
@@ -86,6 +102,7 @@ vi.mock('../face/faceCheckStore', () => ({
 }));
 
 vi.mock('expo-sqlite', () => ({
+  openDatabaseAsync: async () => h.db,
   deleteDatabaseAsync: async (name: string) => {
     h.calls.push(`delete db ${name}`);
     return h.deleteDatabaseAsync(name);
@@ -113,6 +130,11 @@ async function vaultRoot(): Promise<string> {
 }
 
 beforeEach(() => {
+  vi.stubEnv('EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT', '1');
+  h.db = nodeSqliteDatabase();
+  h.inspectDestination.mockReset();
+  h.hasWalletDatabase.mockReset().mockReturnValue(false);
+  h.failRead = h.failWrite = h.afterWrite = '';
   h.store.clear();
   h.native.clear();
   h.level = 'protected';
@@ -194,12 +216,36 @@ describe('wallet root key', () => {
     expect(h.store.has(LEGACY_KEY)).toBe(false);
   });
 
-  it('an interrupted create (envelope written, no sentinel) creates cleanly on the next try', async () => {
+  it.each([MARKER, SENTINEL, LEGACY_KEY, 'assert.rootKeyEnvelope'])(
+    'does not treat a failed read of %s as an empty phone', async key => {
+      const w = await fresh();
+      h.failRead = key;
+      await expect(w.walletPresent()).rejects.toThrow('injected read failure');
+      await expect(w.loadOrCreateWallet()).rejects.toThrow();
+      await expect(w.restoreWallet(rootKeyToPhrase('44'.repeat(32)), { replace: false })).rejects.toThrow();
+      expect(h.store.size).toBe(0);
+      expect(h.native.size).toBe(0);
+      expect(h.monitor).toEqual([]);
+    }
+  );
+
+  it('keeps an unrelated legacy key and blocks both opening and replacement', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const other = '55'.repeat(32);
+    h.store.set(LEGACY_KEY, other);
+    const next = await fresh();
+    await expect(next.loadWallet()).rejects.toMatchObject({ name: 'RecoveryPending' });
+    await expect(next.restoreWallet(rootKeyToPhrase(other), { replace: true })).rejects.toThrow();
+    expect(h.store.get(LEGACY_KEY)).toBe(other);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('retains a lone envelope for investigation', async () => {
     h.store.set('assert.rootKeyEnvelope', '{"v":1}');
     const w = await fresh();
-    const { isNew } = await w.loadOrCreateWallet();
-    expect(isNew).toBe(true);
-    expect(h.store.get(MARKER)).toBe(identityOf(await vaultRoot()));
+    await expect(w.loadOrCreateWallet()).rejects.toThrow();
+    expect(h.store.get('assert.rootKeyEnvelope')).toBe('{"v":1}');
   });
 
   it('an interrupted legacy migration (envelope written, no sentinel) finishes on the next unlock', async () => {
@@ -255,16 +301,16 @@ describe('restoreWallet', () => {
     expect(() => w.recoveryIdentity('abandon abandon')).toThrow();
     expect(h.store.size).toBe(0);
     expect(h.native.size).toBe(0);
-    expect(await w.wasRestored()).toBe(false);
+    expect(await w.shouldCheckDidHistory()).toBe(false);
   });
 
   it('forgets rehearsal data and restoration history with the wallet', async () => {
     const w = await fresh();
     await w.restoreWallet(PHRASE, { replace: false });
-    expect(await w.wasRestored()).toBe(true);
+    expect(await w.shouldCheckDidHistory()).toBe(true);
     h.store.set('assert.practice.v1', '{}');
     await w.deleteWalletFromDevice();
-    expect(await w.wasRestored()).toBe(false);
+    expect(await w.shouldCheckDidHistory()).toBe(false);
     expect(h.store.has('assert.practice.v1')).toBe(false);
   });
 
@@ -273,7 +319,7 @@ describe('restoreWallet', () => {
     await w.restoreWallet(PHRASE, { replace: false });
     expect(await vaultRoot()).toBe(ROOT);
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
-    expect(h.store.get(CONFIRMED)).toBe('1');
+    expect(h.store.get(CONFIRMED)).toBe('restored');
   });
 
   it("restore of the marker's own phrase opens without replace, after the key was lost", async () => {
@@ -303,7 +349,7 @@ describe('restoreWallet', () => {
     h.store.set('assert.pendingSponsor.sealed', 'old');
     h.store.set('assert.photoChoice', 'keep');
     const w = await fresh();
-    await w.restoreWallet(PHRASE, { replace: true });
+    await w.restoreWallet(PHRASE, { replace: true, expected: await w.restoreReference() });
     expect(h.store.has('assert.photoChoice')).toBe(false);
     expect(h.store.has('assert.didState.sealed')).toBe(false);
     expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
@@ -320,7 +366,7 @@ describe('restoreWallet', () => {
     const before = await vaultRoot();
     const w = await fresh();
     h.getSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
-    await expect(w.restoreWallet(PHRASE, { replace: true })).rejects.toThrow('Unlock was cancelled or did not succeed.');
+    await expect(w.restoreWallet(PHRASE, { replace: true, expected: await w.restoreReference() })).rejects.toThrow('Unlock was cancelled or did not succeed.');
     expect(await vaultRoot()).toBe(before);
   });
 
@@ -332,7 +378,7 @@ describe('restoreWallet', () => {
     h.store.set('assert.pendingSponsor.sealed', 'old');
     const w = await fresh();
     h.putSecret.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'cancelled' }));
-    await expect(w.restoreWallet(PHRASE, { replace: true })).rejects.toThrow();
+    await expect(w.restoreWallet(PHRASE, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
     expect(h.store.get('assert.didState.sealed')).toBe('old');
     expect(h.store.get('assert.pendingSponsor.sealed')).toBe('old');
     expect(h.store.get(CONFIRMED)).toBe('1');
@@ -354,13 +400,14 @@ describe('restoreWallet', () => {
     expect(await vaultRoot()).toBe(ROOT);
   });
 
-  it('a vault with no marker is an interrupted delete or create: restore goes ahead without replace', async () => {
-    const w0 = await fresh();
-    await w0.loadOrCreateWallet();
-    h.store.delete(MARKER);
+  it('keeps a vault with no marker and refuses even an explicit replacement', async () => {
     const w = await fresh();
-    await w.restoreWallet(PHRASE, { replace: false });
-    expect(await vaultRoot()).toBe(ROOT);
+    await w.loadOrCreateWallet();
+    const previous = await vaultRoot();
+    h.store.delete(MARKER);
+    expect(await w.walletPresent()).toBe(true);
+    await expect(w.restoreWallet(PHRASE, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
+    expect(await vaultRoot()).toBe(previous);
   });
 
   it('a known different wallet is not marked unknown', async () => {
@@ -416,21 +463,16 @@ describe('wallet storage', () => {
   it('a restore over an open wallet stops its Monitor before closing its database', async () => {
     const w = await fresh();
     await w.loadOrCreateWallet();
-    await w.restoreWallet(rootKeyToPhrase('44'.repeat(32)), { replace: true });
+    await w.restoreWallet(rootKeyToPhrase('44'.repeat(32)), { replace: true, expected: await w.restoreReference() });
     expect(h.monitor).toEqual(['start', 'stop', 'close db']);
   });
 });
 
 describe('backup phrase in memory', () => {
-  it('holds the new key as its phrase; forget drops it and the next reveal rechecks every time', async () => {
+  it('requires a fresh check for every reveal, even on a newly created wallet', async () => {
     const w = await fresh();
     await w.loadOrCreateWallet();
-    const held = w.heldBackupPhrase();
-    expect(held).not.toBeNull();
-    expect(phraseToRootKey(held as string)).toBe(await vaultRoot());
-
-    w.forgetBackupPhrase();
-    expect(w.heldBackupPhrase()).toBeNull();
+    const held = rootKeyToPhrase(await vaultRoot());
     h.getSecret.mockClear();
     expect(await w.revealBackupPhrase()).toBe(held);
     expect(await w.revealBackupPhrase()).toBe(held);
@@ -440,7 +482,7 @@ describe('backup phrase in memory', () => {
   it('showing the phrase before the wallet was unlocked in this process asks once, not twice', async () => {
     const w0 = await fresh();
     await w0.loadOrCreateWallet();
-    const phrase = w0.heldBackupPhrase();
+    const phrase = rootKeyToPhrase(await vaultRoot());
     h.store.set(CONFIRMED, '1');
     const w = await fresh();
     h.getSecret.mockClear();
@@ -459,13 +501,22 @@ describe('backup phrase in memory', () => {
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
   });
 
-  it('an existing, confirmed wallet holds no phrase', async () => {
-    const w0 = await fresh();
-    await w0.loadOrCreateWallet();
-    h.store.set(CONFIRMED, '1');
+  it('compares valid backups without opening a session or writing any wallet data', async () => {
+    const first = await fresh();
+    await first.loadOrCreateWallet();
+    const original = await vaultRoot();
     const w = await fresh();
+    h.getSecret.mockClear();
+    const before = new Map(h.store);
+    const ref = await w.backupReference();
+    expect(h.getSecret).toHaveBeenCalledOnce();
+    expect(w.recoveryIdentity(rootKeyToPhrase(original))).toBe(ref);
+    expect(w.recoveryIdentity(rootKeyToPhrase('44'.repeat(32)))).not.toBe(ref);
+    expect(h.store).toEqual(before);
+    expect(h.builds).toBe(1);
+    expect(h.native.size).toBe(1);
     await w.loadWallet();
-    expect(w.heldBackupPhrase()).toBeNull();
+    expect(h.getSecret).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -542,7 +593,6 @@ describe('deleteWalletFromDevice', () => {
     const w = await withWallet();
     const oldRoot = await vaultRoot();
     await w.deleteWalletFromDevice();
-    expect(w.heldBackupPhrase()).toBeNull();
     await expect(w.loadWallet()).rejects.toThrow('There is no wallet on this phone yet.');
     await w.loadOrCreateWallet();
     expect(await vaultRoot()).not.toBe(oldRoot);
@@ -569,7 +619,6 @@ describe('review fixes', () => {
     const w = await fresh();
     await w.loadOrCreateWallet();
     h.store.set(CONFIRMED, '1');
-    w.forgetBackupPhrase();
     const v = await import('./keyVault');
     h.level = 'protected';
     const puts = h.putSecret.mock.calls.length;
@@ -586,14 +635,14 @@ describe('review fixes', () => {
     expect(await v2.currentPolicy()).toBe('protected');
   });
 
-  it('an interrupted delete (marker gone, sentinel and sealed key left) is no wallet: create makes a new one', async () => {
-    const w0 = await fresh();
-    await w0.loadOrCreateWallet();
+  it('never silently creates over a missing marker', async () => {
+    const first = await fresh();
+    await first.loadOrCreateWallet();
     const old = await vaultRoot();
     h.store.delete(MARKER);
     const w = await fresh();
-    expect((await w.loadOrCreateWallet()).isNew).toBe(true);
-    expect(await vaultRoot()).not.toBe(old);
+    await expect(w.loadOrCreateWallet()).rejects.toThrow();
+    expect(await vaultRoot()).toBe(old);
   });
 
   it('a plain legacy key that survives its delete on unlock fails the unlock', async () => {
@@ -619,26 +668,22 @@ describe('review fixes', () => {
     h.store.set(MARKER, '1');
     h.stuck.set(LEGACY_KEY, 9);
     const w = await fresh();
-    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DeleteIncomplete' });
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'RecoveryPending' });
   });
 
-  it('an interrupted delete (sentinel and KEK left, envelope and marker gone) is no wallet, not a lost key', async () => {
-    const w0 = await fresh();
-    await w0.loadOrCreateWallet();
-    h.store.delete(MARKER);
-    h.store.delete('assert.rootKeyEnvelope');
+  it('resumes authenticated deletion after the marker was removed', async () => {
+    const first = await fresh();
+    await first.loadOrCreateWallet();
+    h.stuck.set(SENTINEL, 2);
+    await expect(first.deleteWalletFromDevice()).rejects.toThrow();
+    expect(h.store.has(MARKER)).toBe(false);
     const w = await fresh();
-    await w.restoreWallet(PHRASE, { replace: false });
-    expect(await vaultRoot()).toBe(ROOT);
-  });
-
-  it('an interrupted delete lets onboarding create a new wallet', async () => {
-    const w0 = await fresh();
-    await w0.loadOrCreateWallet();
-    h.store.delete(MARKER);
-    h.store.delete('assert.rootKeyEnvelope');
-    const w = await fresh();
-    expect((await w.loadOrCreateWallet()).isNew).toBe(true);
+    await expect(w.walletPresent()).rejects.toThrow();
+    await w.resumeRecovery();
+    await w.resumeRecovery();
+    expect(await w.walletPresent()).toBe(false);
+    expect(h.native.size).toBe(0);
+    expect(h.store.size).toBe(0);
   });
 
   it('a same-wallet restore keeps the pending sponsor payment and DID state', async () => {
@@ -662,5 +707,148 @@ describe('review fixes', () => {
     await w.deleteWalletFromDevice();
     expect(h.authenticateAsync).toHaveBeenCalledTimes(1);
     expect([...h.store.keys()]).toEqual([]);
+  });
+});
+
+describe('recovery interruption', () => {
+  const a = '33'.repeat(32);
+  const b = '44'.repeat(32);
+  it.each(['assert.vault.candidate', 'assert.vault', 'assert.restoredIdentity', MARKER, CONFIRMED])(
+    'keeps one consistent identity across failure at %s', async (key) => {
+      const w = await fresh();
+      await w.restoreWallet(rootKeyToPhrase(a), { replace: false });
+      h.failWrite = key;
+      await w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected: await w.restoreReference() }).catch(() => undefined);
+      h.failWrite = '';
+      const next = await fresh();
+      await next.loadWallet();
+      const root = await vaultRoot();
+      expect(root).toBe(key === 'assert.vault.candidate' ? a : b);
+      expect(h.native.size).toBe(1);
+      expect(h.store.has('assert.vault.candidate')).toBe(false);
+      expect(await next.markerIdentity()).toEqual(identityOf(root));
+      expect(await next.shouldCheckDidHistory()).toBe(true);
+    }
+  );
+
+  it.each(['assert.vault.candidate', SENTINEL, 'assert.restoredIdentity', MARKER, CONFIRMED])(
+    'recovers from a lost acknowledgement at %s', async key => {
+      const w = await fresh();
+      await w.loadOrCreateWallet();
+      const original = await vaultRoot();
+      const expected = await w.restoreReference();
+      h.afterWrite = key;
+      await expect(w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected })).rejects.toThrow();
+      h.afterWrite = '';
+      const next = await fresh();
+      await next.resumeRecovery();
+      await next.resumeRecovery();
+      const selected = key === 'assert.vault.candidate' ? original : b;
+      expect(await vaultRoot()).toBe(selected);
+      expect(await next.markerIdentity()).toBe(identityOf(selected));
+      expect(await next.shouldCheckDidHistory()).toBe(selected === b);
+      expect(h.native.size).toBe(1);
+    }
+  );
+
+  it('replays a durable selection even if SQLite did not return its acknowledgement', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const j = await (await import('./recoveryJournal')).journal();
+    const commit = j.commit;
+    vi.spyOn(j, 'commit').mockImplementationOnce(async id => {
+      await commit(id);
+      throw new Error('lost acknowledgement');
+    });
+    const expected = await w.restoreReference();
+    await expect(w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected })).rejects.toMatchObject({ name: 'RecoveryPending' });
+    expect(h.native.size).toBe(2);
+    const next = await fresh();
+    await expect(next.walletPresent()).rejects.toThrow();
+    await next.resumeRecovery();
+    expect(await vaultRoot()).toBe(b);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('blocks stale, overlapping and disabled replacement attempts before any write', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const expected = await w.restoreReference();
+    const before = new Map(h.store);
+    const phrase = rootKeyToPhrase(b);
+    await expect(w.restoreWallet(phrase, { replace: true })).rejects.toThrow();
+    await expect(w.restoreWallet(phrase, { replace: true, expected: { ...expected, generation: 'stale' } })).rejects.toThrow();
+    vi.stubEnv('EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT', '0');
+    await expect(w.restoreWallet(phrase, { replace: true, expected })).rejects.toThrow();
+    const check = w.backupReference();
+    await expect(w.deleteWalletFromDevice()).rejects.toThrow();
+    await expect(check).resolves.toBe(expected.identity);
+    expect(h.store).toEqual(before);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('keeps the existing wallet when the destination does not verify', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const expected = await w.restoreReference();
+    const before = new Map(h.store);
+    h.inspectDestination.mockRejectedValueOnce(new Error('unreadable'));
+    await expect(w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected })).rejects.toThrow('unreadable');
+    expect(h.store).toEqual(before);
+    expect(h.native.size).toBe(1);
+    await (await fresh()).loadWallet();
+    expect(identityOf(await vaultRoot())).toBe(expected.identity);
+  });
+
+  it('pauses on a second failure during cleanup and never opens a mixed wallet', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    h.store.set('assert.didState.sealed', 'old');
+    h.stuck.set('assert.didState.sealed', 4);
+    const expected = await w.restoreReference();
+    await expect(w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected })).rejects.toThrow();
+    const next = await fresh();
+    await expect(next.loadWallet()).rejects.toThrow();
+    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
+    expect(h.native.size).toBe(2);
+    await next.resumeRecovery();
+    await next.loadWallet();
+    expect(h.store.has('assert.didState.sealed')).toBe(false);
+    expect(await vaultRoot()).toBe(b);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('preserves evidence after a partial device restore and asks about legacy DID history', async () => {
+    const w = await fresh();
+    h.hasWalletDatabase.mockReturnValue(true);
+    await expect(w.loadOrCreateWallet()).rejects.toThrow();
+    await expect(w.restoreWallet(rootKeyToPhrase(a), { replace: false })).rejects.toThrow();
+    expect(h.native.size).toBe(0);
+    h.hasWalletDatabase.mockReturnValue(false);
+    await w.loadOrCreateWallet();
+    const sentinel = JSON.parse(h.store.get(SENTINEL)!);
+    delete sentinel.createdHere;
+    h.store.set(SENTINEL, JSON.stringify(sentinel));
+    expect(await w.shouldCheckDidHistory()).toBe(true);
+  });
+
+  it('does not treat a temporary lockout as key loss', async () => {
+    const w = await fresh();
+    await w.restoreWallet(rootKeyToPhrase(a), { replace: false });
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error('locked'), { code: 'lockout' }));
+    const before = new Map(h.store);
+    await expect(w.restoreWallet(rootKeyToPhrase(a), { replace: false })).rejects.toMatchObject({ name: 'CheckUnavailable' });
+    expect(h.store).toEqual(before);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('does not rewrite a working vault to restore the same wallet', async () => {
+    const w = await fresh();
+    await w.restoreWallet(rootKeyToPhrase(a), { replace: false });
+    const before = new Map(h.store);
+    h.failWrite = SENTINEL;
+    await w.restoreWallet(rootKeyToPhrase(a), { replace: false });
+    expect(h.store).toEqual(before);
+    expect(await vaultRoot()).toBe(a);
   });
 });

@@ -23,8 +23,12 @@ function nativeDeps(): WalletFileDeps {
  * wallet's and any replaced wallet's SQLCipher file, each with its -wal, -shm and -journal.
  */
 export function walletDatabaseFiles(chain: Chain, names: string[]): string[] {
-  const re = new RegExp(`^assert-wallet-${chain}(-[0-9a-f]{16})?\.db(-wal|-shm|-journal)?$`);
+  const re = new RegExp(`^assert-wallet-${chain}(-[0-9a-f]{16})?\\.db(-wal|-shm|-journal)?$`);
   return names.filter((n) => re.test(n));
+}
+
+export function hasWalletDatabase(chain: Chain, deps: WalletFileDeps = nativeDeps()): boolean {
+  return walletDatabaseFiles(chain, deps.list()).length > 0;
 }
 
 /** Delete everything: removes all of the above, so no wallet's data (or WAL to replay) stays behind. */

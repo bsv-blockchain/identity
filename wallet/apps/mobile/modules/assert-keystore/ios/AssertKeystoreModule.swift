@@ -23,6 +23,17 @@ public class AssertKeystoreModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AssertKeystore")
 
+    AsyncFunction("recoveryDirectory") { () -> String in
+      let files = FileManager.default
+      let base = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      var directory = base.appendingPathComponent("AssertRecovery", isDirectory: true)
+      try files.createDirectory(at: directory, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try directory.setResourceValues(values)
+      return directory.absoluteString
+    }
+
     // iOS can always gate a keychain item on biometrics-or-passcode once a passcode is set.
     AsyncFunction("capability") { () -> String in
       var error: NSError?

@@ -5,7 +5,7 @@ import { KeyRound } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { StatusCard } from '@/components/StatusCard';
 import { Spinner } from '@/components/ui';
-import { DEGRADED_COPY, lostKeyReason } from '@/onboarding/restore';
+import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
 import { haptic } from '@/platform/haptics';
 import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
@@ -32,15 +32,9 @@ export default function CreateWallet() {
       if (router.canDismiss()) router.dismissAll();
       router.replace('/');
     } catch (e) {
-      // This phone had a wallet whose key can't be unlocked (on iOS, e.g. after the passcode was
-      // turned off): restore it, or delete it, instead of an error that can only repeat.
-      const reason = lostKeyReason(e);
-      if (reason !== null) router.replace({ pathname: '/(onboarding)/restore', params: { reason } });
-      else {
-        setError(e instanceof Error ? e.message : 'Could not set up your wallet.');
-        setState('failed');
-        void haptic.error();
-      }
+      setError(unlockMessage(e));
+      setState('failed');
+      void haptic.error();
     }
   }, []);
 

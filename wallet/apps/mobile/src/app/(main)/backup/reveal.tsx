@@ -2,6 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { unlockMessage } from '@/onboarding/restore';
 import { holdWords, heldWords } from '@/backup/session';
 import { Fingerprint, PenLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
@@ -19,8 +21,7 @@ const HOLD_MS = 900;
 /**
  * The words, six at a time. They are not on screen until the user presses and holds, so they do
  * not appear by surprise with someone looking; until then, grey bars stand in for them (no real
- * word is rendered). The phone's own check (fingerprint, face or PIN) runs before they show,
- * unless the wallet was created in this session and the phrase is still held for this backup.
+ * word is rendered). The phone's own check (fingerprint, face or PIN) runs before they show.
  */
 export default function Reveal() {
   const [words, setWords] = useState<string[] | null>(heldWords);
@@ -36,16 +37,23 @@ export default function Reveal() {
     }, []),
   );
 
+  const session = usePrivateScreen(() => {
+    setWords(null);
+    setPage(0);
+  });
+
   const reveal = async () => {
+    const active = session();
     setBusy(true);
     setError(null);
     try {
       const w = (await revealBackupPhrase()).split(' ');
+      if (!active()) return;
       holdWords(w);
       setWords(w);
       void haptic.hold();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't show your recovery phrase. Try again.");
+      if (active()) setError(unlockMessage(e));
       void haptic.error();
     } finally {
       setBusy(false);

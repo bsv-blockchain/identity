@@ -29,7 +29,7 @@ export default function StartOver() {
   return (
     <RecoveryPage
       title="Starting fresh"
-      body="Without your old phone or 24 words, Assert can’t bring back your wallet key."
+      body="Check every device where you used Assert and look for your written backup. Without access to either, nobody can restore your key. Practice contacts only have sample data."
       primary={{ label: 'Start a new wallet', onPress: () => setConfirm(true) }}
       secondary={{ label: 'Try another way', onPress: () => router.back() }}
     >

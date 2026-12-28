@@ -8,21 +8,27 @@ import { walletPresent } from '@/platform/wallet';
 
 export default function Recover() {
   const [present, setPresent] = useState<boolean | undefined>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      setFailed(false);
+      setPresent(undefined);
       walletPresent().then(
         (v) => {
           if (live) setPresent(v);
         },
         () => {
-          if (live) setPresent(undefined);
+          if (live) setFailed(true);
         }
       );
       return () => {
         live = false;
       };
-    }, [])
+      // Retry should re-run inspection while this screen is still focused.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [attempt])
   );
   return (
     <RecoveryPage title="Get back into Assert" body="What do you still have?">
@@ -39,6 +45,8 @@ export default function Recover() {
           detail="Restore your wallet key on this phone."
           onPress={() => router.push('/(onboarding)/restore')}
         />
+        <Choice icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
+        {failed && <Choice icon={ShieldAlert} title="Retry wallet check" detail="We couldn’t verify this phone. Keep Assert installed." onPress={() => setAttempt(n => n + 1)} />}
         {present === false && (
           <Choice
             icon={LifeBuoy}
@@ -58,10 +66,11 @@ export default function Recover() {
       </Group>
       {present === true && (
         <Text className="text-footnote text-muted-foreground">
-          There’s already a wallet here. You’ll be asked before replacing it.
+          There’s already a wallet here. You can check your words without changing it.
         </Text>
       )}
       <Group>
+        <Choice icon={KeyRound} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
         <Choice icon={ShieldAlert} title="My phone was stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
     </RecoveryPage>

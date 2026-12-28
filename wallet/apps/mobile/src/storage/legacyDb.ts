@@ -102,3 +102,25 @@ export async function migrateLegacyDatabase(
   }
   return 'migrated';
 }
+
+/** Verify an existing destination before selecting its key. Never initialize,
+ * migrate or delete a database just to check the recovery phrase. */
+export async function inspectDestination(
+  name: string, keyHex: string, identity: string, network: Chain, deps: LegacyDbDeps = nativeDeps()
+) {
+  if (!deps.exists(name)) return;
+  if (!/^[0-9a-f]{64}$/.test(keyHex)) throw new Error('Invalid database key.');
+  const db = await deps.open(name);
+  try {
+    await db.execAsync(`PRAGMA key = "x'${keyHex}'"`);
+    if (!(await db.getFirstAsync('PRAGMA cipher_version'))) throw new Error('Encrypted storage is unavailable.');
+    const saved = await db.getFirstAsync<{ storageIdentityKey: string; chain: string }>(
+      'SELECT storageIdentityKey, chain FROM settings LIMIT 1'
+    );
+    if (saved?.chain !== network || saved.storageIdentityKey !== identity) {
+      throw new Error('The saved database does not match this wallet.');
+    }
+  } finally {
+    await db.closeAsync();
+  }
+}

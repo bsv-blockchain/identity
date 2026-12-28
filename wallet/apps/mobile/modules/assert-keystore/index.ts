@@ -14,13 +14,14 @@ import { requireNativeModule } from 'expo-modules-core';
  * Every read of a `protected` secret asks the OS afresh; nothing reuses an earlier unlock.
  * Errors carry `code`: `cancelled` (user dismissed), `invalidated` (the key can never be used
  * again), `nocheck` (Android: no check the key accepts can run, e.g. no fingerprint enrolled or
- * no fingerprint hardware), `unavailable` (anything else: lockout, no activity, the sensor
+ * no fingerprint hardware), `lockout` (temporarily locked), `unavailable` (no activity, the sensor
  * temporarily unavailable).
  */
 export type KeystoreLevel = 'protected' | 'degraded' | 'none';
-export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'nocheck' | 'unavailable';
+export type KeystoreErrorCode = 'cancelled' | 'invalidated' | 'nocheck' | 'lockout' | 'unavailable';
 
 type Native = {
+  recoveryDirectory(): Promise<string>;
   capability(): Promise<KeystoreLevel>;
   putSecret(alias: string, hex: string, level: 'protected' | 'degraded', prompt: string): Promise<void>;
   getSecret(alias: string, prompt: string): Promise<string | null>;
@@ -32,7 +33,7 @@ const native = requireNativeModule<Native>('AssertKeystore');
 function mapError(e: unknown): never {
   const code = (e as { code?: unknown })?.code;
   const err = new Error(e instanceof Error ? e.message : 'keystore error') as Error & { code: KeystoreErrorCode };
-  err.code = code === 'cancelled' || code === 'invalidated' || code === 'nocheck' ? code : 'unavailable';
+  err.code = code === 'cancelled' || code === 'invalidated' || code === 'nocheck' || code === 'lockout' ? code : 'unavailable';
   throw err;
 }
 
@@ -52,4 +53,9 @@ export function getSecret(alias: string, prompt: string): Promise<string | null>
 
 export function deleteSecret(alias: string): Promise<void> {
   return native.deleteSecret(alias).catch(mapError);
+}
+
+/** Local selection decisions must not follow a system backup onto another device. */
+export function recoveryDirectory(): Promise<string> {
+  return native.recoveryDirectory();
 }

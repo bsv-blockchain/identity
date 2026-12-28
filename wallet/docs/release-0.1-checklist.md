@@ -22,9 +22,20 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 12. Over a build that had a storage server chosen under Wallet storage: the wallet opens on the phone with the same identity key; certificates kept on that server no longer show.
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
 14. Restore on a fresh install: Welcome → Restore or help → My 24 words. A misspelled word says "Check the words…" without repeating any word. Compare the masked key with Settings → Move to a new phone on the original phone before confirming. The words restore the wallet key. They do not transfer the original phone’s certificates.
-15. Replace (dev build, with a wallet set up: open `assert://restore`): enter a different phrase. It asks "Replace the wallet on this phone?", then a Face ID / passcode check, then opens the other wallet. Restoring the first phrase the same way shows its certificates again when its data was on this phone.
-16. Lost key: on iOS, remove the passcode (iOS deletes the wallet key) and set it again, or on Android remove the screen lock. Relaunch: the app opens "Restore your wallet" with "Your wallet key can't be unlocked on this phone any more", never a new wallet. The phrase brings the same identity key back; "Delete everything instead" removes the wallet and returns to Welcome.
-17. Settings > Recovery phrase asks Face ID / passcode every time it is opened, also right after unlocking. Delete everything asks once more and removes the wallet; Settings > Testing values stay.
+15. Open Settings → Check my backup. Cancel authentication, then retry. Enter the correct backup and a different valid backup. Confirm that neither changes the current key, backup status, certificate list or ID history. Repeat from Move to a new phone.
+16. Background the app during word entry, reveal and the quiz. Check that the app switcher hides the words, returning never displays them, and a fresh unlock is required before revealing them. Check that the phrase cannot be exported with a copy button.
+17. Test cancellation, temporary lockout and unavailable biometrics. Verify retry and offline help. Check that no failure starts creation or offers deletion as a shortcut. On a disposable device, test key invalidation and repair with the matching words. Verify that only the original identity is opened.
+18. Enter a different valid phrase through Restore or help and through `assert://restore`. Ordinary builds must stop at the mismatch. On a clean device the identity is unverified until the user compares it. Check the lost-phone, exposed-words and lost-everything advice. Verify that no issuer action is implied.
+19. Settings → Delete everything requires its own check. Interrupt after removing the marker and again during key deletion. On relaunch cleanup should finish before Welcome. Confirm no wallet, photo or wallet database remains for the configured network.
+
+### Release gate for switching wallets
+
+Keep `EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT` unset for distribution until review and the checks below pass. Use only disposable wallets on dedicated devices. Do not record, screenshot or log the phrases.
+
+1. On an internal build with the flag set to `1`, test on physical iOS with passcode only and with biometrics, Android API 24–29 in both supported protection modes and Android API 30+ with device credentials. Include a v1 wallet, an already restored wallet, text scaling and screen readers.
+2. With two separate backups, review the mismatch, cancel, then confirm deliberately. Cancel each OS prompt in turn. Verify the current wallet is unchanged before commit. Try an unreadable database, full storage, a failed native save, a busy monitor and a second concurrent request.
+3. Force-stop and reboot at each preparation, selection, publication, alias retirement and cleanup boundary. Before selection, only the previous identity may open. After selection, only the new one may open. Repeated interruption must be safe. When verification fails, pause without issuing, signing, broadcasting or deleting evidence.
+4. Verify the selected key, database ownership, backup state, photo, sponsorship, DID history and monitor agree. Check that a missing DID record on a restored or uncertain wallet prompts before creation. Switch back using the saved backup and check retained certificates. Test partial OS restores, missing secure records and a rollback build retaining the v2 reader with replacement disabled.
 
 ### Recovery contacts rehearsal
 

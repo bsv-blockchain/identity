@@ -10,7 +10,7 @@ import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
+import { BadgeCheck, ShieldAlert, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
@@ -20,7 +20,7 @@ import { loadAppearance, saveAppearance } from '@/platform/appearance';
 import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
-import { DEGRADED_COPY } from '@/onboarding/restore';
+import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
 import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
 import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
@@ -84,6 +84,8 @@ export default function SettingsScreen() {
       });
       return () => {
         live = false;
+        setIdentityKey(null);
+        setShowKey(false);
       };
     }, [])
   );
@@ -124,7 +126,7 @@ export default function SettingsScreen() {
       setConfirming(false);
       router.replace('/(onboarding)/welcome');
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'Could not delete the wallet.');
+      setDeleteError(unlockMessage(e));
     }
   };
 
@@ -178,6 +180,8 @@ export default function SettingsScreen() {
               )
             }
           />
+          <Row icon={BadgeCheck} title="Check my backup" onPress={() => router.push('/check-backup')} />
+          <Row icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
           <Row icon={UsersRound} title="Recovery contacts" onPress={() => router.push('/(onboarding)/contacts')}
             value={<Text className="text-footnote font-medium text-bolt">Practice</Text>} />
           <Row icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />

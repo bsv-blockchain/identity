@@ -121,6 +121,13 @@ export async function settlePendingQuietly(wallet: WalletInterface): Promise<voi
   }
 }
 
+// A late payment completion must never write under the next wallet’s key.
+export function resetSponsorSession(): void {
+  if (settling) throw new Error('A wallet payment is still in progress. Try again.');
+  countedThisSession = false;
+  dropped = false;
+}
+
 /** Test-only: what a cold start does to the session state. */
 export function __newSessionForTests(): void {
   countedThisSession = false;

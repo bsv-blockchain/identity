@@ -22,6 +22,7 @@ export default function MoveWallet() {
     <RecoveryPage
       title="Move to a new phone"
       body="Your recovery phrase brings your key to the new phone. It won’t move your certificates or disable this phone."
+      secondary={{ label: 'Check my backup', onPress: () => router.push('/check-backup') }}
       primary={{
         label: backedUp ? 'Show my 24 words' : 'Save my 24 words',
         disabled: backedUp === null,

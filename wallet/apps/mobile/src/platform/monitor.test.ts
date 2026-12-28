@@ -172,8 +172,9 @@ describe('stopMonitor', () => {
     vi.useFakeTimers();
     const m = { stopTasks: vi.fn(), _tasksRunningPromise: new Promise<void>(() => {}) };
     const p = stopMonitor(m as unknown as Monitor);
+    const failed = expect(p).rejects.toThrow('still busy');
     await vi.advanceTimersByTimeAsync(STOP_DRAIN_MS);
-    await expect(p).resolves.toBeUndefined();
+    await failed;
   });
 
   it('returns at once for a monitor that never started', async () => {

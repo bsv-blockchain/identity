@@ -11,11 +11,12 @@ import { BACKUP_CONFIRMED, getState, setState } from './secureStore';
 const listeners = new Set<(confirmed: boolean) => void>();
 
 export async function backupConfirmed(): Promise<boolean> {
-  return (await getState(BACKUP_CONFIRMED)) === '1';
+  const value = await getState(BACKUP_CONFIRMED);
+  return value === '1' || value === 'restored';
 }
 
-export async function setBackupConfirmed(): Promise<void> {
-  await setState(BACKUP_CONFIRMED, '1');
+export async function setBackupConfirmed(source: 'quiz' | 'restored' = 'quiz'): Promise<void> {
+  await setState(BACKUP_CONFIRMED, source === 'quiz' ? '1' : 'restored');
   for (const l of listeners) l(true);
 }
 

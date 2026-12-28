@@ -8,7 +8,7 @@ import { ListChecks } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { setBackupConfirmed } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { forgetBackupPhrase } from '@/platform/wallet';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
 
 /**
  * Three questions, "which is word #n?", each answered by picking one of three words. A wrong
@@ -26,6 +26,7 @@ export default function Check() {
   const [state, setState] = useState<CheckState>(START);
   const [busy, setBusy] = useState(false);
   const still = useReducedMotion();
+  usePrivateScreen(() => setQuiz(null));
 
   if (quiz === null) {
     return (
@@ -67,7 +68,6 @@ export default function Check() {
     setBusy(true);
     try {
       await setBackupConfirmed();
-      forgetBackupPhrase();
       dropWords();
       void haptic.success();
       router.replace('/backup/done');

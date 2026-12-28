@@ -8,7 +8,7 @@ import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { didStore } from '@/platform/didStore';
-import { loadWallet, wasRestored } from '@/platform/wallet';
+import { loadWallet, shouldCheckDidHistory } from '@/platform/wallet';
 
 type Created = Awaited<ReturnType<typeof createDid>>;
 let creating: Promise<Created> | null = null;
@@ -47,7 +47,7 @@ export default function Did() {
       try {
         // The phrase restores the root, not the local DID creation record.
         await loadWallet();
-        if (!firstId && await wasRestored() && (await didStore.load()) === null) {
+        if (!firstId && await shouldCheckDidHistory() && (await didStore.load()) === null) {
           if (!cancelled) setCheckHistory(true);
           return;
         }
@@ -79,7 +79,7 @@ export default function Did() {
     return (
       <Screen>
         <Title>Have you had a digital ID before?</Title>
-        <Body>This wallet was restored from words. There’s no digital ID record on this phone. Creating another ID won’t bring an existing one back.</Body>
+        <Body>We can’t confirm this wallet’s history. There’s no digital ID record on this phone. Creating another ID won’t bring an existing one back.</Body>
         <Body tone="muted">If you had an ID or aren’t sure, stop here. Check your old phone or contact your issuer before continuing.</Body>
         <Button label="Back to home" onPress={exitFlow} />
         <TextButton label="This is my first digital ID" onPress={() => { setCheckHistory(false); setFirstId(true); }} />

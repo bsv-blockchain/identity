@@ -9,16 +9,32 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { phraseToRootKey, rootKeyToPhrase } from 'identity-core';
 import { chain } from '../config';
+import { resetSponsorSession } from '../flow/sponsorPayment';
+import { clearFlow, getFlow } from '../flow/useFlowStore';
 import { forgetPhotoChoice } from '../identity/photoChoice';
 import { deleteFaceCheck } from '../face/faceCheckStore';
 import { deletePortrait } from '../identity/portrait';
 import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
-import { migrateLegacyDatabase } from '../storage/legacyDb';
+import { dropWords, setAfterBackup } from '../backup/session';
+import { generateKekId } from '../secrets/envelope';
+import { journal, RecoveryPending } from './recoveryJournal';
+import { inspectDestination, migrateLegacyDatabase } from '../storage/legacyDb';
 import { openLocalStorage } from '../storage/local';
-import { deleteWalletDatabases } from '../storage/walletFiles';
+import { deleteWalletDatabases, hasWalletDatabase } from '../storage/walletFiles';
 import { backupConfirmed, notifyBackupReset, setBackupConfirmed } from './backupGate';
 import {
   NoUserCheck,
+  UnlockCancelled,
+  activeGeneration,
+  candidateId,
+  checkedRoot,
+  clearStage,
+  forgetUnlock,
+  hasOrphanEnvelope,
+  requiresHistoryCheck,
+  retirePrevious,
+  stageRoot,
+  verifyStage,
   WalletKeyUnreadable,
   appLevelCheck,
   deleteVerified,
@@ -30,7 +46,7 @@ import {
   unlock,
 } from './keyVault';
 import { createWalletMonitor, startMonitor, stopMonitor } from './monitor';
-import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, ROOT_KEY_PRESENT, deleteState, getState, setState, markerOptions, stateOptions } from './secureStore';
+import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, ROOT_KEY_PRESENT, getState, setState, markerOptions, stateOptions } from './secureStore';
 
 export { WalletKeyUnreadable } from './keyVault';
 
@@ -41,6 +57,11 @@ export class DifferentWallet extends Error {
     super(unknown ? 'This phone has a wallet that may be different.' : 'This phone has a different wallet.');
     this.name = 'DifferentWallet';
   }
+}
+
+// Keep cross-wallet switching off in ordinary builds until device validation.
+export function replacementEnabled() {
+  return process.env.EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT === '1';
 }
 
 const UNLOCK_PROMPT = 'Unlock your Assert wallet';
@@ -59,9 +80,9 @@ export function recoveryIdentity(phrase: string): string {
 const RESTORED = 'assert.restoredIdentity';
 
 /** A missing local DID after a restore is not evidence that the wallet never had a DID. */
-export async function wasRestored(): Promise<boolean> {
-  const identity = await getState(RESTORED);
-  return identity !== null && identity === await markerIdentity();
+export async function shouldCheckDidHistory(): Promise<boolean> {
+  if (await requiresHistoryCheck()) return true;
+  return (await getState(RESTORED)) !== null;
 }
 
 /** The identity key of the wallet this phone has (or had): `'1'` from before the marker held it, or null. */
@@ -73,19 +94,7 @@ function setMarker(rootKeyHex: string): Promise<void> {
   return SecureStore.setItemAsync(ROOT_KEY_PRESENT, identityOf(rootKeyHex), markerOptions);
 }
 
-/**
- * Whether this phone has a vault. A sentinel without the marker is what an interrupted "Delete
- * everything" leaves (the marker goes before the vault), or an interrupted create or restore (the
- * marker comes after it): the delete is finished, and the create or restore runs again.
- */
-async function vaultPresent(): Promise<boolean> {
-  if (!(await hasVault())) return false;
-  if ((await markerIdentity()) !== null) return true;
-  await destroyVault();
-  return false;
-}
-
-/** The phone can't read the key or can't run its check: deleting or replacing the wallet falls back to the app check. */
+/** Only explicit deletion may fall back to the app check when the vault is lost. */
 async function checkUserForDestructive(prompt: string): Promise<void> {
   try {
     await recheck(prompt);
@@ -102,29 +111,35 @@ async function checkUserForDestructive(prompt: string): Promise<void> {
  * reason to make a new wallet.
  */
 async function openRootKey(mode: Mode): Promise<{ rootKeyHex: string; isNew: boolean }> {
-  if (await vaultPresent()) {
+  if (await hasVault()) {
+    const marker = await markerIdentity();
+    if (marker === null) throw new RecoveryPending();
     const rootKeyHex = await unlock(UNLOCK_PROMPT);
+    if (marker !== '1' && marker !== identityOf(rootKeyHex)) throw new RecoveryPending();
     // Self-heal: a legacy marker ('1'); a plain key left by an interrupted migration (verified: it
     // is the root key in the clear, and iOS's delete can return without removing anything).
-    if ((await markerIdentity()) !== identityOf(rootKeyHex)) await setMarker(rootKeyHex);
-    if ((await getState(LEGACY_ROOT_KEY)) !== null) await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
+    const legacy = await getState(LEGACY_ROOT_KEY);
+    if (legacy !== null && legacy !== rootKeyHex) throw new RecoveryPending();
+    if (marker === '1') await setMarker(rootKeyHex);
+    if (legacy !== null) await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
     return { rootKeyHex, isNew: false };
   }
   const legacy = await getState(LEGACY_ROOT_KEY);
   if (legacy !== null) {
+    const marker = await markerIdentity();
+    if (marker !== null && marker !== '1' && marker !== identityOf(legacy)) throw new RecoveryPending();
     await appLevelCheck(UNLOCK_PROMPT);
     // No sentinel here, so any envelope is from an interrupted earlier attempt: replace it.
-    await provision(legacy, { replace: true });
+    await provision(legacy, { migrateLegacy: true });
     if ((await unlock(UNLOCK_PROMPT)) !== legacy) throw new Error('Moving your wallet key failed. Try again.');
     await setMarker(legacy);
     await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
     return { rootKeyHex: legacy, isNew: false };
   }
-  if ((await markerIdentity()) !== null) throw new WalletKeyUnreadable();
+  if (await currentIdentity() !== null) throw new WalletKeyUnreadable();
   if (mode === 'load') throw new Error('There is no wallet on this phone yet.');
   const rootKeyHex = PrivateKey.fromRandom().toHex();
-  // No sentinel and no marker: any envelope is from an interrupted create.
-  await provision(rootKeyHex, { replace: true });
+  await provision(rootKeyHex);
   await setMarker(rootKeyHex);
   return { rootKeyHex, isNew: true };
 }
@@ -135,21 +150,13 @@ type Built = Opened & { close: () => Promise<void> };
 
 let pending: Promise<Built> | null = null;
 /**
- * Phrase for the onboarding backup screens, set after `authenticate()` in this
- * session and held only until the user confirms the backup.
- */
-let onboardingPhrase: string | null = null;
-
-/**
  * Opens the wallet on its database on this phone, with the Monitor that keeps its transactions
  * moving (src/platform/monitor.ts). Nothing of the wallet's is kept on a server.
  */
 async function build(mode: Mode): Promise<Built> {
+  await reconcile();
   const c = chain();
   const { rootKeyHex, isNew } = await openRootKey(mode);
-  // Keep the phrase for the backup screens until it is confirmed, so they need no second prompt.
-  if (isNew || !(await backupConfirmed())) onboardingPhrase = rootKeyToPhrase(rootKeyHex);
-
   const keyDeriver = new KeyDeriver(new PrivateKey(rootKeyHex, 'hex'));
   const storageManager = new WalletStorageManager(keyDeriver.identityKey);
   const signer = new WalletSigner(c, keyDeriver, storageManager);
@@ -173,6 +180,7 @@ async function build(mode: Mode): Promise<Built> {
 
 /** One wallet per app session. A failed attempt is not cached, so the caller can retry. */
 function open(mode: Mode): Promise<Built> {
+  if (changing) return Promise.reject(new RecoveryPending());
   pending ??= build(mode).catch((e: unknown) => {
     pending = null;
     throw e;
@@ -194,107 +202,231 @@ export function loadWallet(): Promise<Opened> {
   return open('load').then(opened);
 }
 
-/** The 24-word recovery phrase: the onboarding copy if held, else a fresh user check every time. */
-export async function revealBackupPhrase(): Promise<string> {
-  if (onboardingPhrase !== null) return onboardingPhrase;
-  await recheck('Show your recovery phrase');
-  return rootKeyToPhrase(await unlock('Show your recovery phrase'));
+export function revealBackupPhrase(): Promise<string> {
+  return exclusive(async () => {
+    if (await (await journal()).read() || await candidateId()) throw new RecoveryPending();
+    const root = await checkedRoot('Show your recovery phrase');
+    const marker = await markerIdentity();
+    if (marker !== '1' && identityOf(root) !== marker) throw new RecoveryPending();
+    return rootKeyToPhrase(root);
+  });
 }
 
-/** The onboarding copy of the phrase, or null. Never prompts; the onboarding screens use only this. */
-export function heldBackupPhrase(): string | null {
-  return onboardingPhrase;
+// One coordinator for the entire operation, including OS prompts, database
+// shutdown and publication. Never queue a second destructive user decision.
+let changing = false;
+async function exclusive<T>(task: () => Promise<T>): Promise<T> {
+  if (changing) throw new RecoveryPending();
+  changing = true;
+  try {
+    await pending?.catch(() => undefined);
+    return await task();
+  } finally {
+    changing = false;
+  }
 }
 
-/** Drop the in-memory phrase once the user has confirmed their backup. */
-export function forgetBackupPhrase(): void {
-  onboardingPhrase = null;
+async function closeSession() {
+  if (getFlow().read !== null) throw new Error('Finish the document check before changing wallets.');
+  resetSponsorSession();
+  const open = await pending?.catch(() => null);
+  if (open) await open.close();
+  pending = null;
+  clearFlow();
+  forgetUnlock();
+  dropWords();
+  setAfterBackup(null);
 }
 
-/**
- * Settings > Delete everything: after a fresh user check (the app-level prompt when the key can't
- * be read any more), removes the wallet from this phone: wallet state, the card photo and face check result, the database here, the
- * marker, then the vault last. Interrupted before the marker goes, the wallet still opens;
- * after it, what is left of the vault counts as no wallet and is removed (vaultPresent). What is
- * on the chain stays there; without the key nobody can use it.
- */
-export async function deleteWalletFromDevice(): Promise<void> {
-  await checkUserForDestructive('Delete your wallet from this phone');
-  await deleteState(BACKUP_CONFIRMED);
-  await deleteState(PRACTICE);
-  await deleteState(RESTORED);
+const DELETE_INTENT = 'assert.deleteIntent';
+
+async function clearWalletState() {
+  await deleteVerified(BACKUP_CONFIRMED, stateOptions);
+  await deleteVerified(PRACTICE, stateOptions);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
   await deletePortrait();
   await forgetPhotoChoice();
   await deleteFaceCheck();
-  const open = await pending?.catch(() => null);
-  pending = null;
-  if (open) await open.close();
-  // Every wallet database on this phone: this wallet's, wallets replaced earlier, and the plain one
-  // from before encryption, each with its -wal/-shm/-journal (no stale WAL left to replay).
+}
+
+async function finishDelete(id: string) {
+  if (await SecureStore.getItemAsync(DELETE_INTENT, markerOptions) !== id) throw new RecoveryPending();
+  await clearWalletState();
+  await deleteVerified(RESTORED, stateOptions);
   await deleteWalletDatabases(chain());
-  await SecureStore.deleteItemAsync(ROOT_KEY_PRESENT, markerOptions);
+  if (hasWalletDatabase(chain())) throw new RecoveryPending();
+  await deleteVerified(ROOT_KEY_PRESENT, markerOptions);
   await destroyVault();
-  // The plain key from builds before the vault: verified, it is the root key in the clear.
   await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
-  onboardingPhrase = null;
+  await (await journal()).finish({ id, phase: 'deleting' });
+  await deleteVerified(DELETE_INTENT, markerOptions);
   notifyBackupReset();
 }
 
-/**
- * Whether this phone has a wallet (readable or not), without unlocking it: the marker, or a plain
- * key from before the vault. Decides between home and the introduction on launch.
- */
+export function deleteWalletFromDevice(): Promise<void> {
+  return exclusive(async () => {
+    const deleting = (await (await journal()).read())?.phase === 'deleting';
+    await reconcile();
+    if (deleting) return;
+    await checkUserForDestructive('Delete your wallet from this phone');
+    await closeSession();
+    const id = generateKekId();
+    await SecureStore.setItemAsync(DELETE_INTENT, id, markerOptions);
+    if (await SecureStore.getItemAsync(DELETE_INTENT, markerOptions) !== id) throw new RecoveryPending();
+    await (await journal()).begin(id, 'deleting');
+    await finishDelete(id);
+  });
+}
+
+async function verifyDestination(id: string) {
+  const stage = await verifyStage(id);
+  const c = chain();
+  if (stage.network !== c || identityOf(stage.root) !== stage.identity) throw new RecoveryPending();
+  await inspectDestination(walletDatabaseName(c, stage.identity), walletDatabaseKey(stage.root), stage.identity, c);
+  return stage;
+}
+
+// While the decision exists, no ordinary wallet open or signing is allowed.
+// Every step can be repeated after an interrupted write or a lost response.
+async function publish(id: string, stage: Awaited<ReturnType<typeof verifyStage>>) {
+  await stage.activate();
+  await setState(RESTORED, stage.identity);
+  if (stage.different) await clearWalletState();
+  await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
+  await setMarker(stage.root);
+  await setBackupConfirmed('restored');
+  if (await markerIdentity() !== stage.identity || await getState(RESTORED) !== stage.identity || !await backupConfirmed()) {
+    throw new RecoveryPending();
+  }
+  await retirePrevious(id);
+  await (await journal()).finish({ id, phase: 'committed' });
+  await clearStage(id, false);
+}
+
+async function reconcile() {
+  const j = await journal();
+  const op = await j.read();
+  if (!op) {
+    // Cleanup after the final SQLite acknowledgement. An unrelated stage
+    // (e.g. partial OS restore) must never be treated as an empty wallet.
+    const orphan = await candidateId();
+    if (orphan) {
+      const marker = await markerIdentity();
+      if (orphan !== await activeGeneration() || !marker || marker !== await getState(RESTORED) ||
+          !await backupConfirmed()) throw new RecoveryPending();
+      await clearStage(orphan, false);
+    }
+    if (await SecureStore.getItemAsync(DELETE_INTENT, markerOptions)) {
+      await deleteVerified(DELETE_INTENT, markerOptions);
+    }
+    return;
+  }
+  if (op.phase === 'deleting') return finishDelete(op.id);
+  if (op.phase === 'preparing') {
+    await clearStage(op.id, true);
+    await j.finish(op);
+    return;
+  }
+  await publish(op.id, await verifyDestination(op.id));
+}
+
+/** Explicit startup step. Presence checks themselves never repair or erase data. */
+export function resumeRecovery() {
+  return exclusive(reconcile);
+}
+
 export async function walletPresent(): Promise<boolean> {
+  if (changing || await (await journal()).read() || await candidateId()) throw new RecoveryPending();
   return (await currentIdentity()) !== null;
 }
 
-/**
- * Whose wallet this phone has: the marker's identity key; for a pre-vault install (marker '1'),
- * the plain key's; 'unknown' when a wallet exists but nothing says whose; null for none.
- */
 async function currentIdentity(): Promise<string | 'unknown' | null> {
   const marker = await markerIdentity();
-  if (marker !== null && marker !== '1') return marker;
+  if (marker !== null && marker !== '1') {
+    if (!/^0[23][a-f0-9]{64}$/.test(marker)) throw new RecoveryPending();
+    const legacy = await getState(LEGACY_ROOT_KEY);
+    if (legacy !== null && marker !== identityOf(legacy)) throw new RecoveryPending();
+    return marker;
+  }
   const legacy = await getState(LEGACY_ROOT_KEY);
   if (legacy !== null) return identityOf(legacy);
-  if (marker === '1' || (await vaultPresent())) return 'unknown';
+  if (marker === '1' || await hasVault() || await hasOrphanEnvelope() || hasWalletDatabase(chain()) ||
+      await getState(RESTORED) !== null || await getState(BACKUP_CONFIRMED) !== null) return 'unknown';
   return null;
 }
 
-/**
- * Restores the wallet from its 24-word phrase. When this phone has a different (or unknown)
- * wallet, only with `replace` (the user confirmed) and after the same user check as deleting it.
- * The new key is sealed first; only then, for a different wallet, do its sealed state, card photo, face check
- * result and backup flag go. The same wallet keeps its sealed state (DID progress, a pending sponsor payment): it is
- * sealed under a key derived from the root key. A different wallet's database file stays:
- * restoring its phrase brings its certificates back.
- */
-export async function restoreWallet(phrase: string, opts: { replace: boolean }): Promise<void> {
-  const rootKeyHex = phraseToRootKey(phrase);
-  const current = await currentIdentity();
-  const different = current !== null && current !== identityOf(rootKeyHex);
-  if (different && !opts.replace) throw new DifferentWallet(current === 'unknown');
-  if (different) await checkUserForDestructive('Replace the wallet on this phone');
-  const open = await pending?.catch(() => null);
-  pending = null;
-  if (open) await open.close();
-  await provision(rootKeyHex, { replace: true });
-  await setState(RESTORED, identityOf(rootKeyHex));
-  if (different) {
-    await deleteState(PRACTICE);
-    await sealedDelete('didState');
-    await sealedDelete('pendingSponsor');
-    await deletePortrait();
-    await forgetPhotoChoice();
-    await deleteFaceCheck();
-    await deleteState(BACKUP_CONFIRMED);
-  }
-  await deleteVerified(LEGACY_ROOT_KEY, stateOptions);
-  await setMarker(rootKeyHex);
-  await setBackupConfirmed();
-  onboardingPhrase = null;
-  // Restored once the key and marker are saved. Opening the wallet is Home's job, so a database
-  // that fails to open shows there, with "Try again", instead of failing a finished restore.
+export type Reference = { identity: string | null; generation: string | null };
+export async function restoreReference(): Promise<Reference> {
+  if (changing || await (await journal()).read() || await candidateId()) throw new RecoveryPending();
+  return { identity: await currentIdentity(), generation: await activeGeneration() };
+}
+
+/** Proof of control of the current vault, with no provisioning, migration,
+ * monitor activity or backup flag writes. Called before entering any words. */
+export function backupReference(): Promise<string> {
+  return exclusive(async () => {
+    if (await (await journal()).read() || await candidateId()) throw new RecoveryPending();
+    const root = await checkedRoot('Check your wallet backup');
+    const identity = identityOf(root);
+    const marker = await markerIdentity();
+    if (marker !== '1' && identity !== marker) throw new RecoveryPending();
+    return identity;
+  });
+}
+
+/** A matching, working wallet is a no-op. A lost matching key can be repaired.
+ * Replacement always requires both a separate decision and a fresh user check. */
+export function restoreWallet(phrase: string, opts: { replace: boolean; expected?: Reference; active?: () => boolean }): Promise<void> {
+  return exclusive(async () => {
+    const root = phraseToRootKey(phrase);
+    const identity = identityOf(root);
+    const j = await journal();
+    if (await j.read() || await candidateId()) throw new RecoveryPending();
+    const current = await currentIdentity();
+    const generation = await activeGeneration();
+    const checkReference = async () => {
+      if (opts.active && !opts.active()) throw new UnlockCancelled();
+      if (await currentIdentity() !== current || await activeGeneration() !== generation ||
+          (opts.expected && (opts.expected.identity !== current || opts.expected.generation !== generation))) {
+        throw new RecoveryPending();
+      }
+    };
+    await checkReference();
+    const different = current !== null && current !== identity;
+    if (different && (!opts.replace || !opts.expected || !replacementEnabled())) throw new DifferentWallet(current === 'unknown');
+    if (current === 'unknown') throw new RecoveryPending();
+    if (different) {
+      // The public marker alone cannot authorize retiring a different key.
+      if (identityOf(await checkedRoot('Replace the wallet on this phone')) !== current) throw new RecoveryPending();
+    }
+    if (current === identity && generation) {
+      try {
+        if (identityOf(await checkedRoot('Check this wallet')) !== identity) throw new RecoveryPending();
+        await checkReference();
+        return;
+      } catch (e) {
+        if (!(e instanceof WalletKeyUnreadable || e instanceof NoUserCheck)) throw e;
+      }
+    }
+    await checkReference();
+    await closeSession();
+    const id = generateKekId();
+    try {
+      await j.begin(id, 'preparing');
+      await stageRoot(id, root, identity, chain(), different);
+      const stage = await verifyDestination(id);
+      if (stage.root !== root) throw new RecoveryPending();
+      await checkReference();
+      await j.commit(id);
+      await publish(id, stage);
+    } catch (error) {
+      // A rejected commit may already be durable. Consult the decision before
+      // discarding anything. Committed operations are replayed on next open.
+      const op = await j.read();
+      if (op?.phase === 'preparing' && op.id === id) await reconcile();
+      else if (op || await candidateId()) throw new RecoveryPending();
+      throw error;
+    }
+  });
 }

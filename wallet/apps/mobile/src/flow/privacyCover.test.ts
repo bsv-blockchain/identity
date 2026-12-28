@@ -35,6 +35,7 @@ describe('isSensitiveScreen (Android FLAG_SECURE)', () => {
   it.each([
     ['(main)', 'flow', 'chip'],
     ['(main)', 'recovery-phrase'],
+    ['(main)', 'check-backup'],
     ['(onboarding)', 'backup'],
     ['(onboarding)', 'confirm-backup'],
     ['(onboarding)', 'restore'],

@@ -190,23 +190,23 @@ describe('sealed values', () => {
     expect(await v.sealedGet('didState')).toBe('{"stage":"done"}');
   });
 
-  it("a value sealed under a replaced key reads as missing and is dropped, so a crash mid-replace can't block the flows", async () => {
+  it("a value sealed under a replaced key blocks reuse and stays on disk", async () => {
     const v = await fresh();
     await v.provision(ROOT);
     await v.sealedSet('didState', '{"stage":"done"}');
     const stale = h.store.get('assert.didState.sealed')!;
-    await v.provision('22'.repeat(32), { replace: true });
+    await switchVault(v, '22'.repeat(32));
     h.store.set('assert.didState.sealed', stale);
-    expect(await v.sealedGet('didState')).toBeNull();
-    expect(h.store.has('assert.didState.sealed')).toBe(false);
+    await expect(v.sealedGet('didState')).rejects.toThrow('history');
+    expect(h.store.has('assert.didState.sealed')).toBe(true);
   });
 
-  it('an unparseable sealed value reads as missing and is dropped', async () => {
+  it('an unparseable sealed value blocks reuse and stays on disk', async () => {
     const v = await fresh();
     await v.provision(ROOT);
     h.store.set('assert.pendingSponsor.sealed', 'not json');
-    expect(await v.sealedGet('pendingSponsor')).toBeNull();
-    expect(h.store.has('assert.pendingSponsor.sealed')).toBe(false);
+    await expect(v.sealedGet('pendingSponsor')).rejects.toThrow('history');
+    expect(h.store.has('assert.pendingSponsor.sealed')).toBe(true);
   });
 });
 
@@ -224,7 +224,7 @@ describe('sealed blobs (files outside the keychain)', () => {
     await v.provision(ROOT);
     const raw = v.sealBlob('portrait', 'PHOTO-BYTES');
     expect(v.openBlob('portrait', 'not json')).toBeNull();
-    await v.provision('22'.repeat(32), { replace: true });
+    await switchVault(v, '22'.repeat(32));
     expect(v.openBlob('portrait', raw)).toBeNull();
   });
 
@@ -312,13 +312,13 @@ describe('checkpoint A findings', () => {
     await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.WalletKeyUnreadable);
   });
 
-  it('provision refuses to overwrite an existing vault unless asked to replace it', async () => {
+  it('provision refuses to overwrite an existing vault even for a legacy migration', async () => {
     const v = await fresh();
     await v.provision(ROOT);
     await expect(v.provision('11'.repeat(32))).rejects.toBeInstanceOf(v.VaultExists);
-    await v.provision('11'.repeat(32), { replace: true });
+    await expect(v.provision('11'.repeat(32), { migrateLegacy: true })).rejects.toBeInstanceOf(v.VaultExists);
     v.forgetUnlock();
-    expect(await v.unlock('Unlock')).toBe('11'.repeat(32));
+    expect(await v.unlock('Unlock')).toBe(ROOT);
   });
 
   it('two unlocks at once share one OS check', async () => {
@@ -420,16 +420,16 @@ describe('review: sealed state under the root key', () => {
     await v.provision(ROOT);
     await v.sealedSet('pendingSponsor', 'payment');
     h.native.clear();
-    await v.provision(ROOT, { replace: true });
+    await switchVault(v, ROOT);
     expect(await v.sealedGet('pendingSponsor')).toBe('payment');
   });
 
-  it("another wallet's key can't open it: it reads as missing", async () => {
+  it("another wallet's state blocks reuse and stays on disk", async () => {
     const v = await fresh();
     await v.provision(ROOT);
     await v.sealedSet('didState', 'state');
-    await v.provision('22'.repeat(32), { replace: true });
-    expect(await v.sealedGet('didState')).toBeNull();
+    await switchVault(v, '22'.repeat(32));
+    await expect(v.sealedGet('didState')).rejects.toThrow('history');
   });
 
   it('a value sealed under the KEK by an earlier build opens and is resealed under the root key', async () => {
@@ -442,7 +442,7 @@ describe('review: sealed state under the root key', () => {
     expect(await v.sealedGet('didState')).toBe('old');
     expect(JSON.parse(h.store.get('assert.didState.sealed')!).kekId).not.toBe(s.kekId);
     h.native.clear();
-    await v.provision(ROOT, { replace: true });
+    await switchVault(v, ROOT);
     expect(await v.sealedGet('didState')).toBe('old');
   });
 
@@ -537,3 +537,12 @@ describe('review: no user check possible', () => {
     await expect(v.unlock('Unlock')).rejects.toBeInstanceOf(v.NoUserCheck);
   });
 });
+
+// Exercise the vault primitives beneath the wallet coordinator in isolation.
+async function switchVault(v: typeof import('./keyVault'), root: string) {
+  const id = 'a'.repeat(16);
+  await v.stageRoot(id, root, 'fixture', 'test', root !== ROOT);
+  await (await v.verifyStage(id)).activate();
+  await v.retirePrevious(id);
+  await v.clearStage(id, false);
+}

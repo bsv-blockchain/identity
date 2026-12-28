@@ -35,6 +35,7 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
       });
       return () => {
         cancelled = true;
+        setHeld(null);
       };
       // `attempt` is the trigger itself: a new value lists again.
       // eslint-disable-next-line react-hooks/exhaustive-deps

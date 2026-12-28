@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { migrateLegacyDatabase, type LegacyDbDeps } from './legacyDb';
+import { inspectDestination, migrateLegacyDatabase, type LegacyDbDeps } from './legacyDb';
 
 vi.mock('expo-sqlite', () => ({}));
 vi.mock('expo-file-system', () => ({}));
@@ -44,6 +44,7 @@ function deps(
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
+          if (/FROM settings/.test(q)) return { storageIdentityKey: o.owner ?? ID, chain: 'test' };
           if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
           if (/^SELECT 1 AS x FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
           if (/FROM users WHERE identityKey =/.test(q)) return users.includes(params?.[0] as string) ? { x: 1 } : null;
@@ -136,5 +137,27 @@ describe('migrateLegacyDatabase', () => {
     const t = deps(['assert-wallet-test.db'], undefined, { noUsers: true });
     expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('none');
     expect(t.sql.some((q) => q.startsWith('ATTACH'))).toBe(false);
+  });
+});
+
+describe('inspectDestination', () => {
+  it('skips missing files and only reads an existing encrypted wallet', async () => {
+    const t = deps([NEW]);
+    await inspectDestination('missing', KEY, ID, 'test', t.d);
+    await inspectDestination(NEW, KEY, ID, 'test', t.d);
+    expect(t.opened).toEqual([NEW]);
+    expect(t.closed()).toBe(1);
+    expect(t.removed).toEqual([]);
+    expect(t.sql.every(q => /^(PRAGMA|SELECT)/.test(q))).toBe(true);
+  });
+
+  it('rejects a wrong owner, network or missing encryption', async () => {
+    await expect(inspectDestination(NEW, KEY, ID, 'main', deps([NEW]).d)).rejects.toThrow();
+    for (const options of [{ owner: 'other' }, { cipher: false }]) {
+      const t = deps([NEW], undefined, options);
+      await expect(inspectDestination(NEW, KEY, ID, 'test', t.d)).rejects.toThrow();
+      expect(t.closed()).toBe(1);
+      expect(t.removed).toEqual([]);
+    }
   });
 });

@@ -7,6 +7,7 @@ export default function Stolen() {
     <RecoveryPage
       title="Protect your identity"
       body="Restoring your key here won’t lock the missing phone. Assert can’t disable it remotely."
+      secondary={{ label: 'Someone may have my words', onPress: () => router.push('/(onboarding)/exposed') }}
       primary={{ label: 'Back to recovery', onPress: () => router.dismissTo('/(onboarding)/recover') }}
     >
       <Tip

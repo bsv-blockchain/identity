@@ -1,4 +1,4 @@
-const PHRASE_SCREENS = ['recovery-phrase', 'backup', 'confirm-backup', 'restore'];
+const PHRASE_SCREENS = ['recovery-phrase', 'backup', 'confirm-backup', 'check-backup', 'restore'];
 
 /** A passport flow screen (portrait, name, MRZ data) or a screen that shows or takes the recovery phrase. */
 export function isSensitiveScreen(segments: readonly string[]): boolean {
