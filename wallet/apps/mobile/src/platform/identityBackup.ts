@@ -1,11 +1,11 @@
 import { PrivateKey, ProtoWallet, type WalletInterface } from '@bsv/sdk';
 import { phraseToRootKey } from 'identity-core';
 import { chain } from '../config';
-import { IdentityFileError, makeIdentityFile, readIdentityFile } from '../recovery/identityFile';
+import { IdentityFileError, makeIdentityFile, readIdentityFile, recordDigest } from '../recovery/identityFile';
 import { collectRecords, importRecords, type Review } from '../recovery/identityRecords';
 import { didStoreForWallet } from './didStore';
-import { coversIntent, finishIntent, identityIntent, rememberCopy } from './identityIntent';
-import { sealedGet } from './keyVault';
+import { coversIntent, finishIntent, identityIntent, rememberInspection, rememberIntent } from './identityIntent';
+import { activeGeneration, sealedGet } from './keyVault';
 import { resolveHistory } from '../recovery/identityHistory';
 import { activeDidStorage, withIdentityRecords, withWalletJob } from './wallet';
 
@@ -36,19 +36,23 @@ export function exportIdentity(live: () => boolean) {
   });
 }
 
-async function preview(wallet: WalletInterface, raw: string, active: () => boolean) {
-  const result = await importRecords(wallet, await activeDidStorage(), chain(), raw, await hints(wallet), active, 'preview');
-  return result.summary;
-}
-
 export function previewAfterRestore(raw: string) {
-  return withWalletJob(wallet => preview(wallet, raw, () => true));
+  return withWalletJob(async wallet => {
+    const result = await importRecords(wallet, await activeDidStorage(), chain(), raw, await hints(wallet), () => true, 'preview');
+    return result.summary;
+  });
 }
 
 export function inspectIdentity(raw: string, live: () => boolean) {
-  return withIdentityRecords('Check this identity file', live, async (wallet, _db, active) => {
-    const summary = await preview(wallet, raw, active);
-    if (active()) await rememberCopy(summary);
+  return withIdentityRecords('Check this identity file', live, async (wallet, db, active) => {
+    const { summary } = await importRecords(wallet, db, chain(), raw, await hints(wallet), active, 'preview', async file => {
+      const generation = await activeGeneration();
+      if (!generation || !active()) throw new IdentityFileError('changed');
+      // Inspection establishes ID history without requiring every optional
+      // certificate from this particular copy to be imported.
+      await rememberIntent(file.subject, { ...file, cards: [] }, generation);
+    });
+    if (active()) await rememberInspection(summary, summary.review.matchesCurrent);
     return summary;
   });
 }
@@ -56,11 +60,11 @@ export function inspectIdentity(raw: string, live: () => boolean) {
 export function restoreIdentity(raw: string, review: Review, live: () => boolean) {
   return withIdentityRecords('Restore identity records', live, async (wallet, db, active) => {
     const store = await didStoreForWallet(wallet);
-    const { did, summary, checked } = await importRecords(wallet, db, chain(), raw, await hints(wallet), active, review);
+    const { did, summary, checked, skippedCards } = await importRecords(wallet, db, chain(), raw, await hints(wallet), active, review);
     if (did && active()) await store.save(did);
     if (checked && active()) {
-      await rememberCopy(summary);
-      await finishIntent(summary.subject, checked);
+      await rememberInspection(summary, recordDigest(checked) === summary.digest);
+      await finishIntent(summary.subject, checked, skippedCards);
     }
     return summary;
   });

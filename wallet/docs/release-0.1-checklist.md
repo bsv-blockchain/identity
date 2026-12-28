@@ -90,6 +90,9 @@ Use the [transfer guide](recovery-implementation.md) with disposable wallets. Ne
 6. Leave a checked file after key setup, restart and verify that Home and Recovery offer to finish restoring the ID. Confirm that first-ID creation is unavailable. Try an expired comparison, explicitly skip the comparison, then repeat with a mismatch. A mismatch must remain blocked.
 7. Import an earlier snapshot followed by a newer one. Repeat with a fresh export of identical records. Remove one field, proof or receipt at a time from disposable data. Verify review, repair and readback. Test conflicting fields, a removed certificate and changes after preview. Confirm no writes on refusal.
 8. Keep one issuer request unresolved while exporting another completed card. Verify the incomplete warning on both phones and that the destination never sends a duplicate request. Check that the original can resume. Confirm updated file status after a new certificate and verify the external copy still works after local deletion.
+9. Restore with just the words. Open a file containing a prior ID, choose Done and restart. Check that the reminder survives, no certificates were installed and first-ID setup is blocked. Finish the import, then confirm the reminder clears.
+10. Review a file with one removed and one missing certificate. Confirm the exclusion count, then restore the remaining records. Verify that only the eligible card returns and that a removed issuer card cannot trigger a duplicate request. Repeat with a removal between review and confirmation. A new review must be required.
+11. Save a complete backup. Inspect an older file, a partial file and a re-export of identical records. Confirm that the last complete matching backup remains visible. Add a new card and check for **Update needed**.
 
 ### Recovery contacts rehearsal
 

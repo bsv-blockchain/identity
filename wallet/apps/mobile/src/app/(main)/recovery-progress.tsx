@@ -6,7 +6,7 @@ import { Body, Spinner, TextButton } from '@/components/ui';
 import { Group } from '@/components/Group';
 import { useBackupStatus } from '@/platform/backupGate';
 import { currentRecords } from '@/platform/identityBackup';
-import { identityIntent, lastCopy } from '@/platform/identityIntent';
+import { identityIntent, lastCopy, lastInspection } from '@/platform/identityIntent';
 import { withWalletSession } from '@/platform/wallet';
 import { recordDigest } from '@/recovery/identityFile';
 import { Choice, RecoveryPage, Tip } from '@/recovery/RecoveryUI';
@@ -19,9 +19,12 @@ async function readProgress() {
       const { records, localId, did } = await currentRecords(wallet);
       const copy = await lastCopy(subject);
       const partial = records.unfinishedDid || !!records.pending?.length;
-      const backup = partial ? 'Incomplete' : copy ? copy.digest === recordDigest(records)
-        ? 'Matches file created on ' + new Date(copy.created).toLocaleDateString() : 'Update needed'
-        : !did && !records.certificates.length ? 'No records on this phone' : 'Save or check a file';
+      let backup = 'Save or check a file';
+      if (partial) backup = 'Incomplete';
+      else if (copy) backup = copy.digest === recordDigest(records)
+        ? 'Matches file created on ' + new Date(copy.created).toLocaleDateString() : 'Update needed';
+      else if (!did && !records.certificates.length) backup = 'No records on this phone';
+      else if (await lastInspection(subject)) backup = 'Checked file differs · Review records';
       return { resume, backup, details: { localId, networkId: !!did, count: records.certificates.length, partial } };
     } catch { return { resume, backup: 'Records need a check' }; }
   });

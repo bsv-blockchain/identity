@@ -90,8 +90,10 @@ export default function IdentityFile() {
 
   const summary = file?.summary;
   const review = summary?.review;
-  const confirmLabel = review?.addsId ? 'Restore identity records'
-    : review?.repairs ? 'Restore and repair records' : review?.added ? 'Add missing records' : 'Confirm records';
+  const changes = review && (review.added || review.addsId || review.repairs);
+  const confirmLabel = review?.skipped && changes ? 'Restore remaining records'
+    : review?.addsId ? 'Restore identity records' : review?.repairs ? 'Restore and repair records'
+      : review?.added ? 'Add missing records' : 'Confirm records';
   return (
     <RecoveryPage title={file?.exporting ? 'Save this copy' : summary ? 'Review your records' : 'Encrypted identity file'}
       body={file ? summary ? 'This copy matches your wallet key. Confirm the date and contents before continuing.'
@@ -107,8 +109,14 @@ export default function IdentityFile() {
         body="Some records are missing or still pending. You can keep the verified records. Keep your original phone and ask the issuer about the open request before trying again." />}
       {review && <View className="gap-2">
         <Body>{review.added} {review.added === 1 ? 'certificate' : 'certificates'} to add · {review.kept} already on this phone</Body>
-        {review.addsId ? <Body>Add your verified digital ID history to this phone.</Body> : !!review.repairs && <Body>Restore missing ID details or request records from this file.</Body>}
-        <Body tone="muted">Existing certificates stay in place. Choose Done to leave them unchanged.</Body>
+        {!!review.skipped && <Body>{review.skipped === 1
+          ? '1 certificate you removed on this phone will stay removed.'
+          : review.skipped + ' certificates you removed on this phone will stay removed.'}</Body>}
+        {review.addsId ? <Body>This file confirms you already have a digital ID. If you choose Done, you can finish restoring it later from Recovery.</Body>
+          : !!review.repairs && <Body>Restore missing ID details or request records from this file.</Body>}
+        {!review.matchesCurrent && !review.skipped && !changes && !review.paused && !summary?.pending &&
+          <Body>This file leaves out some records on this phone. Keep your latest complete backup.</Body>}
+        <Body tone="muted">Existing certificates stay in place. Choose Done to close without importing.</Body>
       </View>}
       {file?.exporting && <Body>Choose a private folder just for this copy. Your phone may grant Assert access to the whole folder.</Body>}
       {message && <Body>{message}</Body>}

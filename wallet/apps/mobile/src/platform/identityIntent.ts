@@ -6,7 +6,7 @@ import { deleteState, getState, setState } from './secureStore';
 // Key by wallet and chain so key repair can change the vault generation.
 type Intent = { operation: string; requests: string[]; did?: string; unfinished: boolean; cards: string[]; file: string };
 type Copy = { digest: string; created: number };
-const key = (kind: 'intent' | 'copy', subject: string) =>
+const key = (kind: 'intent' | 'copy' | 'inspected', subject: string) =>
   'assert.identity.' + kind + '.v1.' + digest(chain() + ':' + subject);
 
 async function write(name: string, value: Intent | Copy | null) {
@@ -37,22 +37,25 @@ export async function rememberIntent(subject: string, file: FileSummary, operati
   });
 }
 
-export function coversIntent(intent: Intent, records: IdentityRecords) {
+export function coversIntent(intent: Intent, records: IdentityRecords, skippedCards: string[] = []) {
   if (intent.did && !records.proof) return false;
   if (intent.unfinished && !records.proof && !records.unfinishedDid) return false;
   const requests = new Set([...(records.pending ?? []), ...(records.receipts ?? []).map(r => r.key)].map(digest));
   if (intent.requests.some(hash => !requests.has(hash))) return false;
-  const present = new Set(records.certificates.map(c => digest(c.signature)));
+  const present = new Set([...skippedCards, ...records.certificates.map(c => digest(c.signature))]);
   return intent.cards.every(hash => present.has(hash));
 }
 
-export async function finishIntent(subject: string, records: IdentityRecords) {
+export async function finishIntent(subject: string, records: IdentityRecords, skippedCards: string[]) {
   const intent = await identityIntent(subject);
-  if (intent && coversIntent(intent, records)) await write(key('intent', subject), null);
+  if (intent && coversIntent(intent, records, skippedCards)) await write(key('intent', subject), null);
 }
 
 export async function rememberCopy(file: FileSummary) {
   if (file.network !== chain()) throw new IdentityFileError('changed');
+  if (file.pending) return;
+  const previous = await lastCopy(file.subject);
+  if (previous?.digest === file.digest && previous.created >= file.created) return;
   await write(key('copy', file.subject), { digest: file.digest, created: file.created });
 }
 
@@ -61,6 +64,18 @@ export async function lastCopy(subject: string): Promise<Copy | null> {
   return raw ? JSON.parse(raw) : null;
 }
 
+// Checking a file is independent of whether it covers the installed records.
+export async function rememberInspection(file: FileSummary, matchesCurrent: boolean) {
+  if (file.network !== chain()) throw new IdentityFileError('changed');
+  if (matchesCurrent) await rememberCopy(file);
+  await write(key('inspected', file.subject), { digest: file.digest, created: file.created });
+}
+
+export async function lastInspection(subject: string): Promise<Copy | null> {
+  const raw = await getState(key('inspected', subject));
+  return raw ? JSON.parse(raw) : null;
+}
+
 export async function forgetIdentityHints(subject: string) {
-  for (const kind of ['intent', 'copy'] as const) await write(key(kind, subject), null);
+  for (const kind of ['intent', 'copy', 'inspected'] as const) await write(key(kind, subject), null);
 }

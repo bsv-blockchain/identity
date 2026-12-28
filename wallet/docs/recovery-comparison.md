@@ -6,7 +6,7 @@ The branch delivers the first route and an offline rehearsal of the second. **So
 
 ## After 14335e0
 
-**Settings → Recovery** brings the phrase, file, contacts, transfer and emergency help together. It highlights interrupted imports and changed records. The same signed history check governs ID setup and backup. A holder can add a later compatible file or repair missing evidence after review. Pending requests stay on the original phone while protected references accompany independently verified records. Deliberate removals block restoration. The [transfer guide](recovery-implementation.md) describes the checks and remaining limits.
+**Settings → Recovery** brings the phrase, file, contacts, transfer and emergency help together. It highlights interrupted imports and changed records. The same signed history check governs ID setup and backup. A holder can add a later compatible file or repair missing evidence after review. Pending requests stay on the original phone while protected references accompany independently verified records. Deliberately removed certificates stay excluded while other compatible records can be restored. The [transfer guide](recovery-implementation.md) describes the checks and remaining limits.
 
 ## After 1678863
 
