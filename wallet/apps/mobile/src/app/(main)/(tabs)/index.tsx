@@ -13,7 +13,7 @@ import { setAfterBackup, takeAfterBackup } from '@/backup/session';
 import { useBackedUp } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
 import { clearFlow } from '@/flow/useFlowStore';
-import { settlePendingQuietly, takeDroppedNotice } from '@/flow/sponsorPayment';
+import { settlePendingQuietly, hasPendingSponsorPayment, settleSponsorPayment } from '@/flow/sponsorPayment';
 import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
 import type { IssuerMode } from '@/issuer/mode';
 import { currentIssuer } from '@/platform/issuerStore';
@@ -42,6 +42,7 @@ export default function Home() {
   const [missing, setMissing] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState(false);
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
@@ -59,7 +60,7 @@ export default function Home() {
     withWalletSession(async wallet => {
       // A late settlement must finish under the wallet that started it.
       await settlePendingQuietly(wallet);
-      if (takeDroppedNotice()) setNotice(true);
+      setNotice(await hasPendingSponsorPayment().catch(() => true));
       return wallet.getPublicKey({ identityKey: true });
     }, allowDegraded)
       .then(({ publicKey }) => {
@@ -79,7 +80,7 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       clearFlow();
-      if (takeDroppedNotice()) setNotice(true);
+      setNotice(false);
       // The Settings > Testing choices may have changed while away.
       currentIssuer().then(setIssuer, () => setIssuer('self'));
       // On focus too, not only at mount: a restore can replace the wallet.
@@ -128,7 +129,19 @@ export default function Home() {
             <TextButton label="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
           </View>
         )}
-        {notice && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">A sponsorship payment couldn&apos;t be added to this wallet.</Text>}
+        {notice && <View>
+          <Text className="text-footnote text-muted-foreground">A sponsorship payment is still pending. You can try again without scanning your passport.</Text>
+          <TextButton disabled={retrying} label={retrying ? 'Checking payment…' : 'Retry payment'} onPress={async () => {
+            if (retrying) return;
+            setRetrying(true);
+            try {
+              await withWalletSession(async wallet => {
+                await settleSponsorPayment(wallet);
+                setNotice(await hasPendingSponsorPayment());
+              });
+            } catch { setNotice(true); } finally { setRetrying(false); }
+          }} />
+        </View>}
 
         {/* Listing decrypts each certificate through the wallet's storage. The skeleton has the
             page's shape, so nothing jumps when it fills in. */}

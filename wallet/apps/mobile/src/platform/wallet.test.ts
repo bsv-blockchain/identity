@@ -6,6 +6,7 @@ import { walletDatabaseKey, walletDatabaseName } from '../secrets/dbKey';
 
 const h = vi.hoisted(() => ({
   hasWalletDatabase: vi.fn(),
+  files: new Set<string>(),
   db: null as import('expo-sqlite').SQLiteDatabase | null,
   inspectDestination: vi.fn(),
   probe: vi.fn(),
@@ -22,6 +23,7 @@ const h = vi.hoisted(() => ({
   putSecret: vi.fn(),
   authenticateAsync: vi.fn(),
   monitor: [] as string[],
+  creation: vi.fn(),
   openLocalStorage: vi.fn(),
   destroy: vi.fn(),
   deleteDatabaseAsync: vi.fn(),
@@ -85,22 +87,23 @@ vi.mock('./monitor', () => ({
 
 vi.mock('../storage/local', () => ({
   localDatabaseName: (chain: string) => `assert-wallet-${chain}.db`,
-  openLocalStorage: (...args: unknown[]) => args[6] === 'preview' ? h.preview(...args) : h.openLocalStorage(...args),
+  openLocalStorage: (...args: unknown[]) => args[6] === 'preview' ? h.preview(...args) : args[6] === 'creation' ? h.creation(...args) : h.openLocalStorage(...args),
 }));
 
 vi.mock('../storage/legacyDb', () => ({
   initializeDestination: async (_name: string, _id: string, _key: string, _owner: string, _network: string,
     verify: (copy: string) => Promise<void>) => {
-      await verify('setup');
-      h.inspectDestination.mockResolvedValue(true);
+      await verify(JSON.parse(h.store.get('assert.vault.candidate') ?? '{}').purpose === 'create' ? 'creation' : 'setup');
+      h.files.add(_name);
     },
   previewStorage: async (_: string, verify: (copy: string) => Promise<void>) => verify('preview'),
   inspectTransferredFiles: h.probe, inspectDestination: h.inspectDestination, migrateLegacyDatabase: h.migrateLegacyDatabase }));
 
 vi.mock('../storage/walletFiles', () => ({
   cleanupRecoveryFiles: vi.fn(),
+  hasDatabaseFile: (name: string) => h.files.has(name),
   hasWalletDatabase: h.hasWalletDatabase,
-  deleteWalletDatabases: async (chain: string) => void h.calls.push(`delete dbs ${chain}`),
+  deleteWalletDatabases: async (chain: string) => { h.files.clear(); h.calls.push(`delete dbs ${chain}`); },
 }));
 
 vi.mock('../identity/portrait', () => ({
@@ -142,12 +145,14 @@ async function vaultRoot(): Promise<string> {
 beforeEach(() => {
   vi.stubEnv('EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT', '1');
   h.db = nodeSqliteDatabase();
-  h.inspectDestination.mockReset();
+  h.inspectDestination.mockReset().mockImplementation(async (name: string) => h.files.has(name));
+  h.creation.mockReset().mockResolvedValue({ destroy: vi.fn() });
   h.preview.mockReset().mockResolvedValue({ destroy: vi.fn() });
   h.probe.mockReset().mockRejectedValue(new Error('unverified files'));
   h.hasWalletDatabase.mockReset().mockReturnValue(false);
   h.failRead = h.failWrite = h.afterWrite = '';
   h.store.clear();
+  h.files.clear();
   h.native.clear();
   h.level = 'protected';
   h.calls = [];
@@ -158,7 +163,11 @@ beforeEach(() => {
   h.getSecret.mockReset().mockImplementation(async (a: string) => h.native.get(a) ?? null);
   h.authenticateAsync.mockReset().mockResolvedValue({ success: true });
   h.destroy.mockReset().mockImplementation(async () => void h.monitor.push('close db'));
-  h.openLocalStorage.mockReset().mockResolvedValue({ destroy: h.destroy });
+  h.openLocalStorage.mockReset().mockImplementation(async () => {
+    const kv = new Map<string, string>();
+    return { destroy: h.destroy, hasDidActions: async () => false,
+      getKeyValue: async (k: string) => kv.get(k), setKeyValue: async (k: string, v: string) => kv.set(k, v) };
+  });
   h.deleteDatabaseAsync.mockReset().mockResolvedValue(undefined);
   h.migrateLegacyDatabase.mockReset().mockResolvedValue('none');
   h.monitor = [];
@@ -331,7 +340,7 @@ describe('restoreWallet', () => {
     await w.restoreWallet(PHRASE, { replace: false });
     expect(await vaultRoot()).toBe(ROOT);
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
-    expect(h.store.get(CONFIRMED)).toBe('restored');
+    expect(h.store.get(CONFIRMED)).toBe('restored:test:' + h.store.get(MARKER));
   });
 
   it("restore of the marker's own phrase opens without replace, after the key was lost", async () => {
@@ -454,7 +463,7 @@ describe('wallet storage', () => {
     const root = await vaultRoot();
     const name = walletDatabaseName('test', identityOf(root));
     expect(h.migrateLegacyDatabase).toHaveBeenCalledWith('test', name, walletDatabaseKey(root), identityOf(root));
-    expect(h.openLocalStorage).toHaveBeenCalledWith('test', identityOf(root), expect.anything(), walletDatabaseKey(root));
+    expect(h.openLocalStorage).toHaveBeenCalledWith('test', identityOf(root), expect.anything(), walletDatabaseKey(root), undefined, true, walletDatabaseName('test', identityOf(root)), true);
     expect(h.migrateLegacyDatabase.mock.invocationCallOrder[0]).toBeLessThan(h.openLocalStorage.mock.invocationCallOrder[0]!);
   });
 
@@ -1043,11 +1052,13 @@ describe('recovery failure boundaries', () => {
     await expect(w.deleteWalletFromDevice()).rejects.toMatchObject({ name: 'WalletBusy' });
     release();
     await job;
+    h.store.delete('assert.didState.sealed');
     expect(await did.load()).toMatchObject(state);
     await w.deleteWalletFromDevice();
     await w.restoreWallet(other, { replace: false });
     await expect(did.load()).rejects.toThrow();
     await expect(did.save(state)).rejects.toThrow();
+    await w.loadWallet();
     expect(await (await didStoreForWallet()).load()).toBeNull();
   });
 
@@ -1275,6 +1286,127 @@ describe('recovery failure boundaries', () => {
     expect(h.store.get(LEGACY_KEY)).toBe(root);
   });
 
+  it('refuses unbound or contradictory backup evidence', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    const job = vi.fn(async () => true);
+    for (const flag of ['1', 'restored', 'quiz:main:' + identityOf(root)]) {
+      h.store.set(CONFIRMED, flag);
+      await expect(w.withWalletJob(job)).rejects.toThrow();
+    }
+    h.store.set(CONFIRMED, 'restored:test:' + identityOf(root));
+    h.store.set('assert.restoredIdentity', identityOf('44'.repeat(32)));
+    await expect(w.withWalletJob(job)).rejects.toThrow();
+    expect(job).not.toHaveBeenCalled();
+    await w.confirmBackupQuiz(() => true);
+    expect(await w.withWalletJob(job)).toBe(true);
+    expect(h.store.get(CONFIRMED)).toBe('quiz:test:' + identityOf(root));
+  });
+
+  it('requires a separate decision and authentication after a ready database disappears', async () => {
+    await (await fresh()).restoreWallet(phrase, { replace: false });
+    h.files.clear();
+    const w = await fresh();
+    await expect(w.loadWallet()).rejects.toMatchObject({ name: 'RecordsMissing' });
+    const expected = await w.restoreReference(phrase);
+    expect(expected.repair).toBe('empty');
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.authenticateAsync.mockResolvedValueOnce({ success: false });
+    await expect(w.restoreWallet(phrase, { replace: false, expected })).rejects.toThrow();
+    expect(h.files.size).toBe(0);
+    await w.restoreWallet(phrase, { replace: false, expected });
+    expect((await w.loadWallet()).isNew).toBe(false);
+  });
+
+  it.each([SENTINEL, MARKER, CONFIRMED])('recovers a lost candidate around %s using the independent copy', async key => {
+    h.failWrite = key;
+    await expect((await fresh()).restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.failWrite = '';
+    h.store.delete(candidate);
+    const w = await fresh();
+    await w.resumeRecovery();
+    expect(await vaultRoot()).toBe(root);
+    expect(h.store.has('assert.vault.recoveryCopy')).toBe(false);
+  });
+
+  it('matches orphaned words after losing both the primary candidate and the journal', async () => {
+    h.failWrite = SENTINEL;
+    await expect((await fresh()).restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.failWrite = '';
+    h.store.delete(candidate);
+    h.db = nodeSqliteDatabase();
+    const w = await fresh();
+    await expect(w.resumeRecovery()).rejects.toThrow();
+    const expected = await w.restoreReference(phrase);
+    expect(expected.repair).toBe('orphan');
+    await w.restoreWallet(phrase, { replace: false, expected });
+    await w.deleteWalletFromDevice();
+    expect(h.native.size).toBe(0);
+  });
+
+  it('checks a private database copy when both marker and local key are missing', async () => {
+    await (await fresh()).restoreWallet(phrase, { replace: false });
+    h.store.delete(MARKER);
+    h.native.clear();
+    const w = await fresh();
+    await expect(w.restoreReference(phrase)).rejects.toThrow();
+    h.probe.mockResolvedValue(undefined);
+    const expected = await w.restoreReference(phrase);
+    expect(expected.repair).toBe('marker');
+    await w.restoreWallet(phrase, { replace: false, expected });
+    expect(await vaultRoot()).toBe(root);
+    expect(h.store.get(MARKER)).toBe(identityOf(root));
+  });
+
+  it('keeps failed creation journaled until registration succeeds', async () => {
+    h.creation.mockRejectedValueOnce(new Error('interrupted'));
+    await expect((await fresh()).loadOrCreateWallet()).rejects.toThrow();
+    expect(h.store.has(candidate)).toBe(true);
+    expect(h.files.size).toBe(0);
+    await (await fresh()).resumeRecovery();
+    expect(h.files.size).toBe(1);
+    expect(h.store.has(candidate)).toBe(false);
+  });
+
+  it('allows authenticated discard after losing protection before first registration, even after practice', async () => {
+    h.store.set('assert.practice.v1', '{}');
+    h.creation.mockImplementationOnce(async () => {
+      h.native.clear();
+      return { destroy: vi.fn() };
+    });
+    await expect((await fresh()).loadOrCreateWallet()).rejects.toThrow();
+    expect(h.store.has(MARKER)).toBe(true);
+    expect(h.files.size).toBe(0);
+    const w = await fresh();
+    expect(await w.canCancelSetup()).toBe(true);
+    await w.cancelSetup();
+    expect(await w.walletPresent()).toBe(false);
+  });
+
+  it('allows another first prompt when cancellation in background left no wallet', async () => {
+    const w = await fresh();
+    h.putSecret.mockImplementationOnce(async () => {
+      w.lockSession();
+      throw new Error('cancelled');
+    });
+    await expect(w.loadOrCreateWallet()).rejects.toThrow();
+    expect(w.sessionLocked()).toBe(false);
+    expect((await w.loadOrCreateWallet()).isNew).toBe(true);
+  });
+
+  it('checks previous storage before discarding an intact replacement candidate', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    h.failWrite = SENTINEL;
+    await expect(w.restoreWallet(phrase, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
+    h.failWrite = '';
+    const next = await fresh();
+    h.inspectDestination.mockRejectedValueOnce(new Error('broken'));
+    await expect(next.cancelSetup()).rejects.toThrow();
+    expect(h.store.has(candidate)).toBe(true);
+    expect(h.native.size).toBe(2);
+  });
+
   it('permits a restart only with proof of unused first creation and renewed consent', async () => {
     h.failWrite = MARKER;
     await expect((await fresh()).loadOrCreateWallet()).rejects.toThrow();
@@ -1306,6 +1438,7 @@ describe('recovery failure boundaries', () => {
     await expect(w.restoreWallet(phrase, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
     h.failWrite = '';
     h.store.delete(candidate);
+    h.store.delete('assert.vault.recoveryCopy');
     const restarted = await fresh();
     await expect(restarted.resumeRecovery()).rejects.toThrow();
     expect(await restarted.canCancelSetup()).toBe(true);

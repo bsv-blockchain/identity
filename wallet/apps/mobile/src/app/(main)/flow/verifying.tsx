@@ -10,7 +10,7 @@ import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { requireCertifier } from '@/platform/certifierStore';
 import { withWalletJob } from '@/platform/wallet';
 
-type Failure = { title: string; retry: VerifyRetry };
+type Failure = { title: string; retry: VerifyRetry; verified?: boolean };
 
 /**
  * Sends the read to the certifier (`/verify`) once, keeps any sponsor payment in
@@ -25,6 +25,8 @@ async function verifyAndAccept(): Promise<Failure | null> {
       const { url } = await requireCertifier();
       const r = await verifyStep(wallet, {
         sponsored: getFlow().sponsored,
+        paymentKey: getFlow().paymentKey,
+        onPayment: paymentKey => { if (getFlow().read === read) setFlow({ paymentKey }); },
         verify: () => verifyPassport(new AuthFetch(wallet), url, read),
         onVerified: sponsored => { if (getFlow().read === read) setFlow({ sponsored }); },
       });
@@ -32,7 +34,8 @@ async function verifyAndAccept(): Promise<Failure | null> {
     });
   } catch (e) {
     if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
-    if (getFlow().sponsored !== null) return { title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
+    if (e instanceof Error && e.name === 'SponsorSaveFailed') return { title: e.message, verified: true, retry: 'verify' };
+    if (getFlow().sponsored !== null) return { verified: true, title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
     return { title: e instanceof Error ? e.message : "We couldn't verify this passport", retry: 'verify' };
   }
 }
@@ -83,7 +86,7 @@ export default function Verifying() {
         </>
       ) : (
         <>
-          <StatusCard status="fail" title="Your passport wasn't checked" text={failure.title} />
+          <StatusCard status="fail" title={failure.verified ? 'Passport verified. Payment pending' : "Your passport wasn't checked"} text={failure.title} />
           {failure.retry === 'verify' && (
             <Button
               label="Try again"

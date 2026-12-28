@@ -56,13 +56,15 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
   const count = normalized ? normalized.split(' ').length : 0;
   const result = preview && compareWallet(preview.key, preview.expected.identity);
   const revision = useRef(0);
+  const publishing = useRef(false);
   const deadline = useRef(0);
   const [expires, setExpires] = useState(0);
   const extend = () => { deadline.current = Date.now() + 120_000; setExpires(deadline.current); };
   const clear = () => {
     revision.current++;
     deadline.current = 0;
-    setBusy(false);
+    setBusy(publishing.current);
+    if (publishing.current) setPending(true);
     setPhrase('');
     setPreview(undefined);
     setConfirm(false);
@@ -102,7 +104,7 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     } catch (e) {
       if (e instanceof ConsentRequired && active()) {
         setConsent(true);
-      } else if (!checkOnly && e instanceof RecoveryPending) {
+      } else if (!checkOnly && e instanceof RecoveryPending && revision.current === request) {
         clear();
         setPending(true);
       } else if (active()) {
@@ -130,11 +132,17 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     if (result === 'unverified' && (comparison === 'different' || comparison === 'network' ||
         (!review && comparison !== 'match'))) return;
     void attempt(async active => {
-      await restoreWallet(normalized, { replace: confirm, expected: preview.expected, active, allowDegraded });
-      if (!active()) {
-        setPending(true);
-        return;
+      publishing.current = true;
+      try {
+        await restoreWallet(normalized, { replace: confirm, expected: preview.expected, active, allowDegraded });
+      } finally {
+        publishing.current = false;
+        if (!active()) {
+          clear();
+          setPending(true);
+        }
       }
+      if (!active()) return;
       clear();
       setFinished(true);
       void haptic.success();
@@ -263,15 +271,25 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
     </OnboardingStep>
   );
 
+  if (preview?.expected.repair === 'empty') return (
+    <OnboardingStep icon={ShieldAlert} back={false} title="Your local records are missing"
+      body="These words match your key, but this phone no longer has its wallet database. Check your old phone or another copy first. An empty wallet won’t recover certificates, payment history or a digital ID."
+      primary={{ label: 'Keep looking for my records', disabled: busy, onPress: clear }}
+      secondary={{ label: 'Use my key with empty records', disabled: busy, onPress: () => restore() }}>
+      {timeout}
+      {failure}
+    </OnboardingStep>
+  );
+
   if (preview) {
     const repair = preview.expected.repair;
     const unverified = result === 'unverified' && comparison !== 'match';
     return (
       <OnboardingStep icon={unverified ? ShieldAlert : ShieldCheck} back={false}
         title={unverified ? 'Use this unverified wallet?' : comparison === 'match' ? 'Both phones match'
-          : repair === 'files' ? 'Saved records match' : repair ? 'Finish setup' : 'These words match'}
+          : repair === 'files' || repair === 'marker' ? 'Saved records match' : repair ? 'Finish setup' : 'These words match'}
         body={unverified ? 'A different valid backup opens a separate wallet. Once this phone is set up, you can’t switch here without removing its wallet. Check your written backup first.'
-          : repair === 'files' ? 'Your words opened a copy of the local wallet database. Unlock your device to reconnect it. Ask issuers which credentials are still valid.'
+          : repair === 'files' || repair === 'marker' ? 'Your words opened a copy of the local wallet database. Unlock your device to reconnect it. Ask issuers which credentials are still valid.'
           : repair ? 'Your words match the wallet selected during setup. Unlock your device to finish the repair.'
           : comparison === 'match' ? 'The code on your old phone matches the full identity key from these words.'
           : 'We’ll check your saved key. If it can’t be read, we’ll use your words to restore the same key.'}

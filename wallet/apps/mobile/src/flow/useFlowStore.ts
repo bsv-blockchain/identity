@@ -15,6 +15,7 @@ export type FlowState = {
   read: PassportResult | null;
   /** null until /verify succeeds for this read; then whether it came with a sponsor payment. */
   sponsored: boolean | null;
+  paymentKey?: string;
   did: { did: string; issuanceTxid: string; documentTxid: string } | null;
   /** The opt-in face check run on this read (src/face), kept with the certificate once issued. */
   faceCheck: { match: MatchVerdict; score: number } | null;
@@ -35,8 +36,8 @@ export function getFlow(): FlowState {
 
 /** A face check result belongs to the read it was run on: changing the read drops it. */
 export function setFlow(patch: Partial<FlowState>): void {
-  const newRead = 'read' in patch && !('faceCheck' in patch);
-  state = { ...state, ...(newRead ? { faceCheck: null } : {}), ...patch };
+  const newRead = 'read' in patch;
+  state = { ...state, ...(newRead ? { faceCheck: null, paymentKey: undefined, sponsored: null } : {}), ...patch };
   emit();
 }
 

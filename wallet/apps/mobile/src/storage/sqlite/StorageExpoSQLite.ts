@@ -1,3 +1,4 @@
+import { recordsHaveOwner } from '../recordOwners'
 /*
  * Vendored from bsv-blockchain/bsv-wallet (Apache-2.0),
  * packages/expo-wallet-toolbox/core/storage/StorageExpoSQLite.ts at 02abb71de (master, 2026-11-21).
@@ -136,7 +137,7 @@ export class StorageExpoSQLite extends StorageProvider {
   // Infrastructure methods
   // ============================================================================
 
-  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = true): Promise<string> {
+  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = true, requireRegistered = false): Promise<string> {
     this.db = await this.openDatabase()
     if (this.keyStatement !== null) {
       // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
@@ -154,15 +155,27 @@ export class StorageExpoSQLite extends StorageProvider {
       const tables = await this.db.getAllAsync<{ name: string }>(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"
       )
-      if (tables.length) {
+      if (tables.length || requireRegistered) {
         const names = new Set(tables.map(t => t.name))
         const owners = names.has('settings') ? await this.db.getAllAsync<{ storageIdentityKey: string; chain: string }>(
           'SELECT storageIdentityKey, chain FROM settings LIMIT 2'
         ) : []
         if (owners.length !== 1 || owners[0]?.storageIdentityKey !== storageIdentityKey || owners[0]?.chain !== this.chain ||
-            (names.has('users') && await this.db.getFirstAsync(
-              'SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [storageIdentityKey]
-            ))) throw new Error('The saved database belongs to another wallet or network.')
+            !names.has('users') || await this.db.getFirstAsync('PRAGMA foreign_key_check') ||
+            !await recordsHaveOwner(this.db) ||
+            await this.db.getFirstAsync('SELECT 1 FROM users LIMIT 1 OFFSET 1') ||
+            await this.db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [storageIdentityKey])) throw new Error('The saved database belongs to another wallet or network.')
+        // An empty, initialized schema may be opened before its first
+        // provider registration. Never invent an owner for existing records.
+        if (!await this.db.getFirstAsync('SELECT 1 FROM users LIMIT 1')) {
+          if (requireRegistered) throw new Error('The saved wallet owner is missing.')
+          for (const name of names) {
+            if (name === 'settings' || name === 'users') continue
+            if (await this.db.getFirstAsync('SELECT 1 FROM "' + name.replaceAll('"', '""') + '" LIMIT 1')) {
+              throw new Error('The saved wallet records have no owner.')
+            }
+          }
+        }
       }
     }
     // Two connections share this file whenever a transaction is open (see
@@ -216,6 +229,23 @@ export class StorageExpoSQLite extends StorageProvider {
   // ============================================================================
   // Key-value store (for app-level state like SSE lastEventId)
   // ============================================================================
+
+  async hasDidActions(): Promise<boolean> {
+    return !!await this.getDB().getFirstAsync(
+      `SELECT 1 FROM transactions WHERE description LIKE 'Create did:bsv identifier%'
+       OR description = 'Publish did:bsv document' LIMIT 1`
+    )
+  }
+
+  async didAction(field: 'description' | 'reference', value: string) {
+    const rows = await this.getDB().getAllAsync<{ txid: string | null; status: string }>(
+      `SELECT txid, status FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
+    )
+    if (!rows.length) return null
+    if (rows.length === 1 && rows[0]?.txid && /^[0-9a-f]{64}$/.test(rows[0].txid)) return rows[0].txid
+    if (field === 'reference' && rows.length === 1 && rows[0]?.status === 'unsigned') return null
+    throw Object.assign(new Error('Unresolved wallet action'), { name: 'DidHistoryPending' })
+  }
 
   async getKeyValue(key: string): Promise<string | undefined> {
     const db = this.getDB()

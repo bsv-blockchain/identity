@@ -1,3 +1,4 @@
+import { recordsHaveOwner } from './recordOwners';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 import type { Chain } from '../config';
@@ -156,10 +157,10 @@ async function checkOwner(db: Db, identity: string, network: Chain) {
     'SELECT storageIdentityKey, chain FROM settings LIMIT 1'
   );
   if (saved?.chain !== network || saved.storageIdentityKey !== identity) throw new FileMismatch();
-  if (await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'") &&
-      await db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [identity])) {
-    throw new DatabaseConflict();
-  }
+  if (!await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'") ||
+      (await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM users'))?.n !== 1 ||
+      await db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [identity]) ||
+      await db.getFirstAsync('PRAGMA foreign_key_check') || !await recordsHaveOwner(db)) throw new FilesUnreadable();
 }
 
 /** Verify an existing destination before selecting its key. Never initialize,

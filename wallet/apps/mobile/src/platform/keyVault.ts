@@ -273,8 +273,36 @@ export async function requiresHistoryCheck(): Promise<boolean> {
   return vault !== null && !vault.createdHere;
 }
 
+// An independent device-only copy lets a single missing SecureStore
+// entry recover without inferring which wallet to select from a marker.
+// The SQLite decision still controls publication. Neither copy is plaintext.
+const RECOVERY_COPY = 'assert.vault.recoveryCopy';
+async function readCandidate() {
+  const primary = await SecureStore.getItemAsync(CANDIDATE, STORE);
+  const copy = await SecureStore.getItemAsync(RECOVERY_COPY, STORE);
+  if (primary !== null && copy !== null && primary !== copy) {
+    // A verified repair or database promotion can update the primary
+    // before its mirror. The selected operation itself must never change.
+    const selection = (raw: string) => {
+      const c = JSON.parse(raw) as Candidate;
+      return JSON.stringify([c.next.kekId, c.identity, c.network, c.previous, c.purpose, c.priorIdentity, c.different]);
+    };
+    if (selection(primary) !== selection(copy) ||
+        (JSON.parse(copy).existingDatabase && !JSON.parse(primary).existingDatabase)) throw new WalletKeyUnreadable();
+  }
+  return primary ?? copy;
+}
+
+async function saveCandidate(c: Candidate) {
+  const raw = JSON.stringify(c);
+  for (const name of [CANDIDATE, RECOVERY_COPY]) {
+    await SecureStore.setItemAsync(name, raw, STORE);
+    if (await SecureStore.getItemAsync(name, STORE) !== raw) throw new WalletKeyUnreadable();
+  }
+}
+
 export async function candidateId(): Promise<string | null> {
-  const raw = await SecureStore.getItemAsync(CANDIDATE, STORE);
+  const raw = await readCandidate();
   if (raw === null) return null;
   const id = (JSON.parse(raw) as Candidate)?.next?.kekId;
   if (!id || !/^[a-f0-9]{16}$/.test(id)) throw new WalletKeyUnreadable();
@@ -282,7 +310,7 @@ export async function candidateId(): Promise<string | null> {
 }
 
 async function candidate(id: string): Promise<Candidate> {
-  const raw = await SecureStore.getItemAsync(CANDIDATE, STORE);
+  const raw = await readCandidate();
   const c: Candidate | null = raw === null ? null : JSON.parse(raw);
   if (!c || c.next?.v !== 2 || c.next.kekId !== id || !validRef(c.next, id) || c.next.retired ||
       c.next.alias !== 'assert.kek.' + id + (c.originalPolicy ? '.repair' : '') ||
@@ -338,7 +366,7 @@ export function stageRoot(id: string, root: string, identity: string, network: s
     const c: Candidate = { next, previous, identity, network, different, purpose, priorIdentity, existingDatabase };
     // Persist the reference before touching the native alias so a cancelled
     // prompt or a process kill always leaves enough information to clean up.
-    await SecureStore.setItemAsync(CANDIDATE, JSON.stringify(c), STORE);
+    await saveCandidate(c);
     if (await candidateId() !== id) throw new WalletKeyUnreadable();
     await putKek(policy, next.alias, kek, 'Protect your wallet');
   });
@@ -349,7 +377,7 @@ export function stageRoot(id: string, root: string, identity: string, network: s
 export function requireStagedDatabase(id: string) {
   return serial(async () => {
     const c = await candidate(id);
-    await SecureStore.setItemAsync(CANDIDATE, JSON.stringify({ ...c, existingDatabase: true }), STORE);
+    await saveCandidate({ ...c, existingDatabase: true });
     if (!(await candidate(id)).existingDatabase) throw new WalletKeyUnreadable();
   });
 }
@@ -364,7 +392,7 @@ export function repairStage(id: string, root: string, allowDegraded: boolean) {
     c.originalPolicy ??= c.next.policy;
     c.next = { ...c.next, policy, alias: 'assert.kek.' + id + '.repair',
       envelope: sealSecret(kek, id, 'rootKey', root) };
-    await SecureStore.setItemAsync(CANDIDATE, JSON.stringify(c), STORE);
+    await saveCandidate(c);
     await putKek(policy, c.next.alias, kek, 'Repair this wallet');
   });
 }
@@ -443,6 +471,7 @@ export function clearStage(id: string, discard: boolean) {
       await deleteKek(c.next);
       if (c.originalPolicy) await deleteKek({ alias: 'assert.kek.' + id, policy: c.originalPolicy });
     } else if (await activeGeneration() !== id) throw new WalletKeyUnreadable();
+    await deleteVerified(RECOVERY_COPY, STORE);
     await deleteVerified(CANDIDATE, STORE);
   });
 }

@@ -1,4 +1,4 @@
-import type { InternalizeActionArgs, WalletInterface } from '@bsv/sdk';
+import { LockingScript, Transaction, type InternalizeActionArgs, type WalletInterface } from '@bsv/sdk';
 import type { SponsorPayment } from 'identity-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,15 +36,20 @@ const {
   isInsufficientFunds,
   settlePendingQuietly,
   settleSponsorPayment,
-  takeDroppedNotice,
 } = await import('./sponsorPayment');
 const { certificateStep, createDidAfterSettle, didFailure, verifyStep } = await import('./steps');
 const { CERT_CONNECTION, CERT_REFUSED, NO_FUNDS } = await import('./steps');
 const { CertifierUnreachable } = await import('identity-core');
 const KEY = 'assert.pendingSponsorPayment';
 
+function fixtureTx(satoshis: number) {
+  const tx = new Transaction();
+  tx.addOutput({ lockingScript: LockingScript.fromHex('51'), satoshis });
+  return tx.toAtomicBEEF();
+}
+
 const PAYMENT: SponsorPayment = {
-  tx: [1, 2, 3],
+  tx: fixtureTx(1000),
   derivationPrefix: 'cHJl',
   derivationSuffix: 'c3Vm',
   senderIdentityKey: '02' + '11'.repeat(32),
@@ -58,7 +63,6 @@ function wallet(impl: () => Promise<unknown> = async () => ({ accepted: true }))
 
 beforeEach(() => {
   h.store.clear();
-  takeDroppedNotice();
   newSession();
 });
 
@@ -125,18 +129,18 @@ describe('sponsor payment hand-off', () => {
     await holdSponsorPayment(PAYMENT);
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
-    const first = wallet(() => waiting);
+    const first = wallet(async () => { await waiting; return { accepted: true }; });
     const earlier = settleSponsorPayment(first.w);
     await vi.waitFor(() => expect(first.internalizeAction).toHaveBeenCalledOnce());
-    await holdSponsorPayment({ ...PAYMENT, tx: [4] });
+    await holdSponsorPayment({ ...PAYMENT, tx: fixtureTx(1001) });
     const second = failing();
     const later = settleSponsorPayment(second.w);
     await vi.waitFor(() => expect(second.internalizeAction).toHaveBeenCalledOnce());
     release();
     await earlier;
     await expect(later).rejects.toThrow();
-    expect(second.internalizeAction.mock.calls[0]![0].tx).toEqual([4]);
-    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject({ tx: [4], attempts: 1 });
+    expect(second.internalizeAction.mock.calls[0]![0].tx).toEqual(fixtureTx(1001));
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject({ tx: fixtureTx(1001), attempts: 1 });
   });
 
   it('two concurrent entries (double effect run) internalize once', async () => {
@@ -169,20 +173,24 @@ describe('poisoned pending records', () => {
     expect(h.store.has(KEY)).toBe(false);
   });
 
-  it('counts one failed attempt per app session and drops the record after 3 sessions, raising the notice once', async () => {
+  it('counts one failed attempt per app session and pauses automatic retries after three sessions', async () => {
     await holdSponsorPayment(PAYMENT);
     const { w } = failing();
     for (let i = 1; i <= 2; i++) {
       if (i > 1) newSession();
       await expect(settleSponsorPayment(w)).rejects.toThrow();
       expect(JSON.parse(h.store.get(KEY)!).attempts).toBe(i);
-      expect(takeDroppedNotice()).toBe(false);
     }
     newSession();
     await expect(settleSponsorPayment(w)).rejects.toThrow();
+    expect(JSON.parse(h.store.get(KEY)!).attempts).toBe(3);
+    newSession();
+    const retry = wallet();
+    await settlePendingQuietly(retry.w);
+    expect(retry.internalizeAction).not.toHaveBeenCalled();
+    await settleSponsorPayment(retry.w);
+    expect(retry.internalizeAction).toHaveBeenCalledTimes(1);
     expect(h.store.has(KEY)).toBe(false);
-    expect(takeDroppedNotice()).toBe(true);
-    expect(takeDroppedNotice()).toBe(false);
   });
 
   it('five failed settles in one session count one attempt and keep the record', async () => {
@@ -190,15 +198,12 @@ describe('poisoned pending records', () => {
     const { w } = failing();
     for (let i = 0; i < 5; i++) await settlePendingQuietly(w);
     expect(JSON.parse(h.store.get(KEY)!).attempts).toBe(1);
-    expect(takeDroppedNotice()).toBe(false);
   });
 
   it('keeps the existing payment and its retry count when another arrives', async () => {
     await holdSponsorPayment(PAYMENT);
     await settlePendingQuietly(failing().w);
-    expect(takeDroppedNotice()).toBe(false);
     await holdSponsorPayment({ ...PAYMENT, derivationSuffix: 'bmV3' });
-    expect(takeDroppedNotice()).toBe(false);
     expect(JSON.parse(h.store.get(KEY)!)).toMatchObject([
       { derivationSuffix: PAYMENT.derivationSuffix, attempts: 1 },
       { derivationSuffix: 'bmV3', attempts: 0 },
@@ -209,12 +214,10 @@ describe('poisoned pending records', () => {
     h.store.set(KEY, '{oops');
     await holdSponsorPayment(PAYMENT);
     await holdSponsorPayment(PAYMENT);
-    expect(takeDroppedNotice()).toBe(false);
     expect(JSON.parse(h.store.get(KEY)!)).toMatchObject(PAYMENT);
     h.store.clear();
     h.store.set(KEY, '{oops');
     await holdSponsorPayment(PAYMENT);
-    expect(takeDroppedNotice()).toBe(false);
   });
 
   it('settlePendingQuietly never throws', async () => {
@@ -242,6 +245,57 @@ describe('createDidAfterSettle (did screen)', () => {
 
 describe('verifyStep (verifying screen)', () => {
   const ok = (payment: SponsorPayment | null) => vi.fn(async () => ({ ok: true as const, payment }));
+
+  it('fails before sending with another network’s queue', async () => {
+    h.store.set(KEY, JSON.stringify({ ...PAYMENT, network: 'main' }));
+    const verify = ok(PAYMENT);
+    await expect(verifyStep(wallet().w, { sponsored: null, verify, onVerified: vi.fn() })).rejects.toThrow('network');
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('requests the receipt again after a silent local write failure', async () => {
+    const { sealedSet } = await import('../platform/keyVault');
+    vi.mocked(sealedSet).mockResolvedValueOnce(undefined);
+    const { w, internalizeAction } = wallet();
+    const verify = ok(PAYMENT);
+    const onVerified = vi.fn();
+    const attempt = () => verifyStep(w, { sponsored: null, verify, onVerified });
+    await expect(attempt()).rejects.toMatchObject({ name: 'SponsorSaveFailed' });
+    expect(onVerified).not.toHaveBeenCalled();
+    expect(internalizeAction).not.toHaveBeenCalled();
+    await expect(attempt()).resolves.toEqual({ ok: true });
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(internalizeAction).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a malformed remittance before reporting sponsorship', async () => {
+    const onVerified = vi.fn();
+    await expect(verifyStep(wallet().w, { sponsored: null, verify: ok({ ...PAYMENT, tx: [] }), onVerified }))
+      .rejects.toMatchObject({ name: 'SponsorSaveFailed' });
+    expect(onVerified).not.toHaveBeenCalled();
+  });
+
+  it('checks the actual transaction output before holding it', async () => {
+    await expect(holdSponsorPayment({ ...PAYMENT, outputIndex: 1 })).rejects.toThrow();
+    await expect(holdSponsorPayment({ ...PAYMENT, tx: [1, 2, 3] })).rejects.toThrow();
+    expect(h.store.size).toBe(0);
+  });
+
+  it('retains the payment until the wallet acknowledges it', async () => {
+    await holdSponsorPayment(PAYMENT);
+    await expect(settleSponsorPayment(wallet(async () => ({ accepted: false })).w)).rejects.toThrow();
+    expect(h.store.has(KEY)).toBe(true);
+  });
+
+  it('keeps an older failure independent of the current payment', async () => {
+    await holdSponsorPayment(PAYMENT);
+    const { w, internalizeAction } = wallet();
+    internalizeAction.mockRejectedValueOnce(new Error('old'));
+    const verify = ok({ ...PAYMENT, tx: fixtureTx(1001) });
+    expect(await verifyStep(w, { sponsored: null, verify, onVerified: vi.fn() })).toEqual({ ok: true });
+    expect(internalizeAction).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(h.store.get(KEY)!)).toMatchObject({ ...PAYMENT, attempts: 1 });
+  });
 
   it('settles the payment from this verify before reporting success', async () => {
     const { w, internalizeAction } = wallet();

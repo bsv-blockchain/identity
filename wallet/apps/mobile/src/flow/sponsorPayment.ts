@@ -1,20 +1,12 @@
-import type { WalletInterface } from '@bsv/sdk';
+import { Hash, Transaction, Utils, type WalletInterface } from '@bsv/sdk';
 import { acceptSponsorPayment, type SponsorPayment } from 'identity-core';
 import { chain } from '../config';
 import { sealedDelete, sealedGet, sealedSet } from '../platform/keyVault';
 
-/**
- * The certifier pays once per key and per passport, to a random BRC-29 derivation:
- * a payment lost between /verify and internalizeAction is gone for good. So it is
- * written to the keychain first (payment fields plus an attempt count, no passport
- * data) and cleared once the wallet holds it. A record that cannot be parsed is
- * deleted; one that fails in MAX_ATTEMPTS separate app sessions is dropped with a
- * home notice, so a bad record can never block the flow for good (R22).
- */
+// Keep valid remittances until acceptance. After three failed sessions
+// background settlement pauses, but the holder can still retry from Home.
 const MAX_ATTEMPTS = 3;
 
-let dropped = false;
-/** R22: a failed internalize counts at most once per app session (reset only by a cold start). */
 const countedThisSession = new Set<string>();
 const settling = new Map<string, Promise<void>>();
 let updates = Promise.resolve();
@@ -36,7 +28,7 @@ function record(p: SponsorPayment, attempts: number) {
 }
 
 function paymentKey(p: SponsorPayment) {
-  return JSON.stringify(record(p, 0));
+  return Utils.toHex(Hash.sha256(JSON.stringify(record(p, 0))));
 }
 
 function parse(value: unknown): PendingRecord | null {
@@ -50,9 +42,9 @@ function parse(value: unknown): PendingRecord | null {
     Array.isArray(r.tx) &&
     r.tx.length > 0 &&
     r.tx.every(b => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 255) &&
-    typeof r.derivationPrefix === 'string' &&
-    typeof r.derivationSuffix === 'string' &&
-    typeof r.senderIdentityKey === 'string' &&
+    typeof r.derivationPrefix === 'string' && r.derivationPrefix.length > 0 &&
+    typeof r.derivationSuffix === 'string' && r.derivationSuffix.length > 0 &&
+    typeof r.senderIdentityKey === 'string' && /^0[23][a-f0-9]{64}$/i.test(r.senderIdentityKey) &&
     Number.isInteger(r.outputIndex) &&
     (r.outputIndex as number) >= 0;
   if (!ok) return null;
@@ -74,14 +66,20 @@ async function saveQueue(queue: PendingRecord[]) {
   if (!queue.length) return sealedDelete('pendingSponsor');
   const records = queue.map(p => record(p, p.attempts));
   // Keep the existing single-payment representation for older installations.
-  await sealedSet('pendingSponsor', JSON.stringify(records.length === 1 ? records[0] : records));
+  const value = JSON.stringify(records.length === 1 ? records[0] : records);
+  await sealedSet('pendingSponsor', value);
+  if (await sealedGet('pendingSponsor') !== value) throw new Error('Payment could not be saved.');
 }
 
-export function holdSponsorPayment(p: SponsorPayment): Promise<void> {
+export function holdSponsorPayment(p: SponsorPayment): Promise<string> {
   return update(async () => {
     const queue = await readQueue();
-    if (queue.some(item => paymentKey(item) === paymentKey(p))) return;
-    await saveQueue([...queue, record(p, 0)]);
+    if (!parse(p) || !Transaction.fromAtomicBEEF(p.tx).outputs[p.outputIndex]?.satoshis) {
+      throw new Error('Invalid sponsorship payment.');
+    }
+    const key = paymentKey(p);
+    if (!queue.some(item => paymentKey(item) === key)) await saveQueue([...queue, record(p, 0)]);
+    return key;
   });
 }
 
@@ -101,23 +99,15 @@ export async function hasPendingSponsorPayment(): Promise<boolean> {
   return update(async () => (await readQueue()).length > 0);
 }
 
-/** True once after a pending payment was given up on; home shows a notice. */
-export function takeDroppedNotice(): boolean {
-  const d = dropped;
-  dropped = false;
-  return d;
-}
-
 async function acknowledge(key: string, failed: boolean) {
   return update(async () => {
     const queue = await readQueue();
     const index = queue.findIndex(p => paymentKey(p) === key);
     if (index < 0 || (failed && countedThisSession.has(key))) return;
-    const remove = !failed || ++queue[index]!.attempts >= MAX_ATTEMPTS;
-    if (remove) queue.splice(index, 1);
+    if (failed) queue[index]!.attempts++;
+    else queue.splice(index, 1);
     await saveQueue(queue);
-    if (failed && remove) dropped = true;
-    if (remove) countedThisSession.delete(key);
+    if (!failed) countedThisSession.delete(key);
     else countedThisSession.add(key);
   });
 }
@@ -135,8 +125,10 @@ async function settleOne(wallet: WalletInterface, rec: PendingRecord, key: strin
 }
 
 /** Join only work on the same payment. A late reply cannot erase a newer one. */
-export async function settleSponsorPayment(wallet: WalletInterface): Promise<void> {
-  const runs = await update(async () => (await readQueue()).map(rec => {
+export async function settleSponsorPayment(wallet: WalletInterface, target?: string, automatic = false): Promise<void> {
+  const runs = await update(async () => (await readQueue()).filter(rec =>
+    (!automatic || rec.attempts < MAX_ATTEMPTS) && (target === undefined || paymentKey(rec) === target)
+  ).map(rec => {
     const key = paymentKey(rec);
     const existing = settling.get(key);
     if (existing) return existing;
@@ -151,9 +143,9 @@ export async function settleSponsorPayment(wallet: WalletInterface): Promise<voi
 /** Best effort: for a record left from earlier, which must never block the flow. */
 export async function settlePendingQuietly(wallet: WalletInterface): Promise<void> {
   try {
-    await settleSponsorPayment(wallet);
+    await settleSponsorPayment(wallet, undefined, true);
   } catch {
-    // kept for a later attempt, or dropped after MAX_ATTEMPTS
+    // Retained for manual retry.
   }
 }
 
@@ -161,7 +153,6 @@ export async function settlePendingQuietly(wallet: WalletInterface): Promise<voi
 export function resetSponsorSession(): void {
   if (active || settling.size) throw new Error('A wallet payment is still in progress. Try again.');
   countedThisSession.clear();
-  dropped = false;
 }
 
 /** Test-only: what a cold start does to the session state. */

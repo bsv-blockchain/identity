@@ -27,6 +27,10 @@ export function walletDatabaseFiles(chain: Chain, names: string[]): string[] {
   return names.filter((n) => re.test(n));
 }
 
+export function hasDatabaseFile(name: string, deps: WalletFileDeps = nativeDeps()): boolean {
+  return deps.list().includes(name);
+}
+
 export function hasWalletDatabase(chain: Chain, deps: WalletFileDeps = nativeDeps()): boolean {
   return walletDatabaseFiles(chain, deps.list()).length > 0;
 }

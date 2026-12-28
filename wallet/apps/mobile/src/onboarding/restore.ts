@@ -32,6 +32,8 @@ export function unlockMessage(error: unknown): string {
     case 'DatabaseConflict': return 'This phone has two wallet databases. Both have been kept. Don’t erase the app. Use another trusted phone to restore your key.';
     case 'FileMismatch': return 'The saved records belong to another wallet or network. Try another backup. Your files haven’t changed.';
     case 'WalletBusy': return 'A wallet operation is still finishing. Wait a moment and retry.';
+    case 'CheckRunning': return 'A previous check is still finishing. Wait a moment, then try again.';
+    case 'RecordsMissing': return 'Your wallet key is here but its records are missing. Keep Assert installed. Use recovery help to check your backup and review your options.';
     case 'RecoveryPending': return 'Setup was interrupted. Reopen Assert to check which wallet is ready.';
     default: return 'Couldn’t verify this wallet. Keep the app installed and try again.';
   }

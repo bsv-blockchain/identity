@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { P2PKH, PublicKey, Random, Utils, type WalletInterface } from '@bsv/sdk'
 import { log } from './log'
 
@@ -21,46 +24,98 @@ export type Payment = {
 
 const DAY_MS = 86_400_000
 
+function index(kind: string, value: string) {
+  return createHash('sha256').update(kind).update('\0').update(value).digest('hex')
+}
+
+type Entry = { key: string; sod: string; day: number } | { pair: string; payment: Payment }
+
 /**
- * Pays SPONSOR_SATS once per identity key and once per SOD (SHA-256 of the SOD bytes) per process,
- * at most DAILY_CAP_SATS per UTC day, from the server wallet's default change.
- * Reservations are in memory only and are kept even when the payment fails: a failed createAction
- * may still have broadcast, so a retry must not pay again. Never throws: any failure means no payment.
+ * Single-writer ledger. Reserve before calling the wallet. A missing receipt
+ * can mean a broadcast succeeded, so never retry the spend. Only return a
+ * saved remittance after /verify reauthenticates the same holder and SOD.
  */
 export class Sponsor {
-  private readonly paidKeys = new Set<string>()
-  private readonly paidSods = new Set<string>()
-  private day = -1
-  private spentToday = 0
+  private readonly keys = new Set<string>()
+  private readonly sods = new Set<string>()
+  private readonly days = new Map<number, number>()
+  private readonly receipts = new Map<string, Payment | null>()
+  private readonly pending = new Map<string, Promise<Payment | null>>()
+  private unavailable = false
 
   constructor(
     private readonly wallet: WalletInterface,
-    private readonly now: () => number = Date.now
-  ) {}
+    private readonly now: () => number = Date.now,
+    private readonly path?: string
+  ) {
+    if (!path) return
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    if (!existsSync(path)) return
+    const lines = readFileSync(path, 'utf8').split('\n')
+    if (lines.pop() !== '') throw new Error('Incomplete sponsorship ledger')
+    for (const line of lines) this.apply(JSON.parse(line))
+  }
+
+  private apply(entry: Entry) {
+    const invalid = new Error('Invalid sponsorship ledger')
+    if ('payment' in entry) {
+      const p = entry.payment
+      if (this.receipts.get(entry.pair) !== null || !Array.isArray(p?.tx) || !p.tx.length ||
+          !p.tx.every(b => Number.isInteger(b) && b >= 0 && b <= 255) || p.outputIndex !== 0 ||
+          !p.derivationPrefix || !p.derivationSuffix || !p.senderIdentityKey) throw invalid
+      this.receipts.set(entry.pair, p)
+    } else {
+      const { key, sod, day } = entry
+      if (![key, sod].every(v => /^[0-9a-f]{64}$/.test(v)) || !Number.isSafeInteger(day) ||
+          this.keys.has(key) || this.sods.has(sod)) throw invalid
+      this.keys.add(key)
+      this.sods.add(sod)
+      this.receipts.set(key + sod, null)
+      this.days.set(day, (this.days.get(day) ?? 0) + SPONSOR_SATS)
+    }
+  }
+
+  private append(entry: Entry) {
+    try {
+      if (this.path) {
+        const fd = openSync(this.path, 'a', 0o600)
+        try {
+          writeFileSync(fd, JSON.stringify(entry) + '\n')
+          fsyncSync(fd)
+        } finally { closeSync(fd) }
+      }
+      this.apply(entry)
+    } catch (error) {
+      this.unavailable = true
+      throw error
+    }
+  }
 
   async pay(identityKey: string, sodDigest: string): Promise<Payment | null> {
-    const today = Math.floor(this.now() / DAY_MS)
-    if (today !== this.day) {
-      this.day = today
-      this.spentToday = 0
-    }
-    if (this.paidKeys.has(identityKey) || this.paidSods.has(sodDigest)) return null
-    if (this.spentToday + SPONSOR_SATS > DAILY_CAP_SATS) {
-      log.info('sponsor.cap-reached', { identityKey })
+    const day = Math.floor(this.now() / DAY_MS)
+    const key = index('holder', identityKey)
+    const sod = index('document', sodDigest)
+    const pair = key + sod
+    const running = this.pending.get(pair)
+    if (running) return running
+    if (this.keys.has(key) || this.sods.has(sod)) return this.receipts.get(pair) ?? null
+    if (this.unavailable || (this.days.get(day) ?? 0) + SPONSOR_SATS > DAILY_CAP_SATS) return null
+    try {
+      this.append({ key, sod, day })
+    } catch {
+      log.info('sponsor.ledger-unavailable', {})
       return null
     }
-    // Reserve synchronously so concurrent calls cannot double-pay. Never released.
-    this.paidKeys.add(identityKey)
-    this.paidSods.add(sodDigest)
-    this.spentToday += SPONSOR_SATS
-    try {
-      const payment = await this.send(identityKey)
+    const result = this.send(identityKey).then(payment => {
+      this.append({ pair, payment })
       log.info('sponsor.paid', { identityKey })
       return payment
-    } catch {
+    }).catch(() => {
       log.info('sponsor.failed', { identityKey })
       return null
-    }
+    }).finally(() => this.pending.delete(pair))
+    this.pending.set(pair, result)
+    return result
   }
 
   private async send(holder: string): Promise<Payment> {
@@ -84,7 +139,7 @@ export class Sponsor {
       ],
       options: { randomizeOutputs: false, acceptDelayedBroadcast: false }
     })
-    if (!tx) throw new Error('no transaction')
+    if (!tx?.length) throw new Error('no transaction')
     return { tx: Array.from(tx), derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex: 0 }
   }
 }

@@ -34,7 +34,7 @@ async function main(): Promise<void> {
 
   const claims = new ClaimsStore()
   claims.start()
-  const sponsor = new Sponsor(wallet)
+  const sponsor = new Sponsor(wallet, Date.now, resolve('data', `sponsorship-${chain}-${publicKey}.jsonl`))
 
   const app = buildApp({ wallet, sponsor, claims, cscas, issuedPath: resolve('data/issued.jsonl') })
 

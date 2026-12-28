@@ -128,6 +128,51 @@ describe('openLocalStorage', () => {
     expect(fields).toMatchObject({ paResult: 'self-signed', tier: '0', nationality: 'UTO' });
   });
 
+  it('finds an interrupted local issuance and refuses ambiguous matches', async () => {
+    const db = nodeSqliteDatabase();
+    const id = new KeyDeriver(PrivateKey.fromRandom()).identityKey;
+    const local = await openLocalStorage('test', id, new Services('test'), DB_KEY, onDatabase(db));
+    await new WalletStorageManager(id).addWalletStorageProvider(local);
+    const description = 'Create did:bsv identifier 123';
+    const txid = 'ab'.repeat(32);
+    expect(await local.hasDidActions()).toBe(false);
+    const insert = (ref: string) => db.runAsync(
+      `INSERT INTO transactions(created_at,updated_at,userId,status,reference,description,txid)
+       SELECT '2026-01-01','2026-01-01',userId,'nosend',?,?,? FROM users`, [ref, description, txid]
+    );
+    await insert('first');
+    expect(await local.hasDidActions()).toBe(true);
+    expect(await local.didAction('description', description)).toBe(txid);
+    expect(await local.didAction('reference', 'first')).toBe(txid);
+    await insert('second');
+    await expect(local.didAction('description', description)).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await local.destroy();
+  });
+
+  it('refuses to register a new owner over disconnected certificates', async () => {
+    const db = nodeSqliteDatabase();
+    const key = PrivateKey.fromRandom();
+    const wallet = await walletOn(db, key);
+    await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(READ, await localDid(wallet)));
+    await db.execAsync('PRAGMA foreign_keys=OFF; DELETE FROM users');
+    expect(await db.getFirstAsync('PRAGMA foreign_key_check')).toBeTruthy();
+    await expect(walletOn(db, key)).rejects.toThrow();
+  });
+
+  it('checks owner references even on a table without declared foreign keys', async () => {
+    const db = nodeSqliteDatabase();
+    const key = PrivateKey.fromRandom();
+    await walletOn(db, key);
+    await db.execAsync('CREATE TABLE legacy(userId INTEGER); INSERT INTO legacy VALUES (999)');
+    await expect(walletOn(db, key)).rejects.toThrow();
+  });
+
+  it('refuses a truncated file where a registered wallet is expected', async () => {
+    const id = new KeyDeriver(PrivateKey.fromRandom()).identityKey;
+    await expect(openLocalStorage('test', id, new Services('test'), DB_KEY, onDatabase(nodeSqliteDatabase()),
+      true, walletDatabaseName('test', id), true)).rejects.toThrow();
+  });
+
   it('keeps the certificate when the wallet is opened again on the same database', async () => {
     const db = nodeSqliteDatabase();
     const key = PrivateKey.fromRandom();

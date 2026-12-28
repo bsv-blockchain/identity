@@ -96,7 +96,7 @@ export async function verifyPassport(authFetch: AuthFetchLike, url: string, read
 
 /** Accept the certifier's sponsorship into the holder wallet (BRC-29 `wallet payment`). */
 export async function acceptSponsorPayment(wallet: WalletInterface, payment: SponsorPayment): Promise<void> {
-  await wallet.internalizeAction({
+  const result = await wallet.internalizeAction({
     tx: payment.tx,
     outputs: [{
       outputIndex: payment.outputIndex,
@@ -109,6 +109,7 @@ export async function acceptSponsorPayment(wallet: WalletInterface, payment: Spo
     }],
     description: 'DID sponsorship'
   })
+  if (result?.accepted !== true) throw new Error('Wallet did not acknowledge the sponsorship payment')
 }
 
 /** BRC-53 issuance of the tier-1 passport certificate; `claims` go to the certifier as the fields, unchanged. */

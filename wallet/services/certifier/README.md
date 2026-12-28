@@ -15,10 +15,10 @@ Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-ver
   - ok: stores the claims in memory for 10 minutes under the caller's identity key and returns
     `{ ok: true, payment }`. `payment` is a BRC-29 payment of 1000 sats to the caller
     (`{ tx: AtomicBEEF, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex: 0 }`,
-    ready for `internalizeAction` with protocol `wallet payment`), or `null` when this process has
-    already paid (or attempted to pay) the caller's identity key or the same SOD (SHA-256 of the SOD
-    bytes, held in memory only), the daily cap (50 000 sats per UTC day) is reached, or the wallet
-    could not pay. A failed payment is not retried for that key or SOD.
+    ready for `internalizeAction` with protocol `wallet payment`). A repeat request from the same
+    authenticated holder for the same verified SOD returns the saved remittance. A different
+    holder or SOD sharing a reservation receives no payment. The daily limit is 50,000 sats UTC.
+    If no receipt is available or the limit has been reached, `payment` is null.
   - failure: HTTP 422 `{ ok: false, reason }`, reason one of `sod-unparseable`, `signature-invalid`,
     `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `document-expired`,
     `claims-mismatch`.
@@ -39,8 +39,22 @@ identity key (the certificate subject), not to the DID.
 ## Privacy
 
 No request body, MRZ, SOD or claim value is logged, persisted or echoed in errors. Logs carry only an
-event name and the identity key / serial / DID. The only file written is `data/issued.jsonl`
+event name and the identity key / serial / DID. The issuance record lives in `data/issued.jsonl`
 (`{ serialNumber, holderDid }` per line).
+
+### Sponsorship storage
+
+Run a single certifier writer per funding wallet and network with a private, persistent data
+directory. The append-only `data/sponsorship-<chain>-<publicKey>.jsonl` file stores hashed holder
+and document identifiers, the UTC reservation day and the payment transaction and remittance.
+Treat these linked records as sensitive. Restrict access, protect backups and review retention
+before deployment. Deleting, rolling back or splitting the ledger can allow duplicate payments.
+Earlier in-memory reservations cannot be recovered automatically.
+
+A reservation is flushed before the wallet call. A saved receipt can be replayed after restart.
+A reservation with no receipt could be a completed spend. Investigate against the funding wallet
+before attempting any remediation. A malformed ledger stops startup. A write failure suspends
+new payments in that process. Never discard the ledger to restart sponsorship.
 
 ## Run
 

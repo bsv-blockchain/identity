@@ -1,6 +1,6 @@
 import { WordTimeout } from '@/backup/WordTimeout';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { START, answer, buildQuiz, type CheckState } from '@/backup/quiz';
@@ -25,7 +25,17 @@ export default function Check() {
   const [state, setState] = useState<CheckState>(START);
   const [busy, setBusy] = useState(false);
   const still = useReducedMotion();
-  const session = usePrivateScreen(() => setQuiz(null));
+  const revision = useRef(0);
+  const expire = () => {
+    revision.current++;
+    setQuiz(null);
+  };
+  const session = usePrivateScreen(expire);
+  const request = () => {
+    const current = revision.current;
+    const focused = session();
+    return () => focused() && current === revision.current;
+  };
 
   if (quiz === null) {
     return (
@@ -45,7 +55,7 @@ export default function Check() {
 
   /** A new check: other positions, other decoys, from the first question. */
   const retry = async () => {
-    const active = session();
+    const active = request();
     setBusy(true);
     setError(undefined);
     try {
@@ -62,7 +72,7 @@ export default function Check() {
   };
 
   const save = async () => {
-    const active = session();
+    const active = request();
     setBusy(true);
     setError(undefined);
     try {
@@ -107,7 +117,7 @@ export default function Check() {
         ))}
       </View>
       {error && <Text accessibilityRole="alert" className="text-body text-destructive">{error}</Text>}
-      <WordTimeout key={step} hide={() => setQuiz(null)} />
+      <WordTimeout key={step} hide={expire} />
       <Animated.View key={`${step}-${q.index}`} entering={still ? undefined : FadeIn.duration(220)} className="gap-3">
         <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-title text-foreground">
           Which is word #{q.index + 1}?

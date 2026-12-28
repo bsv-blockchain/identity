@@ -16,18 +16,27 @@ import {
  */
 export async function verifyStep(
   wallet: WalletInterface,
-  opts: { sponsored: boolean | null; verify: () => Promise<VerifyResult>; onVerified: (sponsored: boolean) => void }
+  opts: { sponsored: boolean | null; paymentKey?: string; onPayment?: (key: string) => void; verify: () => Promise<VerifyResult>; onVerified: (sponsored: boolean) => void }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   let sponsored = opts.sponsored;
+  let key = opts.paymentKey;
   if (sponsored === null) {
+    await hasPendingSponsorPayment(); // Refuse an unreadable or incompatible queue before /verify.
     await settlePendingQuietly(wallet);
     const r = await opts.verify();
     if (!r.ok) return r;
-    if (r.payment !== null) await holdSponsorPayment(r.payment);
+    if (r.payment !== null) {
+      try {
+        key = await holdSponsorPayment(r.payment);
+        opts.onPayment?.(key);
+      } catch {
+        throw Object.assign(new Error('Couldn’t save the sponsorship. Retry to request the same payment.'), { name: 'SponsorSaveFailed' });
+      }
+    }
     sponsored = r.payment !== null;
     opts.onVerified(sponsored);
   }
-  if (sponsored) await settleSponsorPayment(wallet);
+  if (sponsored) await settleSponsorPayment(wallet, key);
   return { ok: true };
 }
 
@@ -43,6 +52,9 @@ const DID_RETRY = "We couldn't create your DID. Your progress is saved, so tryin
 
 /** DID screen error. No funds is final unless a sponsorship is still pending in the keychain (a retry settles it first). */
 export async function didFailure(e: unknown, sponsored: boolean | null): Promise<{ title: string; retry: boolean }> {
+  if (e instanceof Error && e.name === 'DidHistoryPending') {
+    return { title: 'We found an unfinished digital ID. Keep this phone and check its wallet records before trying again.', retry: true };
+  }
   if (e instanceof Error && e.name === 'DidSendPending') {
     return { title: 'The wallet hasn’t confirmed submission yet. Retry to send the same signed transaction.', retry: true };
   }

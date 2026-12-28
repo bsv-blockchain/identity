@@ -47,8 +47,9 @@ vi.mock('expo-sqlite', () => ({
     fixture.events.push('open');
     return {
       execAsync: async () => {},
+      getAllAsync: async () => [],
       getFirstAsync: async (sql: string) => {
-        if (sql.includes('identityKey IS NOT')) return null;
+        if (sql.includes('foreign_key_check') || sql.includes('identityKey IS NOT')) return null;
         if (sql.includes('cipher_version')) return { cipher_version: '4' };
         if (sql.includes('quick_check')) return { quick_check: 'ok' };
         if (sql.includes('count(*)')) return { n: 1 };

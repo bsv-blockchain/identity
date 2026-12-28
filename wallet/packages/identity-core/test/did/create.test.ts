@@ -161,11 +161,61 @@ async function keys(w: FakeWallet): Promise<{ s: PublicKey; c: PublicKey }> {
 }
 
 describe('createDid', () => {
+  it('reconciles an action whose reply arrived before a failed save', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    const create = vi.spyOn(w, 'createAction')
+    store.save = async s => {
+      if (s.stage === 'issuance-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    store.save = save
+    const action = await create.mock.results[0]!.value
+    const recoverIssuance = vi.fn(async () => ({ tx: action.tx!, txid: action.txid! }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverIssuance }))
+    expect(recoverIssuance).toHaveBeenCalledWith(create.mock.calls[0]![0].description)
+    expect(result.issuanceTxid).toBe(action.txid)
+    expect(w.issuanceCreates).toBe(1)
+  })
+
+  it('resumes an intent with no action only after the provider confirms absence', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    store.crashAfter = 'issuance-pending'
+    await expect(createDid(w.asWallet, store)).rejects.toThrow()
+    expect(w.issuanceCreates).toBe(0)
+    await createDid(w.asWallet, Object.assign(store, { recoverIssuance: async () => null }))
+    expect(w.issuanceCreates).toBe(1)
+  })
+
+  it('reuses a document already signed when the next save failed', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    const sign = vi.spyOn(w, 'signAction')
+    store.save = async s => {
+      if (s.stage === 'document-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    store.save = save
+    const signed = await sign.mock.results[0]!.value
+    const signedDocument = vi.fn(async () => signed.txid!)
+    const result = await createDid(w.asWallet, Object.assign(store, { signedDocument }))
+    expect(signedDocument).toHaveBeenCalledWith(sign.mock.calls[0]![0].reference)
+    expect(result.documentTxid).toBe(signed.txid)
+    expect(w.documentCreates).toBe(1)
+    expect(sign).toHaveBeenCalledOnce()
+  })
+
   it('happy path saves states in order', async () => {
     const w = new FakeWallet(ROOT)
     const store = new MemStore()
     const r = await createDid(w.asWallet, store)
-    expect(store.history).toEqual(['issuance-signed', 'issuance-sent', 'document-pending', 'document-signed', 'done'])
+    expect(store.history).toEqual(['issuance-pending', 'issuance-signed', 'issuance-sent', 'document-pending', 'document-signed', 'done'])
     expect(r.did).toBe('did:bsv:' + r.issuanceTxid)
     expect(store.state).toEqual({ stage: 'done', ...r })
     expect(w.sendWithCalls).toEqual([[r.issuanceTxid], [r.documentTxid]])

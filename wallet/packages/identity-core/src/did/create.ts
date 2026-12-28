@@ -1,4 +1,4 @@
-import { PublicKey, Transaction } from '@bsv/sdk'
+import { PublicKey, Random, Transaction, Utils } from '@bsv/sdk'
 import type { LockingScript, WalletInterface } from '@bsv/sdk'
 import { DID_CONTROLLER_KEY_ID, DID_OUTPUT_SATS, DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID } from './constants'
 import { didFromTxid, documentLockingScript, issuanceLockingScript } from './scripts'
@@ -6,6 +6,7 @@ import { buildDidDocument } from './document'
 import { multisigUnlock, spendSighash } from './sign'
 
 export type DidCreationState =
+  | { stage: 'issuance-pending'; description: string }
   | { stage: 'issuance-signed'; issuanceTxid: string; issuanceBeef: number[] }
   | { stage: 'issuance-sent'; issuanceTxid: string; issuanceBeef: number[] }
   | { stage: 'document-pending'; issuanceTxid: string; issuanceBeef: number[]; reference: string }
@@ -15,6 +16,9 @@ export type DidCreationState =
 export interface DidStore {
   load(): Promise<DidCreationState | null>
   save(s: DidCreationState): Promise<void>
+  /** null means the local provider positively established that no action survives. */
+  recoverIssuance?(description: string): Promise<{ txid: string; tx: number[] } | null>
+  signedDocument?(reference: string): Promise<string | null>
 }
 
 /** OP_0 + 2 x (1-byte push + up to 72-byte DER + sighash byte). */
@@ -72,9 +76,18 @@ export async function createDid(
   const controllerPub = await didKey(wallet, DID_CONTROLLER_KEY_ID)
   const issuanceLock = issuanceLockingScript(subjectPub, controllerPub)
 
+  const fresh = state === null
   if (state === null) {
-    const res = await wallet.createAction({
-      description: 'Create did:bsv identifier',
+    state = { stage: 'issuance-pending', description: 'Create did:bsv identifier ' + Utils.toHex(Random(16)) }
+    await store.save(state)
+  }
+  if (state.stage === 'issuance-pending') {
+    if (!fresh && !store.recoverIssuance) {
+      throw Object.assign(new Error('Check the previous issuance action'), { name: 'DidHistoryPending' })
+    }
+    const previous = fresh ? null : await store.recoverIssuance!(state.description)
+    const res = previous ?? await wallet.createAction({
+      description: state.description,
       outputs: [{
         lockingScript: issuanceLock.toHex(),
         satoshis: DID_OUTPUT_SATS,
@@ -84,7 +97,11 @@ export async function createDid(
       options: { noSend: true, randomizeOutputs: false }
     })
     if (res.txid === undefined || res.tx === undefined) throw new Error('issuance createAction returned no tx')
-    assertOutput0(Transaction.fromAtomicBEEF(res.tx), issuanceLock, 'issuance')
+    const issuance = Transaction.fromAtomicBEEF(res.tx)
+    if (issuance.id('hex') !== res.txid || issuance.outputs[0]?.satoshis !== DID_OUTPUT_SATS) {
+      throw new Error('Unexpected issuance transaction')
+    }
+    assertOutput0(issuance, issuanceLock, 'issuance')
     state = { stage: 'issuance-signed', issuanceTxid: res.txid, issuanceBeef: Array.from(res.tx) }
     await store.save(state)
   }
@@ -93,6 +110,14 @@ export async function createDid(
     await send(wallet, state.issuanceTxid)
     state = { stage: 'issuance-sent', issuanceTxid: state.issuanceTxid, issuanceBeef: state.issuanceBeef }
     await store.save(state)
+  }
+
+  if (state.stage === 'document-pending' && store.signedDocument) {
+    const documentTxid = await store.signedDocument(state.reference)
+    if (documentTxid) {
+      state = { stage: 'document-signed', issuanceTxid: state.issuanceTxid, documentTxid }
+      await store.save(state)
+    }
   }
 
   if (state.stage === 'issuance-sent' || state.stage === 'document-pending') {

@@ -1,4 +1,5 @@
 import type { DidCreationState, DidStore } from 'identity-core';
+import { activeDidStorage } from './wallet';
 import { chain } from '../config';
 import { activeGeneration, sealedGet, sealedSet } from './keyVault';
 import { RecoveryPending } from './recoveryJournal';
@@ -12,10 +13,41 @@ export async function didStoreForWallet(): Promise<DidStore> {
   async function check() {
     if (!generation || chain() !== network || await activeGeneration() !== generation) throw new RecoveryPending();
   }
+  const key = 'assert.did.v1';
+  function unresolved(): never {
+    throw Object.assign(new Error('Check existing digital ID records.'), { name: 'DidHistoryPending' });
+  }
   return {
+    async recoverIssuance(description) {
+      await check();
+      const db = await activeDidStorage();
+      if (!await db.getKeyValue(key)) return unresolved();
+      const txid = await db.didAction('description', description);
+      if (!txid) return null;
+      const beef = await db.getValidBeefForTxid(txid);
+      await check();
+      if (!beef) return unresolved();
+      return { txid, tx: beef.toBinaryAtomic(txid) };
+    },
+    async signedDocument(reference) {
+      await check();
+      return (await activeDidStorage()).didAction('reference', reference);
+    },
     async load() {
       await check();
-      const raw = await sealedGet('didState');
+      // SQLCipher is written first. The sealed copy covers a missing database
+      // and older installs. Never silently combine two issuance histories.
+      const db = await activeDidStorage();
+      const saved = await db.getKeyValue(key);
+      const backup = await sealedGet('didState');
+      const raw = saved ?? backup;
+      if (saved && backup) {
+        const a = JSON.parse(saved);
+        const b = JSON.parse(backup);
+        if (b.network && b.network !== network || b.issuanceTxid && b.issuanceTxid !== a.issuanceTxid ||
+            b.documentTxid && b.documentTxid !== a.documentTxid ||
+            a.description && b.description && a.description !== b.description) return unresolved();
+      }
       await check();
       if (raw === null) return null;
       const record = JSON.parse(raw);
@@ -24,7 +56,12 @@ export async function didStoreForWallet(): Promise<DidStore> {
     },
     async save(state) {
       await check();
-      await sealedSet('didState', JSON.stringify({ ...state, network }));
+      const raw = JSON.stringify({ ...state, network });
+      const db = await activeDidStorage();
+      await db.setKeyValue(key, raw);
+      if (await db.getKeyValue(key) !== raw) return unresolved();
+      await check();
+      await sealedSet('didState', raw);
     },
   };
 }

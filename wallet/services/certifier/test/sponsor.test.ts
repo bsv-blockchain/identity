@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync, appendFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { P2PKH, PrivateKey, ProtoWallet, PublicKey, Random, Utils } from '@bsv/sdk'
 import { describe, expect, it } from 'vitest'
 import { DAILY_CAP_SATS, SPONSOR_SATS, Sponsor } from '../src/sponsor'
@@ -112,5 +115,50 @@ describe('Sponsor', () => {
     const w = new FakeWallet()
     w.createAction.mockResolvedValueOnce({ txid: 'ab'.repeat(32) })
     expect(await new Sponsor(w.asWallet()).pay(holderKey(), sod())).toBeNull()
+  })
+
+  it('preserves the UTC cap on restart while allowing receipt retrieval', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sponsor-'))
+    try {
+      const w = new FakeWallet()
+      const open = (day = 1) => new Sponsor(w.asWallet(), () => day * 86_400_000, join(dir, 'ledger'))
+      const s = open()
+      const k = holderKey()
+      const d = sod()
+      const payment = await s.pay(k, d)
+      for (let i = 1; i < DAILY_CAP_SATS / SPONSOR_SATS; i++) await s.pay(holderKey(), sod())
+      expect(await open().pay(holderKey(), sod())).toBeNull()
+      expect(await open().pay(k, d)).toEqual(payment)
+      expect(await open(2).pay(holderKey(), sod())).not.toBeNull()
+      expect(w.createAction).toHaveBeenCalledTimes(DAILY_CAP_SATS / SPONSOR_SATS + 1)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('replays only the verified pair across concurrent retries and restarts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sponsor-'))
+    try {
+      const path = join(dir, 'ledger')
+      const w = new FakeWallet()
+      const open = () => new Sponsor(w.asWallet(), Date.now, path)
+      const s = open()
+      const k = holderKey()
+      const d = sod()
+      const [first, second] = await Promise.all([s.pay(k, d), s.pay(k, d)])
+      expect(first).not.toBeNull()
+      expect(second).toEqual(first)
+      expect(await open().pay(k, d)).toEqual(first)
+      expect(await open().pay(holderKey(), d)).toBeNull()
+      expect(await open().pay(k, sod())).toBeNull()
+      expect(readFileSync(path, 'utf8')).not.toContain(d)
+      expect(w.createAction).toHaveBeenCalledTimes(1)
+      const other = holderKey()
+      const digest = sod()
+      w.createAction.mockRejectedValueOnce(new Error('lost response'))
+      expect(await open().pay(other, digest)).toBeNull()
+      expect(await open().pay(other, digest)).toBeNull()
+      expect(w.createAction).toHaveBeenCalledTimes(2)
+      appendFileSync(path, '{')
+      expect(open).toThrow('Incomplete')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

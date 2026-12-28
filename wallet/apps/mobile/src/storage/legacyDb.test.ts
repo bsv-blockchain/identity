@@ -48,7 +48,7 @@ function deps(
           if (/INSERT.*assert_export_ready/.test(q)) tokens.set(params[0] as string, params[1] as string);
           if (/INSERT.*assert_migrated/.test(q)) migrated.add(params[0] as string);
         },
-        getAllAsync: (async () => [{ name: 'users' }, { name: 'certificates' }]) as never,
+        getAllAsync: (async (q: string) => q.includes('pragma_table_info') ? [] : [{ name: 'users' }, { name: 'certificates' }]) as never,
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
           if (q.includes('FROM "certificates"')) return { n: isNew && o.missingCertificate ? 0 : 1 };
