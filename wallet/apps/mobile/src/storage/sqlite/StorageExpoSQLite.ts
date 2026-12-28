@@ -136,7 +136,7 @@ export class StorageExpoSQLite extends StorageProvider {
   // Infrastructure methods
   // ============================================================================
 
-  async migrate(storageName: string, storageIdentityKey: string): Promise<string> {
+  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = false): Promise<string> {
     this.db = await this.openDatabase()
     if (this.keyStatement !== null) {
       // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
@@ -157,6 +157,16 @@ export class StorageExpoSQLite extends StorageProvider {
     await this.db.execAsync(`PRAGMA journal_mode = WAL`)
     await this.db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
     await createTables(this.db)
+
+    // Recovery must not adopt a database for a second owner. Older
+    // shared databases still support multiple users outside recovery.
+    if (verifyOwner) {
+      const conflict = await this.db.getFirstAsync(
+        'SELECT 1 FROM settings WHERE storageIdentityKey IS NOT ? OR chain IS NOT ? LIMIT 1',
+        [storageIdentityKey, this.chain]
+      )
+      if (conflict) throw new Error('The saved database belongs to another wallet or network.')
+    }
 
     // Check/insert settings
     const existing = (await this.db.getFirstAsync('SELECT * FROM settings WHERE storageIdentityKey = ?', [

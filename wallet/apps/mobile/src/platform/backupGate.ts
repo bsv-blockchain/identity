@@ -8,42 +8,48 @@ import { BACKUP_CONFIRMED, getState, setState } from './secureStore';
  * Settings show the reminder; src/backup/requireBackup.ts sends the user through it when needed.
  */
 
-const listeners = new Set<(confirmed: boolean) => void>();
+export type BackupStatus = 'restored' | 'quiz' | 'unchecked';
+const listeners = new Set<(status: BackupStatus) => void>();
+
+export async function backupStatus(): Promise<BackupStatus> {
+  const value = await getState(BACKUP_CONFIRMED);
+  return value === '1' ? 'quiz' : value === 'restored' ? 'restored' : 'unchecked';
+}
 
 export async function backupConfirmed(): Promise<boolean> {
-  const value = await getState(BACKUP_CONFIRMED);
-  return value === '1' || value === 'restored';
+  return await backupStatus() !== 'unchecked';
 }
 
 export async function setBackupConfirmed(source: 'quiz' | 'restored' = 'quiz'): Promise<void> {
   await setState(BACKUP_CONFIRMED, source === 'quiz' ? '1' : 'restored');
-  for (const l of listeners) l(true);
+  for (const listener of listeners) listener(source);
 }
 
-/** For deleting or replacing the wallet: the next one starts not backed up. */
 export function notifyBackupReset(): void {
-  for (const l of listeners) l(false);
+  for (const listener of listeners) listener('unchecked');
 }
 
-/** The backup state, kept current: `null` while reading it, then updated when a backup is confirmed. */
-export function useBackedUp(): boolean | null {
-  const [confirmed, setConfirmed] = useState<boolean | null>(null);
+export function useBackupStatus(): BackupStatus | null {
+  const [status, setStatus] = useState<BackupStatus | null>(null);
   useEffect(() => {
-    let live = true;
-    backupConfirmed().then(
-      (v) => {
-        if (live) setConfirmed(v);
-      },
-      () => {
-        if (live) setConfirmed(false);
-      },
-    );
-    const l = (v: boolean) => setConfirmed(v);
-    listeners.add(l);
+    let waiting = true;
+    const update = (value: BackupStatus) => {
+      waiting = false;
+      setStatus(value);
+    };
+    listeners.add(update);
+    void backupStatus().catch(() => 'unchecked' as const).then(value => {
+      if (waiting) update(value);
+    });
     return () => {
-      live = false;
-      listeners.delete(l);
+      waiting = false;
+      listeners.delete(update);
     };
   }, []);
-  return confirmed;
+  return status;
+}
+
+export function useBackedUp(): boolean | null {
+  const status = useBackupStatus();
+  return status === null ? null : status !== 'unchecked';
 }

@@ -11,4 +11,5 @@ allowBuilds:
 nodeLinker: hoisted
 
 patchedDependencies:
+  expo-secure-store@57.0.4: patches/expo-secure-store@57.0.4.patch
   onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch

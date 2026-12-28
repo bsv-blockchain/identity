@@ -4,20 +4,39 @@ import { Text, View } from 'react-native';
 import { Smartphone, ShieldCheck } from '@/components/icons';
 import { RecoveryPage, Tip } from '@/recovery/RecoveryUI';
 import { useBackedUp } from '@/platform/backupGate';
-import { loadWallet } from '@/platform/wallet';
-import { maskKey } from '@/settings/content';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { Body, Button } from '@/components/ui';
+import { chain } from '@/config';
+import { unlockMessage } from '@/onboarding/restore';
+import { backupReference } from '@/platform/wallet';
+import { comparisonCode, COMPARISON_MS } from '@/recovery/comparison';
+import { QR } from '@/recovery/PracticeVisuals';
 
 export default function MoveWallet() {
   const backedUp = useBackedUp();
-  const [key, setKey] = useState<string>();
+  const [code, setCode] = useState<{ value: string; identity: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const session = usePrivateScreen(() => setCode(undefined));
   useEffect(() => {
-    loadWallet()
-      .then(({ wallet }) => wallet.getPublicKey({ identityKey: true }))
-      .then(
-        ({ publicKey }) => setKey(maskKey(publicKey)),
-        () => setKey('Unavailable')
-      );
-  }, []);
+    if (!code) return;
+    const timeout = setTimeout(() => setCode(undefined), COMPARISON_MS);
+    return () => clearTimeout(timeout);
+  }, [code]);
+
+  async function showCode() {
+    const active = session();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const identity = await backupReference();
+      if (active()) setCode({ identity, value: comparisonCode(identity, chain()) });
+    } catch (e) {
+      if (active()) setError(unlockMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <RecoveryPage
       title="Move to a new phone"
@@ -36,15 +55,17 @@ export default function MoveWallet() {
       />
       <Tip
         icon={ShieldCheck}
-        title="Check the identity key"
-        body="These first and last characters should match. Keep this phone until you have access to everything you need."
+        title="Compare both phones"
+        body="On your new phone, choose Scan old phone. This code compares the full identity for two minutes. It can’t move or unlock a wallet. Keep this phone until you’ve checked your new one."
       />
-      <View className="flex-row items-center justify-between rounded-2xl bg-card p-4">
-        <Text className="text-callout text-muted-foreground">Identity key</Text>
-        <Text selectable className="text-body font-semibold text-foreground">
-          {key ?? '…'}
-        </Text>
-      </View>
+      {code && <View className="gap-3">
+        <QR value={code.value} label="Temporary wallet comparison code" />
+        <Body tone="muted">Without a camera, compare every group of the public key on both screens.</Body>
+        <Text className="text-callout text-foreground">{code.identity.match(/.{1,6}/g)?.join(' ')}</Text>
+      </View>}
+      {error && <Body tone="error">{error}</Body>}
+      <Button variant="secondary" busy={busy} label={code ? 'Hide code' : 'Show comparison code'}
+        onPress={() => code ? setCode(undefined) : void showCode()} />
     </RecoveryPage>
   );
 }

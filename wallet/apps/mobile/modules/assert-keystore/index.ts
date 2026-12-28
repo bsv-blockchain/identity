@@ -38,7 +38,7 @@ function mapError(e: unknown): never {
 }
 
 export function capability(): Promise<KeystoreLevel> {
-  return native.capability();
+  return native.capability().catch(mapError);
 }
 
 /** Stores `hex` under `alias`, replacing any earlier one. On Android a `protected` write prompts once. */

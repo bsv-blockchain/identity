@@ -43,7 +43,7 @@ export function SampleCard({ number }: { number?: string }) {
   );
 }
 
-export function QR({ value }: { value: string }) {
+export function QR({ value, label = 'Practice QR code' }: { value: string; label?: string }) {
   const { side, path } = useMemo(() => {
     const grid = toQR(value);
     const side = Math.sqrt(grid.length);
@@ -56,7 +56,7 @@ export function QR({ value }: { value: string }) {
   return (
     <View
       accessible
-      accessibilityLabel="Practice QR code"
+      accessibilityLabel={label}
       className="self-center rounded-3xl bg-white"
       style={{ width: '100%', maxWidth: 260 }}
     >

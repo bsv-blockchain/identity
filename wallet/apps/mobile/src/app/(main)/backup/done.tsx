@@ -49,12 +49,12 @@ export default function Done() {
       <View className="items-center gap-3">
         <Animated.View style={enter(still, 200)}>
           <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-display text-foreground">
-            Your phrase is saved
+            Backup quiz passed
           </Text>
         </Animated.View>
         <Animated.View style={enter(still, 320)}>
           <Text textBreakStrategy="balanced" className="max-w-sm text-center text-body text-muted-foreground">
-            Keep the paper somewhere safe and offline. You can see the words again in Settings.
+            Keep the paper safe and separate from your phone. Use Check my backup in Settings to test all 24 words.
           </Text>
         </Animated.View>
       </View>

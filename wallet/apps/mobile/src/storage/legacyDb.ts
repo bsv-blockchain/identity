@@ -1,6 +1,7 @@
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 import type { Chain } from '../config';
+import { generateKekId } from '../secrets/envelope';
 import { localDatabaseName } from './local';
 
 type Db = {
@@ -106,21 +107,75 @@ export async function migrateLegacyDatabase(
 /** Verify an existing destination before selecting its key. Never initialize,
  * migrate or delete a database just to check the recovery phrase. */
 export async function inspectDestination(
-  name: string, keyHex: string, identity: string, network: Chain, deps: LegacyDbDeps = nativeDeps()
+  name: string, keyHex: string, identity: string, network: Chain, deps: LegacyDbDeps = nativeDeps(), snapshot = false
 ) {
-  if (!deps.exists(name)) return;
+  if (!deps.exists(name)) return false;
   if (!/^[0-9a-f]{64}$/.test(keyHex)) throw new Error('Invalid database key.');
   const db = await deps.open(name);
   try {
     await db.execAsync(`PRAGMA key = "x'${keyHex}'"`);
     if (!(await db.getFirstAsync('PRAGMA cipher_version'))) throw new Error('Encrypted storage is unavailable.');
+    if (snapshot) {
+      await db.execAsync('PRAGMA query_only = ON');
+      const check = await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check');
+      const rows = await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM settings');
+      if (check?.quick_check !== 'ok' || rows?.n !== 1) throw new FilesUnreadable();
+    }
     const saved = await db.getFirstAsync<{ storageIdentityKey: string; chain: string }>(
       'SELECT storageIdentityKey, chain FROM settings LIMIT 1'
     );
     if (saved?.chain !== network || saved.storageIdentityKey !== identity) {
-      throw new Error('The saved database does not match this wallet.');
+      throw new FileMismatch();
     }
+    return true;
   } finally {
     await db.closeAsync();
+  }
+}
+
+export class FileMismatch extends Error {
+  constructor() {
+    super('These records belong to another wallet or network.');
+    this.name = 'FileMismatch';
+  }
+}
+
+export class FilesUnreadable extends Error {
+  constructor() {
+    super('Could not verify the saved wallet files.');
+    this.name = 'FilesUnreadable';
+  }
+}
+
+// Only run with no live wallet. SQLite may update sidecars even on SELECT.
+// Let it recover WAL on a private scratch copy, never the incoming files.
+export async function inspectTransferredFiles(name: string, key: string, identity: string, network: Chain) {
+  const source = nativeDeps();
+  const scratch = new Directory(Paths.cache, 'assert-verify-' + generateKekId());
+  try {
+    if (!source.exists(name) || source.exists(localDatabaseName(network)) || source.exists(name + '-journal')) {
+      throw new FilesUnreadable();
+    }
+    // The coordinator serializes probes. A kill may leave a previous
+    // encrypted scratch copy behind, safe to remove on the next probe.
+    for (const entry of Paths.cache.list()) {
+      if (entry instanceof Directory && /^assert-verify-[0-9a-f]{16}$/.test(entry.name)) entry.delete();
+    }
+    scratch.create();
+    for (const suffix of ['', '-wal']) {
+      const file = new File('file://' + source.path(name + suffix));
+      if (file.exists) await file.copy(new File(scratch, name + suffix));
+    }
+    const deps: LegacyDbDeps = {
+      ...source,
+      exists: file => new File(scratch, file).exists,
+      open: file => SQLite.openDatabaseAsync(file, { useNewConnection: true }, scratch.uri) as unknown as Promise<Db>,
+    };
+    if (!await inspectDestination(name, key, identity, network, deps, true)) throw new FilesUnreadable();
+  } catch (error) {
+    if (error instanceof FileMismatch) throw error;
+    throw new FilesUnreadable();
+  } finally {
+    if (scratch.exists) scratch.delete();
   }
 }

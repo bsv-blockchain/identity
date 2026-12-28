@@ -541,7 +541,7 @@ describe('review: no user check possible', () => {
 // Exercise the vault primitives beneath the wallet coordinator in isolation.
 async function switchVault(v: typeof import('./keyVault'), root: string) {
   const id = 'a'.repeat(16);
-  await v.stageRoot(id, root, 'fixture', 'test', root !== ROOT);
+  await v.stageRoot(id, root, '02' + 'a'.repeat(64), 'test', null, 'restore', true);
   await (await v.verifyStage(id)).activate();
   await v.retirePrevious(id);
   await v.clearStage(id, false);

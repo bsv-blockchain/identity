@@ -24,8 +24,8 @@ export default function BackupIntro() {
       primary={{ label: "I'm ready", onPress: () => router.push('/backup/reveal') }}
       secondary={{ label: 'Not now', onPress: close }}
     >
-      <Tip icon={PenLine} title="Have paper and a pen ready" body="Write the words down. A screenshot or a note on this phone is lost with the phone." />
-      <Tip icon={EyeOff} title="Make sure nobody can see your screen" body="Anyone who has these words controls your wallet." />
+      <Tip icon={PenLine} title="Have paper and a pen ready" body="Keep the paper separate from this phone. Choose a safe place you can reach if the phone is lost." />
+      <Tip icon={EyeOff} title="Make sure nobody can see your screen" body="Anyone with the words controls your wallet. Use headphones with a screen reader." />
       <Tip icon={Timer} title="It takes about two minutes" body="Six words at a time, then three quick questions to check them." />
     </OnboardingStep>
   );

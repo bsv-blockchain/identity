@@ -104,8 +104,12 @@ class AssertKeystoreModule : Module() {
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     if (!keyguard.isDeviceSecure) return "none"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return "protected"
-    val strong = BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-    return if (strong) "protected" else "degraded"
+    return when (BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG)) {
+      BiometricManager.BIOMETRIC_SUCCESS -> "protected"
+      BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+      BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "degraded"
+      else -> throw KeystoreException("unavailable", "Device authentication is temporarily unavailable")
+    }
   }
 
   private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -7,6 +7,7 @@ import { StatusCard } from '@/components/StatusCard';
 import { Spinner } from '@/components/ui';
 import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
 import { haptic } from '@/platform/haptics';
+import { ConsentRequired } from '@/platform/keyVault';
 import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
 
@@ -23,15 +24,19 @@ export default function CreateWallet() {
   const [state, setState] = useState<'checking' | 'degraded' | 'creating' | 'failed'>('checking');
   const [error, setError] = useState<string | null>(null);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (allowDegraded = false) => {
     setState('creating');
     setError(null);
     try {
-      await loadOrCreateWallet();
+      await loadOrCreateWallet(allowDegraded);
       void haptic.success();
       if (router.canDismiss()) router.dismissAll();
       router.replace('/');
     } catch (e) {
+      if (e instanceof ConsentRequired) {
+        setState('degraded');
+        return;
+      }
       setError(unlockMessage(e));
       setState('failed');
       void haptic.error();
@@ -41,7 +46,10 @@ export default function CreateWallet() {
   useEffect(() => {
     capability().then(
       (l) => (l === 'degraded' ? setState('degraded') : void start()),
-      () => void start(),
+      () => {
+        setError('Device check unavailable. Unlock your phone and try again later.');
+        setState('failed');
+      },
     );
   }, [start]);
 
@@ -62,11 +70,11 @@ export default function CreateWallet() {
       icon={KeyRound}
       title="Create your wallet"
       body="Assert keeps a private wallet on this phone. It holds the keys for your digital identity."
-      primary={{ label: state === 'failed' ? 'Try again' : 'Continue', onPress: () => void start() }}
+      primary={{ label: state === 'failed' ? 'Try again' : 'Continue', onPress: () => void start(state === 'degraded') }}
       secondary={{ ...restore, tone: 'quiet' }}
     >
       {state === 'degraded' && <StatusCard status="warning" title="Protected by your screen lock only" text={DEGRADED_COPY} />}
-      {error !== null && <StatusCard status="fail" title="Your wallet wasn't created" text={error} />}
+      {error !== null && <StatusCard status="fail" title="Couldn’t finish setup" text={error} />}
     </OnboardingStep>
   );
 }

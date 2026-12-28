@@ -1,3 +1,4 @@
+import { WordTimeout } from '@/backup/WordTimeout';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -90,6 +91,7 @@ export default function Check() {
           <View key={i} className={i < step ? 'h-1 flex-1 rounded-full bg-positive' : i === step ? 'h-1 flex-1 rounded-full bg-bolt' : 'h-1 flex-1 rounded-full bg-border'} />
         ))}
       </View>
+      <WordTimeout key={step} hide={() => setQuiz(null)} />
       <Animated.View key={`${step}-${q.index}`} entering={still ? undefined : FadeIn.duration(220)} className="gap-3">
         <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-title text-foreground">
           Which is word #{q.index + 1}?

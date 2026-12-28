@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   hasWalletDatabase: vi.fn(),
   db: null as import('expo-sqlite').SQLiteDatabase | null,
   inspectDestination: vi.fn(),
+  probe: vi.fn(),
   failRead: '',
   failWrite: '',
   afterWrite: '',
@@ -86,7 +87,7 @@ vi.mock('../storage/local', () => ({
   openLocalStorage: h.openLocalStorage,
 }));
 
-vi.mock('../storage/legacyDb', () => ({ inspectDestination: h.inspectDestination, migrateLegacyDatabase: h.migrateLegacyDatabase }));
+vi.mock('../storage/legacyDb', () => ({ inspectTransferredFiles: h.probe, inspectDestination: h.inspectDestination, migrateLegacyDatabase: h.migrateLegacyDatabase }));
 
 vi.mock('../storage/walletFiles', () => ({
   hasWalletDatabase: h.hasWalletDatabase,
@@ -133,6 +134,7 @@ beforeEach(() => {
   vi.stubEnv('EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT', '1');
   h.db = nodeSqliteDatabase();
   h.inspectDestination.mockReset();
+  h.probe.mockReset().mockRejectedValue(new Error('unverified files'));
   h.hasWalletDatabase.mockReset().mockReturnValue(false);
   h.failRead = h.failWrite = h.afterWrite = '';
   h.store.clear();
@@ -417,14 +419,15 @@ describe('restoreWallet', () => {
     await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'DifferentWallet', unknown: false });
   });
 
-  it('a restore whose wallet then fails to open still resolves, and Home opens it later', async () => {
+  it('keeps a failed first open pending until the database can be initialized', async () => {
     h.openLocalStorage.mockRejectedValueOnce(new Error('storage down'));
     const w = await fresh();
-    await w.restoreWallet(PHRASE, { replace: false });
+    await expect(w.restoreWallet(PHRASE, { replace: false })).rejects.toMatchObject({ name: 'RecoveryPending' });
+    expect(h.store.has(MARKER)).toBe(false);
+    expect(h.monitor).toEqual([]);
+    await (await fresh()).loadWallet();
     expect(await vaultRoot()).toBe(ROOT);
     expect(h.store.get(MARKER)).toBe(identityOf(ROOT));
-    await expect(w.loadWallet()).rejects.toThrow('storage down');
-    await expect(w.loadWallet()).resolves.toBeDefined();
   });
 
   it('a bad phrase changes nothing', async () => {
@@ -464,7 +467,7 @@ describe('wallet storage', () => {
     const w = await fresh();
     await w.loadOrCreateWallet();
     await w.restoreWallet(rootKeyToPhrase('44'.repeat(32)), { replace: true, expected: await w.restoreReference() });
-    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
+    expect(h.monitor).toEqual(['start', 'stop', 'close db', 'close db']);
   });
 });
 
@@ -493,7 +496,7 @@ describe('backup phrase in memory', () => {
   it('on a degraded phone, showing the phrase before unlock asks the app check once', async () => {
     h.level = 'degraded';
     const w0 = await fresh();
-    await w0.loadOrCreateWallet();
+    await w0.loadOrCreateWallet(true);
     h.store.set(CONFIRMED, '1');
     const w = await fresh();
     h.authenticateAsync.mockClear();
@@ -617,7 +620,7 @@ describe('review fixes', () => {
   it('a flow holding the open wallet keeps its key: a stronger protection the phone gains waits for the next launch', async () => {
     h.level = 'degraded';
     const w = await fresh();
-    await w.loadOrCreateWallet();
+    await w.loadOrCreateWallet(true);
     h.store.set(CONFIRMED, '1');
     const v = await import('./keyVault');
     h.level = 'protected';
@@ -660,7 +663,7 @@ describe('review fixes', () => {
     h.store.set(MARKER, '1');
     h.stuck.set(LEGACY_KEY, 9);
     const w = await fresh();
-    await expect(w.loadWallet()).rejects.toMatchObject({ name: 'DeleteIncomplete' });
+    await expect(w.loadWallet()).rejects.toMatchObject({ name: 'RecoveryPending' });
   });
 
   it('a plain legacy key that survives its delete fails the restore', async () => {
@@ -809,7 +812,7 @@ describe('recovery interruption', () => {
     await expect(w.restoreWallet(rootKeyToPhrase(b), { replace: true, expected })).rejects.toThrow();
     const next = await fresh();
     await expect(next.loadWallet()).rejects.toThrow();
-    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
+    expect(h.monitor).toEqual(['start', 'stop', 'close db', 'close db', 'close db']);
     expect(h.native.size).toBe(2);
     await next.resumeRecovery();
     await next.loadWallet();
@@ -850,5 +853,152 @@ describe('recovery interruption', () => {
     await w.restoreWallet(rootKeyToPhrase(a), { replace: false });
     expect(h.store).toEqual(before);
     expect(await vaultRoot()).toBe(a);
+  });
+});
+
+describe('device-only repairs', () => {
+  const root = '66'.repeat(32);
+  const phrase = rootKeyToPhrase(root);
+  const other = rootKeyToPhrase('77'.repeat(32));
+
+  it.each([false, true])('recovers marker failure without another identity (migration=%s)', async legacy => {
+    if (legacy) h.store.set(LEGACY_KEY, root);
+    h.failWrite = MARKER;
+    await expect((await fresh()).loadOrCreateWallet()).rejects.toThrow();
+    const original = await vaultRoot();
+    h.failWrite = '';
+    const next = await fresh();
+    await next.loadWallet();
+    expect(await vaultRoot()).toBe(original);
+    if (legacy) expect(original).toBe(root);
+    expect(h.store.get(MARKER)).toBe(identityOf(original));
+    expect(h.store.has(CONFIRMED)).toBe(false);
+    expect(await next.shouldCheckDidHistory()).toBe(legacy);
+    expect(h.native.size).toBe(1);
+  });
+
+  it.each(['{', JSON.stringify({ v: 1, kekId: 'aa', policy: 'protected', alias: 'unrelated' })])(
+    'does not begin deleting with a corrupt descriptor %s', async corrupt => {
+      const w = await fresh();
+      await w.loadOrCreateWallet();
+      h.store.set(SENTINEL, corrupt);
+      const before = new Map(h.store);
+      await expect(w.deleteWalletFromDevice()).rejects.toThrow();
+      expect(h.store).toEqual(before);
+      expect(h.calls).not.toContain('delete dbs test');
+    });
+
+  it('blocks orphaned deletion until renewed consent, even through direct routes', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    h.stuck.set(MARKER, 2);
+    await expect(w.deleteWalletFromDevice()).rejects.toThrow();
+    h.db = nodeSqliteDatabase();
+    const next = await fresh();
+    const before = new Map(h.store);
+    await expect(next.resumeRecovery()).rejects.toThrow();
+    await expect(next.loadWallet()).rejects.toThrow();
+    await expect(next.restoreReference(phrase)).rejects.toThrow();
+    await expect(next.revealBackupPhrase()).rejects.toThrow();
+    expect(h.store).toEqual(before);
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error(), { code: 'cancelled' }));
+    await expect(next.deleteWalletFromDevice()).rejects.toThrow();
+    expect(h.store).toEqual(before);
+    await next.deleteWalletFromDevice();
+    expect(await next.walletPresent()).toBe(false);
+  });
+
+  it('repairs a pre-journal marker only after a fresh unlock with consistent records', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const marker = h.store.get(MARKER);
+    h.store.delete(MARKER);
+    const next = await fresh();
+    h.getSecret.mockRejectedValueOnce(Object.assign(new Error(), { code: 'cancelled' }));
+    await expect(next.repairMarker()).rejects.toThrow();
+    expect(h.store.has(MARKER)).toBe(false);
+    h.store.set('assert.restoredIdentity', identityOf(root));
+    await expect(next.repairMarker()).rejects.toThrow();
+    expect(h.store.has(MARKER)).toBe(false);
+    h.store.delete('assert.restoredIdentity');
+    await next.repairMarker();
+    expect(h.store.get(MARKER)).toBe(marker);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('blocks replay if a verified destination database disappears', async () => {
+    const w = await fresh();
+    h.inspectDestination.mockResolvedValue(true);
+    h.openLocalStorage.mockRejectedValueOnce(new Error('interrupted'));
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.inspectDestination.mockResolvedValue(false);
+    const next = await fresh();
+    await expect(next.resumeRecovery()).rejects.toThrow();
+    expect(h.openLocalStorage).toHaveBeenCalledTimes(1);
+    expect(h.store.has(MARKER)).toBe(false);
+    h.inspectDestination.mockResolvedValue(true);
+    await next.resumeRecovery();
+    expect(await vaultRoot()).toBe(root);
+  });
+
+  it('allows only the committed words to repair a missing native key', async () => {
+    const w = await fresh();
+    h.failWrite = MARKER;
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toThrow();
+    h.failWrite = '';
+    h.native.clear();
+    const next = await fresh();
+    await expect(next.resumeRecovery()).rejects.toThrow();
+    const expected = await next.restoreReference(phrase);
+    expect(expected.repair).toBe('committed');
+    await expect(next.restoreWallet(other, { expected, replace: true })).rejects.toThrow();
+    h.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
+    await expect(next.restoreWallet(phrase, { expected, replace: false })).rejects.toThrow();
+    expect(h.native.size).toBe(0);
+    await next.restoreWallet(phrase, { expected, replace: false });
+    expect(await vaultRoot()).toBe(root);
+    expect(h.native.size).toBe(1);
+  });
+
+  it('keeps the previous alias and state until storage registration succeeds', async () => {
+    const w = await fresh();
+    await w.loadOrCreateWallet();
+    const alias = [...h.native.keys()][0]!;
+    h.store.set('assert.didState.sealed', 'old');
+    h.openLocalStorage.mockRejectedValueOnce(new Error('cannot initialize'));
+    await expect(w.restoreWallet(phrase, { replace: true, expected: await w.restoreReference() })).rejects.toThrow();
+    expect(h.native.has(alias)).toBe(true);
+    expect(h.store.get('assert.didState.sealed')).toBe('old');
+    expect(h.monitor).toEqual(['start', 'stop', 'close db']);
+    await (await fresh()).resumeRecovery();
+    expect(h.native.has(alias)).toBe(false);
+    expect(await vaultRoot()).toBe(root);
+  });
+
+  it('requires explicit consent before writing a degraded key', async () => {
+    h.level = 'degraded';
+    const w = await fresh();
+    await expect(w.restoreWallet(phrase, { replace: false })).rejects.toMatchObject({ name: 'ConsentRequired' });
+    expect(h.putSecret).not.toHaveBeenCalled();
+    await w.restoreWallet(phrase, { replace: false, allowDegraded: true });
+    expect(await vaultRoot()).toBe(root);
+  });
+
+  it('checks transferred files again after preview, then requires device authentication', async () => {
+    h.hasWalletDatabase.mockReturnValue(true);
+    const w = await fresh();
+    await expect(w.restoreReference(phrase)).rejects.toThrow('unverified');
+    h.probe.mockResolvedValue(undefined);
+    const expected = await w.restoreReference(phrase);
+    expect(expected.repair).toBe('files');
+    expect(h.probe).toHaveBeenCalledWith(walletDatabaseName('test', identityOf(root)), walletDatabaseKey(root), identityOf(root), 'test');
+    h.probe.mockRejectedValueOnce(new Error('changed'));
+    await expect(w.restoreWallet(phrase, { expected, replace: false })).rejects.toThrow('changed');
+    h.authenticateAsync.mockResolvedValueOnce({ success: false });
+    await expect(w.restoreWallet(phrase, { expected, replace: false })).rejects.toThrow();
+    expect(h.putSecret).not.toHaveBeenCalled();
+    await w.restoreWallet(phrase, { expected, replace: false });
+    expect(await vaultRoot()).toBe(root);
+    expect(h.migrateLegacyDatabase).not.toHaveBeenCalled();
   });
 });

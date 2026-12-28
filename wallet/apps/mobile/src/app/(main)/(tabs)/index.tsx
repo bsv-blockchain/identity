@@ -18,8 +18,9 @@ import { SCAN_NOTE, SCAN_NOTE_SELF } from '@/identity/card';
 import type { IssuerMode } from '@/issuer/mode';
 import { currentIssuer } from '@/platform/issuerStore';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
-import { unlockMessage } from '@/onboarding/restore';
-import { loadWallet } from '@/platform/wallet';
+import { ConsentRequired } from '@/platform/keyVault';
+import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
+import { loadWallet, MarkerMissing, repairMarker } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
 
 // Dev only. Required behind __DEV__ so release bundles drop the sheet and the test passports.
@@ -38,6 +39,8 @@ const TestPassportSheet: ((p: { open: boolean; onClose: () => void }) => React.J
  */
 export default function Home() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -50,9 +53,11 @@ export default function Home() {
   const [attempt, setAttempt] = useState(0);
   const held = useHeldCertificates(attempt);
 
-  const open = useCallback(() => {
+  const open = useCallback((allowDegraded = false) => {
+    setConsent(false);
+    setMissing(false);
     // loadWallet() is cached once open, so this costs nothing after the first time.
-    loadWallet()
+    loadWallet(allowDegraded)
       .then(({ wallet }) => {
         // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
         settlePendingQuietly(wallet).then(() => {
@@ -66,7 +71,10 @@ export default function Home() {
       })
       .catch((e: unknown) => {
         setIdentityKey(null);
-        setError(unlockMessage(e));
+        setMissing(e instanceof MarkerMissing);
+        setConsent(e instanceof ConsentRequired);
+        setError(e instanceof MarkerMissing ? 'Your saved wallet needs a check. Unlock it to repair setup on this phone.' :
+          e instanceof ConsentRequired ? DEGRADED_COPY : unlockMessage(e));
       });
   }, []);
 
@@ -116,7 +124,10 @@ export default function Home() {
         {error !== null && (
           <View className="items-start">
             <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>
-            <TextButton label="Try again" onPress={retry} />
+            {missing && <TextButton label="Check and repair saved key" onPress={() => {
+              void repairMarker().then(retry, e => setError(unlockMessage(e)));
+            }} />}
+            <TextButton label={consent ? 'Continue with screen lock' : 'Try again'} onPress={consent ? () => open(true) : retry} />
             <TextButton label="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
           </View>
         )}

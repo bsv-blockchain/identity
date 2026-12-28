@@ -28,6 +28,8 @@ export function unlockMessage(error: unknown): string {
     case 'NoScreenLock': return 'Set up a screen lock in your phone settings, then try again.';
     case 'NoUserCheck': return 'This phone can’t run the required device check. Check your unlock settings.';
     case 'WalletKeyUnreadable': return 'This phone can’t read the saved wallet key. Keep the app installed and check your recovery options.';
+    case 'FilesUnreadable': return 'We couldn’t verify the saved files. Keep them here, check the backup and try again or use another trusted phone.';
+    case 'FileMismatch': return 'The saved records belong to another wallet or network. Try another backup. Your files haven’t changed.';
     case 'RecoveryPending': return 'Setup was interrupted. Reopen Assert to check which wallet is ready.';
     default: return 'Couldn’t verify this wallet. Keep the app installed and try again.';
   }

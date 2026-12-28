@@ -36,6 +36,8 @@ describe('isSensitiveScreen (Android FLAG_SECURE)', () => {
     ['(main)', 'flow', 'chip'],
     ['(main)', 'recovery-phrase'],
     ['(main)', 'check-backup'],
+    ['(main)', 'move-wallet'],
+    ['(onboarding)', 'exposed'],
     ['(onboarding)', 'backup'],
     ['(onboarding)', 'confirm-backup'],
     ['(onboarding)', 'restore'],

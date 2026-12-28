@@ -29,14 +29,14 @@ export default function StartOver() {
   return (
     <RecoveryPage
       title="Starting fresh"
-      body="Check every device where you used Assert and look for your written backup. Without access to either, nobody can restore your key. Practice contacts only have sample data."
+      body="Check any trusted spare phone and your offline backup before starting again. Keep any working device intact. Without access to either, nobody can restore your key. Practice contacts only have sample data."
       primary={{ label: 'Start a new wallet', onPress: () => setConfirm(true) }}
       secondary={{ label: 'Try another way', onPress: () => router.back() }}
     >
       <Tip
         icon={KeyRound}
         title="Save a new recovery phrase"
-        body="You’ll get a new key. This won’t change your old wallet or stop anyone using it."
+        body="Keep the new words away from the phone and check them in Settings. A new key won’t stop anyone using the old one."
       />
       <Tip
         icon={IdCard}

@@ -1,3 +1,4 @@
+import { WordTimeout } from '@/backup/WordTimeout';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -102,6 +103,7 @@ export default function Reveal() {
         ))}
       </View>
       {words === null && <HoldToReveal onDone={reveal} busy={busy} />}
+      {words && <WordTimeout key={page} hide={() => { setWords(null); setPage(0); }} />}
       <PhraseWarning />
       {error !== null && <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>}
     </OnboardingStep>

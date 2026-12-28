@@ -17,7 +17,7 @@ const ID = '02' + 'aa'.repeat(32);
 function deps(
   files: string[],
   failOn?: RegExp,
-  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number | string[]; noUsers?: boolean } = {}
+  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number | string[]; noUsers?: boolean; rows?: number; integrity?: string } = {}
 ) {
   const sql: string[] = [];
   const migrated = new Set<string>();
@@ -44,6 +44,8 @@ function deps(
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
+          if (/quick_check/.test(q)) return { quick_check: o.integrity ?? 'ok' };
+          if (/count.*FROM settings/.test(q)) return { n: o.rows ?? 1 };
           if (/FROM settings/.test(q)) return { storageIdentityKey: o.owner ?? ID, chain: 'test' };
           if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
           if (/^SELECT 1 AS x FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
@@ -149,6 +151,18 @@ describe('inspectDestination', () => {
     expect(t.closed()).toBe(1);
     expect(t.removed).toEqual([]);
     expect(t.sql.every(q => /^(PRAGMA|SELECT)/.test(q))).toBe(true);
+  });
+
+  it('requires an intact snapshot with exactly one settings row', async () => {
+    const good = deps([NEW]);
+    await expect(inspectDestination(NEW, KEY, ID, 'test', good.d, true)).resolves.toBe(true);
+    expect(good.sql).toContain('PRAGMA query_only = ON');
+    for (const options of [{ rows: 0 }, { rows: 2 }, { integrity: 'damaged' }]) {
+      const bad = deps([NEW], undefined, options);
+      await expect(inspectDestination(NEW, KEY, ID, 'test', bad.d, true)).rejects.toMatchObject({ name: 'FilesUnreadable' });
+      expect(bad.closed()).toBe(1);
+      expect(bad.removed).toEqual([]);
+    }
   });
 
   it('rejects a wrong owner, network or missing encryption', async () => {

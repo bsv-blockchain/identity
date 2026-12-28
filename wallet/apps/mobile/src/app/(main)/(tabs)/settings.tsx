@@ -8,7 +8,7 @@ import { Sheet } from '@/components/Sheet';
 import { StatusCard } from '@/components/StatusCard';
 import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
-import { useBackedUp } from '@/platform/backupGate';
+import { useBackupStatus } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
 import { BadgeCheck, ShieldAlert, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
@@ -21,7 +21,7 @@ import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
-import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
+import { deleteWalletFromDevice, deletionPending, loadWallet } from '@/platform/wallet';
 import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
@@ -39,7 +39,8 @@ export default function SettingsScreen() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
-  const backedUp = useBackedUp();
+  const backup = useBackupStatus();
+  const backedUp = backup === null ? null : backup !== 'unchecked';
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -126,7 +127,8 @@ export default function SettingsScreen() {
       setConfirming(false);
       router.replace('/(onboarding)/welcome');
     } catch (e) {
-      setDeleteError(unlockMessage(e));
+      const pending = await deletionPending().catch(() => true);
+      setDeleteError(pending ? 'Deletion is incomplete. Keep Assert installed and retry to finish removing the remaining data.' : unlockMessage(e));
     }
   };
 
@@ -174,8 +176,8 @@ export default function SettingsScreen() {
             value={
               backedUp === null ? undefined : (
                 <View className="flex-row items-center gap-1.5">
-                  <View className={backedUp ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
-                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
+                  <View className={backup === 'quiz' ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
+                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backup === 'quiz' ? 'Quiz passed' : backup === 'restored' ? 'Key restored' : 'Not checked'}</Text>
                 </View>
               )
             }
@@ -300,6 +302,7 @@ export default function SettingsScreen() {
         title={DELETE_COPY.title}
         body={DELETE_COPY.body}
       >
+        {backup === 'restored' && <Body tone="muted">Restoring this key didn’t check that you still have a backup. Check your saved words before deleting.</Body>}
         {backedUp === false && (
           <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
         )}

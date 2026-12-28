@@ -49,6 +49,20 @@ async function passportCerts(wallet: WalletInterface) {
 const DB_KEY = 'ab'.repeat(32);
 
 describe('openLocalStorage', () => {
+  it('refuses to add a second owner or reopen encrypted records on another network', async () => {
+    for (const changeNetwork of [true, false]) {
+      const db = nodeSqliteDatabase();
+      const close = vi.spyOn(db, 'closeAsync');
+      const first = PrivateKey.fromRandom().toPublicKey().toString();
+      await openLocalStorage('test', first, new Services('test'), DB_KEY, onDatabase(db));
+      const network = changeNetwork ? 'main' : 'test';
+      const identity = changeNetwork ? first : PrivateKey.fromRandom().toPublicKey().toString();
+      await expect(openLocalStorage(network, identity, new Services(network), DB_KEY, onDatabase(db), true))
+        .rejects.toThrow('another wallet or network');
+      expect(close).toHaveBeenCalledOnce();
+    }
+  });
+
   it('names the pre-encryption database one per chain (still needed to migrate it)', () => {
     expect(localDatabaseName('test')).toBe('assert-wallet-test.db');
     expect(localDatabaseName('main')).toBe('assert-wallet-main.db');

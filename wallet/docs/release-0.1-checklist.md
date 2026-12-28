@@ -13,7 +13,7 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 3. Go to Settings → Recovery phrase → “I'm ready”. Write down the 24 numbered words, six at a time. Never use a real wallet for this test.
 4. Tap “I've written them all down”. The check asks for three words by position. Verify that swiping back is disabled and “Show my words again” returns to the words.
 5. Pick a wrong word. All three choices should lock. Check that tapping another answer cannot advance or mark the backup complete.
-6. Tap “Try a new check”. Answer all three questions correctly in a single attempt. Tap Done. Verify “Backed up” in Settings and note the masked identity key under “Move to a new phone”.
+6. Tap “Try a new check”. Answer all three questions correctly in a single attempt. Tap Done. Verify “Quiz passed” in Settings. Under “Move to a new phone”, authenticate to show the temporary comparison code and full public key.
 7. Force-quit and relaunch. One Face ID prompt appears before the identity key is shown. Cancel it: home shows an error, no new key is made (relaunch again and the key from step 6 still appears after unlocking).
 8. Relaunch and unlock. The identity key is identical to step 6, and the Welcome screen is not shown.
 9. Face ID re-enrol: Settings > Face ID & Passcode > Reset Face ID, enrol again. Relaunch, unlock with the new Face ID (or the passcode). The same wallet loads: the identity key is identical to step 6.
@@ -21,12 +21,24 @@ iOS keeps keychain items after the app is deleted, so "fresh install" here means
 11. Settings > Testing has no Wallet storage row. Through setup and the whole Task 10 flow no request goes to any wallet storage host (only the certifier, the chain services and the header service).
 12. Over a build that had a storage server chosen under Wallet storage: the wallet opens on the phone with the same identity key; certificates kept on that server no longer show.
 13. Settings > Testing > Certifier > My certifier with your certifier's tunnel URL: Save shows its identity key, matching the certifier's `server.started` log line. With the certifier stopped, Save says no certifier answered and nothing changes. With `https://localhost` or an IP address, it refuses before any request.
-14. Restore on a fresh install: Welcome → Restore or help → My 24 words. A misspelled word says "Check the words…" without repeating any word. Compare the masked key with Settings → Move to a new phone on the original phone before confirming. The words restore the wallet key. They do not transfer the original phone’s certificates.
+14. Restore on a fresh install: Welcome → Restore or help → My 24 words. A misspelled word says "Check the words…" without repeating any word. Compare the full key with Settings → Move to a new phone on the original phone before confirming. The words restore the wallet key. They do not transfer the original phone’s certificates.
 15. Open Settings → Check my backup. Cancel authentication, then retry. Enter the correct backup and a different valid backup. Confirm that neither changes the current key, backup status, certificate list or ID history. Repeat from Move to a new phone.
 16. Background the app during word entry, reveal and the quiz. Check that the app switcher hides the words, returning never displays them, and a fresh unlock is required before revealing them. Check that the phrase cannot be exported with a copy button.
 17. Test cancellation, temporary lockout and unavailable biometrics. Verify retry and offline help. Check that no failure starts creation or offers deletion as a shortcut. On a disposable device, test key invalidation and repair with the matching words. Verify that only the original identity is opened.
 18. Enter a different valid phrase through Restore or help and through `assert://restore`. Ordinary builds must stop at the mismatch. On a clean device the identity is unverified until the user compares it. Check the lost-phone, exposed-words and lost-everything advice. Verify that no issuer action is implied.
 19. Settings → Delete everything requires its own check. Interrupt after removing the marker and again during key deletion. On relaunch cleanup should finish before Welcome. Confirm no wallet, photo or wallet database remains for the configured network.
+
+### Device-only recovery regression checks
+
+Use disposable wallets on dedicated devices. Keep words and codes out of recordings, analytics and reports.
+
+1. Interrupt first creation and legacy migration before and after the marker write. Verify one key, a readable database, correct creation history and no false backup confirmation. With a corrupt descriptor, deletion must stop before touching any record.
+2. Interrupt deletion, then simulate losing the SQLite journal alone. Normal opens and phrase routes must stay blocked. Check cancellation and renewed device authentication. Verify no data remains after successful cleanup.
+3. Interrupt a committed restore and remove only its staged native secret. Try a wrong valid phrase, a different network, cancellation, lockout, and finally matching words. Verify that only the committed identity can finish. Fail provider registration and confirm the previous alias and state remain intact.
+4. Test iOS reinstall and phone-to-phone transfer with real encrypted fixtures and pending WAL rows. Test missing and damaged files, unrelated words, conflicting settings and canceled repair. Compare hashes of the original files before and after each preview. Verify recovered records separately from issuer status. Inspect Android cloud and device transfer results for both preference stores.
+5. On API 24–29 test sensor unavailability, missing hardware, no enrollment and enrollment changes. Verify explicit consent, cancellation and no transient downgrade. Simulate failed preference writes and power loss on real hardware.
+6. Compare two phones offline. Include a wrong wallet with similar abbreviated keys, stale QR, incorrect clock, wrong network, camera denial and manual comparison. Confirm that preview can be abandoned, an unverified restore needs a second decision and a restored key is labeled separately from quiz completion.
+7. With VoiceOver and TalkBack, check word position, extension, expiry and background clearing on entry, preview, reveal and quiz. Check that incident notes distinguish requests from personal confirmation, disappear on exit and trigger no external messages.
 
 ### Release gate for switching wallets
 

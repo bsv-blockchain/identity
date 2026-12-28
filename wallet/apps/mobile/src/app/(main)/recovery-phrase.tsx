@@ -1,3 +1,4 @@
+import { WordTimeout } from '@/backup/WordTimeout';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
@@ -44,6 +45,7 @@ export default function RecoveryPhrase() {
         ) : (
           <Button label="Hide words" onPress={() => setWords(null)} />
         )}
+        {words && <WordTimeout hide={() => setWords(null)} />}
         <PhraseWarning />
     </Screen>
   );
