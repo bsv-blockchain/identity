@@ -1,3 +1,4 @@
+import { certificateStatus, registerIssued } from './lifecycle'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -89,6 +90,7 @@ export async function issueOnce(request: Request) {
       typeof txid !== 'string' || !/^[0-9a-f]{64}$/.test(txid)) throw new IssuancePending()
   const certificate = new Certificate(PASSPORT_CERT_TYPE, serialNumber, subject, certifier, txid + '.0', fields)
   const replay = existsSync(signed)
+  let tracked = true
   if (!replay) {
     const { sendWithResults } = await wallet.createAction({
       description: 'Submit certificate revocation output',
@@ -100,12 +102,20 @@ export async function issueOnce(request: Request) {
   } else {
     const receipt = load(signed)
     if (receipt.fingerprint !== fingerprint) throw new IssuancePending()
+    tracked = receipt.tracked === true
     certificate.signature = receipt.signature
   }
   if (!certificate.signature || !await certificate.verify()) throw new IssuancePending()
   // The issuer runs a single writer. Publish the signature and append
   // synchronously. Only replay needs to reconcile a lost append response.
-  if (!replay) persist(signed, { fingerprint, signature: certificate.signature })
+  const registry = { chain, issuer: certifier, issuedPath }
+  if (!replay) {
+    registerIssued(registry, serialNumber, subject)
+    persist(signed, { fingerprint, signature: certificate.signature, tracked })
+  } else if (tracked && certificateStatus(registry, serialNumber, subject, 'check') !== 'issued') {
+    // A missing registry must never reactivate a suspended or retired card.
+    throw new IssuancePending()
+  }
   const log = replay && existsSync(issuedPath) ? readFileSync(issuedPath, 'utf8') : ''
   if (log && !log.endsWith('\n')) throw new IssuancePending()
   const prior = log.split('\n').filter(Boolean).map(line => JSON.parse(line)).find(row => row.serialNumber === serialNumber)

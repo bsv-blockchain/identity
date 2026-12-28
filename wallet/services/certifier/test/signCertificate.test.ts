@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { certificateStatus } from '../src/lifecycle'
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -130,6 +131,23 @@ describe('POST /signCertificate', () => {
     expect(requests).toHaveLength(2)
     held.length = 0
     await expect(start()).rejects.toMatchObject({ name: 'CertificatePending' })
+  })
+
+  it('never restores a paused card or recreates lost status during issuance replay', async () => {
+    const params = { ...deps, chain: 'test' as const }
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    deps.claims.put(subject, CLAIMS)
+    const result = await handleSignCertificate(params, subject, body)
+    const serial = (result.body as { certificate: Certificate }).certificate.serialNumber
+    const registry = { issuedPath, chain: params.chain, issuer: serverId }
+    expect(certificateStatus(registry, serial, subject, 'pause')).toBe('paused')
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(params, subject, body)).status).toBe(409)
+    rmSync(issuedPath + '.status', { recursive: true })
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(params, subject, body)).status).toBe(409)
+    expect(certificateStatus(registry, serial, subject, 'check')).toBe('unknown')
+    expect(server.createAction).toHaveBeenCalledTimes(2)
   })
 
   it('replays the same signed result after re-verification and distinguishes a renewed document', async () => {

@@ -42,9 +42,22 @@ No request body, MRZ, SOD or claim value is logged, persisted or echoed in error
 event name and the identity key / serial / DID. The issuance record lives in `data/issued.jsonl`
 (`{ serialNumber, holderDid }` per line).
 
+### Pausing and replacing a card
+
+Deploy this service before offering card controls. `POST /certificateStatus` takes `{ network, serial, action }`. Use authenticated SDK requests with the configured issuer identity pinned and payments disabled. Check the returned issuer, serial, network and state. No passport fields are needed.
+
+- The authenticated holder may `check`, `pause` or `replace`. A replacement request immediately pauses the old serial. Retrying cannot undo a pause. A lost response means the requester must check again.
+- An authenticated verifier holding the signed card may use `verify` to see `issued`, `paused`, `replaced`, `revoked` or `unknown`. Pending replacements appear paused. Reject anything except `issued` when a current status is required, including errors and missing records. Validate the signature, holder proof, expiry and any required network evidence separately. A status query tells the issuer who asked about a serial.
+- A card signed before status tracking returns `unknown`. Do not infer that it is active. The service stores a status and holder-key hash under a digest of network, issuer and serial. These records are linkable to the issuer's logs. A missing status record on a tracked retry blocks replay. Restoring a stale registry could undo a cancellation. Reconcile all decisions before restarting after a restore.
+- This controls acceptance at services that consult this registry. It does not spend the revocation output, lock devices, rotate wallet keys or end existing sessions.
+
+For a decision, independently verify the person and their authority over both cards using the issuer's established identity checks. Possession of a compromised key, matching DID text or a new passport scan alone is insufficient. Issue the new card to the verified replacement wallet through the normal issuance flow. Check the two serials against the reviewed case. The tool can check issuance and a different wallet, but only the operator can confirm that the same person owns both.
+
+Stop the single writer and use `pnpm --filter certifier exec tsx scripts/certificate-decision.ts` with a reviewed JSON object on standard input. Include `chain`, `issuer` (compressed public key), `serial` (old card), `decision` (`resume`, `revoke` or `replace`) and `verified` set to true. For replacement also supply `replacement` (new issued serial). A replacement or revocation is terminal. Restart and check both statuses. Keep identifiers out of command history. Never request the user's words or backup.
+
 ### Certificate retries
 
-Deploy the certifier before the mobile build. Stop older writers first. Use one writer with a private, persistent local filesystem. Back up `data/issued.jsonl.requests/`, `data/issued.jsonl`, the sponsorship ledger and the operator wallet consistently. Never split the request directory between replicas or restore it in isolation. Older issuance logs alone cannot reconstruct a pending request.
+Deploy the certifier before the mobile build. Stop older writers first. Use one writer with a private, persistent local filesystem. Back up `data/issued.jsonl.status/`, `data/issued.jsonl.requests/`, `data/issued.jsonl`, the sponsorship ledger and the operator wallet consistently. Never split the request directory between replicas or restore it in isolation. Older issuance logs alone cannot reconstruct a pending request.
 
 Each request is scoped to the network, issuer, authenticated subject, verified document digest, holder DID and certificate type. Exclusive creation reserves the operation before preparing the revocation output. The private files include hashes of the operation and encrypted request, server nonce, serial, transaction ID and signature. They are linkable to the audit log. Restrict access and review retention before deployment. No client keyring, raw document or certificate fields are stored here.
 

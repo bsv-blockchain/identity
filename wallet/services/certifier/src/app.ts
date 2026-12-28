@@ -1,3 +1,4 @@
+import { certificateStatusRoute } from './routes/certificateStatus'
 import { createAuthMiddleware } from '@bsv/auth-express-middleware'
 import { KeyDeriver, PrivateKey } from '@bsv/sdk'
 import { Services, StorageClient, Wallet, WalletStorageManager } from '@bsv/wallet-toolbox-client'
@@ -41,6 +42,7 @@ export function buildApp({ wallet, sponsor, claims, cscas, chain, issuedPath }: 
   // BRC-103 mutual auth on every other route. No logger: the middleware stays silent.
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
+  app.post('/certificateStatus', certificateStatusRoute({ wallet, issuedPath, chain }))
   app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))
   app.post('/signCertificate', signCertificateRoute({ wallet, claims, chain, issuedPath }))
   // Replaces Express's default handler, which prints the error (and body-parser snippets) to stderr.
