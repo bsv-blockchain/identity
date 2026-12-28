@@ -1,6 +1,6 @@
 import type { WalletInterface } from '@bsv/sdk';
 import { acceptSponsorPayment, type SponsorPayment } from 'identity-core';
-// The pending payment is sealed under the wallet's KEK (src/platform/keyVault.ts).
+import { chain } from '../config';
 import { sealedDelete, sealedGet, sealedSet } from '../platform/keyVault';
 
 /**
@@ -21,26 +21,31 @@ type PendingRecord = SponsorPayment & { attempts: number };
 
 function record(p: SponsorPayment, attempts: number): string {
   const { tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex } = p;
-  return JSON.stringify({ tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts });
+  return JSON.stringify({ tx, derivationPrefix, derivationSuffix, senderIdentityKey, outputIndex, attempts, network: chain() });
 }
 
 function parse(raw: string): PendingRecord | null {
+  let r: Record<string, unknown>;
   try {
-    const r = JSON.parse(raw) as Record<string, unknown>;
-    const ok =
-      Array.isArray(r.tx) &&
-      r.tx.length > 0 &&
-      r.tx.every(b => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 255) &&
-      typeof r.derivationPrefix === 'string' &&
-      typeof r.derivationSuffix === 'string' &&
-      typeof r.senderIdentityKey === 'string' &&
-      Number.isInteger(r.outputIndex) &&
-      (r.outputIndex as number) >= 0;
-    if (!ok) return null;
-    return { ...(r as unknown as SponsorPayment), attempts: Number.isInteger(r.attempts) ? (r.attempts as number) : 0 };
+    r = JSON.parse(raw);
+    if (!r || typeof r !== 'object') return null;
   } catch {
     return null;
   }
+  if (r.network !== undefined && r.network !== chain()) {
+    throw new Error('Pending sponsorship belongs to a different network.');
+  }
+  const ok =
+    Array.isArray(r.tx) &&
+    r.tx.length > 0 &&
+    r.tx.every(b => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 255) &&
+    typeof r.derivationPrefix === 'string' &&
+    typeof r.derivationSuffix === 'string' &&
+    typeof r.senderIdentityKey === 'string' &&
+    Number.isInteger(r.outputIndex) &&
+    (r.outputIndex as number) >= 0;
+  if (!ok) return null;
+  return { ...(r as unknown as SponsorPayment), attempts: Number.isInteger(r.attempts) ? (r.attempts as number) : 0 };
 }
 
 /** Single slot: a still-pending older payment is given up (with the home notice) rather than silently replaced. */

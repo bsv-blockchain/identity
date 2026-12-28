@@ -1,4 +1,4 @@
-import { Directory, File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 import type { Chain } from '../config';
 
@@ -23,7 +23,7 @@ function nativeDeps(): WalletFileDeps {
  * wallet's and any replaced wallet's SQLCipher file, each with its -wal, -shm and -journal.
  */
 export function walletDatabaseFiles(chain: Chain, names: string[]): string[] {
-  const re = new RegExp(`^assert-wallet-${chain}(-[0-9a-f]{16})?\\.db(-wal|-shm|-journal)?$`);
+  const re = new RegExp(`^assert-wallet-${chain}(-[0-9a-f]{16})?\\.db(\\.migrating)?(-wal|-shm|-journal)?$`);
   return names.filter((n) => re.test(n));
 }
 
@@ -34,4 +34,14 @@ export function hasWalletDatabase(chain: Chain, deps: WalletFileDeps = nativeDep
 /** Delete everything: removes all of the above, so no wallet's data (or WAL to replay) stays behind. */
 export async function deleteWalletDatabases(chain: Chain, deps: WalletFileDeps = nativeDeps()): Promise<void> {
   for (const name of walletDatabaseFiles(chain, deps.list())) await deps.remove(name);
+}
+
+export async function cleanupRecoveryFiles() {
+  const deps = nativeDeps();
+  for (const name of deps.list()) {
+    if (/^assert-preview-[a-f0-9]{16}\.db(-wal|-shm|-journal)?$/.test(name)) await deps.remove(name);
+  }
+  for (const entry of Paths.cache.list()) {
+    if (entry instanceof Directory && /^assert-verify-[0-9a-f]{16}$/.test(entry.name)) entry.delete();
+  }
 }

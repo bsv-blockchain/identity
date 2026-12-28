@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
-import { loadWallet } from '@/platform/wallet';
+import { withWalletSession } from '@/platform/wallet';
 import { cardFromFields, type IdentityCardData } from './card';
 import { loadCardPhoto } from './photoChoice';
 
@@ -19,8 +19,7 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      (async () => {
-        const { wallet } = await loadWallet();
+      withWalletSession(async wallet => {
         const out: Held[] = [];
         for (const c of await listPassportCertificates(wallet)) {
           const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
@@ -30,8 +29,8 @@ export function useHeldCertificates(attempt = 0): Held[] | null {
         // Only while the holder keeps the photo on: a photo left behind by a failed removal never shows.
         if (last !== undefined) last.photo = await loadCardPhoto(last.serial).catch(() => null);
         if (!cancelled) setHeld(out);
-      })().catch(() => {
-        // The screen shows the wallet error, if any, from its own loadWallet().
+      }).catch(() => {
+        // The screen shows the wallet error, if any, from its own session.
       });
       return () => {
         cancelled = true;

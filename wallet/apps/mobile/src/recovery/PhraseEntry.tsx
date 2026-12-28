@@ -148,14 +148,14 @@ export function PhraseEntry({ checkOnly }: { checkOnly: boolean }) {
         home();
       }) }}
       secondary={{ label: 'Repair with matching words', disabled: busy, onPress: () => setPending(false) }}>
-      {timeout}
+      <TextButton disabled={busy} label="Review setup options" onPress={home} />
       {failure}
     </OnboardingStep>
   );
 
   if (finished) return (
-    <OnboardingStep icon={ShieldCheck} back={false} title="Wallet key ready"
-      body="Certificates and digital ID records on another phone stay there. Ask each issuer about replacements."
+    <OnboardingStep icon={ShieldCheck} back={false} title="Wallet storage opened"
+      body="Your key works with local storage. Keep your old phone until you’ve checked your certificates, digital ID and access to each service. Ask issuers about missing records."
       primary={{ label: 'Open my wallet', onPress: home }}>
       <Body tone="muted">Keep your written backup and check it in Settings. Other copies of your key still work. If a device is missing, lock it remotely and contact each service.</Body>
     </OnboardingStep>

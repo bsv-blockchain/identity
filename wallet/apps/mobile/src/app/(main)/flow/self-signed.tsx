@@ -10,7 +10,7 @@ import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { loadWallet } from '@/platform/wallet';
+import { withWalletJob } from '@/platform/wallet';
 import { haptic } from '@/platform/haptics';
 
 type Issued = { did: string; serial: string };
@@ -19,27 +19,21 @@ type Issued = { did: string; serial: string };
 // The flow's read: the certificate's fields plus the photo kept for the home card.
 type Read = PassportRead & { originalFacePhoto?: string };
 
-let pending: { read: Read; result: Promise<Issued> } | null = null;
+const pending = new WeakMap<Read, Promise<Issued>>();
 
 function issue(read: Read): Promise<Issued> {
-  if (pending?.read !== read) {
-    // Captured now: Android back can clear the flow while issuance is still running.
-    const { faceCheck } = getFlow();
-    const result = (async () => {
-      const { wallet } = await loadWallet();
-      const did = await localDid(wallet);
-      const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
-      // The card photo and any face check result, once the certificate exists.
-      await keepWithCertificate(serial, { read, faceCheck });
-      return { did, serial };
-    })();
-    pending = { read, result };
-    // A failed attempt is not kept, so Try again issues afresh.
-    result.catch(() => {
-      if (pending?.result === result) pending = null;
-    });
-  }
-  return pending.result;
+  const running = pending.get(read);
+  if (running) return running;
+  const { faceCheck } = getFlow();
+  const result = withWalletJob(async wallet => {
+    const did = await localDid(wallet);
+    const serial = await issueSelfSignedPassportCertificate(wallet, selfSignedClaims(read, did));
+    if (getFlow().read === read) await keepWithCertificate(serial, { read, faceCheck });
+    return { did, serial };
+  });
+  pending.set(read, result);
+  void result.catch(() => pending.delete(read));
+  return result;
 }
 
 /**
@@ -59,7 +53,7 @@ export default function SelfSigned() {
     let cancelled = false;
     issue(read).then(
       (r) => {
-        if (cancelled) return;
+        if (cancelled || getFlow().read !== read) return;
         void haptic.success();
         setIssued(r);
       },

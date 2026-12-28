@@ -20,7 +20,7 @@ import { currentIssuer } from '@/platform/issuerStore';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { ConsentRequired } from '@/platform/keyVault';
 import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
-import { loadWallet, MarkerMissing, repairMarker } from '@/platform/wallet';
+import { withWalletSession, MarkerMissing, repairMarker } from '@/platform/wallet';
 import { PREVIEWS } from '@/previews/content';
 
 // Dev only. Required behind __DEV__ so release bundles drop the sheet and the test passports.
@@ -56,15 +56,12 @@ export default function Home() {
   const open = useCallback((allowDegraded = false) => {
     setConsent(false);
     setMissing(false);
-    // loadWallet() is cached once open, so this costs nothing after the first time.
-    loadWallet(allowDegraded)
-      .then(({ wallet }) => {
-        // A sponsor payment left by a kill mid-flow: best effort here, the flow screens retry it too.
-        settlePendingQuietly(wallet).then(() => {
-          if (takeDroppedNotice()) setNotice(true);
-        });
-        return wallet.getPublicKey({ identityKey: true });
-      })
+    withWalletSession(async wallet => {
+      // A late settlement must finish under the wallet that started it.
+      await settlePendingQuietly(wallet);
+      if (takeDroppedNotice()) setNotice(true);
+      return wallet.getPublicKey({ identityKey: true });
+    }, allowDegraded)
       .then(({ publicKey }) => {
         setIdentityKey(publicKey);
         setError(null);

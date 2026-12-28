@@ -181,13 +181,13 @@ describe('sealed values', () => {
     await expect(v.sealedGet('didState')).rejects.toBeInstanceOf(v.VaultLocked);
   });
 
-  it('a legacy plain didState is sealed on first read and the plain item deleted', async () => {
+  it('quarantines ownerless plaintext instead of attaching it to the current wallet', async () => {
     const v = await fresh();
     await v.provision(ROOT);
     h.store.set('assert.didState', '{"stage":"done"}');
-    expect(await v.sealedGet('didState')).toBe('{"stage":"done"}');
-    expect(h.store.has('assert.didState')).toBe(false);
-    expect(await v.sealedGet('didState')).toBe('{"stage":"done"}');
+    await expect(v.sealedGet('didState')).rejects.toThrow('owner');
+    expect(h.store.get('assert.didState')).toBe('{"stage":"done"}');
+    expect(h.store.has('assert.didState.sealed')).toBe(false);
   });
 
   it("a value sealed under a replaced key blocks reuse and stays on disk", async () => {
@@ -546,3 +546,17 @@ async function switchVault(v: typeof import('./keyVault'), root: string) {
   await v.retirePrevious(id);
   await v.clearStage(id, false);
 }
+
+it('retains the working alias if a stronger write reports success but cannot be read back', async () => {
+  h.level = 'degraded';
+  await (await fresh()).provision(ROOT);
+  const original = h.store.get('assert.vault');
+  const old = [...h.native.keys()][0]!;
+  h.level = 'protected';
+  h.putSecret.mockResolvedValueOnce(undefined);
+  await expect((await fresh()).unlock('test')).rejects.toThrow();
+  expect(h.store.get('assert.vault')).toBe(original);
+  expect(h.native.has(old)).toBe(true);
+  expect(await (await fresh()).unlock('test')).toBe(ROOT);
+  expect(h.native.has(old)).toBe(false);
+});

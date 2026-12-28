@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { KeyRound } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { StatusCard } from '@/components/StatusCard';
-import { Spinner } from '@/components/ui';
+import { Spinner, TextButton } from '@/components/ui';
 import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
 import { haptic } from '@/platform/haptics';
 import { ConsentRequired } from '@/platform/keyVault';
@@ -74,6 +74,7 @@ export default function CreateWallet() {
       secondary={{ ...restore, tone: 'quiet' }}
     >
       {state === 'degraded' && <StatusCard status="warning" title="Protected by your screen lock only" text={DEGRADED_COPY} />}
+      {error !== null && <TextButton label="Review setup options" onPress={() => router.replace('/')} />}
       {error !== null && <StatusCard status="fail" title="Couldn’t finish setup" text={error} />}
     </OnboardingStep>
   );

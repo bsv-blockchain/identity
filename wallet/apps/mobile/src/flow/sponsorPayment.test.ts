@@ -70,7 +70,15 @@ const failing = () =>
 describe('sponsor payment hand-off', () => {
   it('persists only the payment fields', async () => {
     await holdSponsorPayment({ ...PAYMENT, extra: 'x' } as SponsorPayment);
-    expect(JSON.parse(h.store.get(KEY)!)).toEqual({ ...PAYMENT, attempts: 0 });
+    expect(JSON.parse(h.store.get(KEY)!)).toEqual({ ...PAYMENT, attempts: 0, network: 'test' });
+  });
+
+  it('keeps a different network’s sponsor record without attempting settlement', async () => {
+    h.store.set(KEY, JSON.stringify({ ...PAYMENT, network: 'main' }));
+    const { w, internalizeAction } = wallet();
+    await expect(settleSponsorPayment(w)).rejects.toThrow('network');
+    expect(internalizeAction).not.toHaveBeenCalled();
+    expect(h.store.has(KEY)).toBe(true);
   });
 
   it('a payment persisted before a kill is internalized and cleared on the next entry', async () => {

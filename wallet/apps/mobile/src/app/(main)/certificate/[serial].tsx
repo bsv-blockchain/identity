@@ -16,8 +16,8 @@ import { faceCheckEnabled } from '@/config';
 import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
 import { cardFromFields, expiryLabel, expiryState, isSelfSigned } from '@/identity/card';
 import { loadCardPhoto } from '@/identity/photoChoice';
-import { didStore } from '@/platform/didStore';
-import { loadWallet } from '@/platform/wallet';
+import { didStoreForWallet } from '@/platform/didStore';
+import { withWalletSession } from '@/platform/wallet';
 
 type Loaded = {
   /** Signed by the holder's own wallet (Settings > Testing): the DID is a local did:key from the certificate. */
@@ -63,33 +63,30 @@ export default function CertificateScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const { wallet } = await loadWallet();
-        const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
-        if (cert === undefined) throw new Error('missing');
-        const fields = await decryptOwnFields(wallet, cert);
-        const selfSigned = isSelfSigned(fields);
-        const state = selfSigned ? null : await didStore.load();
-        const done = state?.stage === 'done' ? state : null;
-        if (!cancelled) {
-          setData({
-            selfSigned,
-            title: cardFromFields(fields).document,
-            did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
-            issuanceTxid: done?.issuanceTxid ?? null,
-            documentTxid: done?.documentTxid ?? null,
-            summary: levelSummary(fields),
-            cells: documentCells(fields),
-            checks: documentChecks(fields, new Date()),
-            expires: cardFromFields(fields).expires,
-            goodUntil: cardFromFields(fields).goodUntil,
-          });
-        }
-      } catch {
-        if (!cancelled) setError("We couldn't open this certificate.");
+    withWalletSession(async wallet => {
+      const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
+      if (cert === undefined) throw new Error('missing');
+      const fields = await decryptOwnFields(wallet, cert);
+      const selfSigned = isSelfSigned(fields);
+      const state = selfSigned ? null : await (await didStoreForWallet()).load();
+      const done = state?.stage === 'done' ? state : null;
+      if (!cancelled) {
+        setData({
+          selfSigned,
+          title: cardFromFields(fields).document,
+          did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
+          issuanceTxid: done?.issuanceTxid ?? null,
+          documentTxid: done?.documentTxid ?? null,
+          summary: levelSummary(fields),
+          cells: documentCells(fields),
+          checks: documentChecks(fields, new Date()),
+          expires: cardFromFields(fields).expires,
+          goodUntil: cardFromFields(fields).goodUntil,
+        });
       }
-    })();
+    }).catch(() => {
+      if (!cancelled) setError("We couldn't open this certificate.");
+    });
     return () => {
       cancelled = true;
     };

@@ -5,10 +5,12 @@ import { PASSPORT_CERT_TYPE, issueSelfSignedPassportCertificate, localDid, selfS
 import { describe, expect, it, vi } from 'vitest';
 import { walletDatabaseName } from '../secrets/dbKey';
 import { createWalletMonitor } from '../platform/monitor';
+import { inspectDestination, type LegacyDbDeps } from './legacyDb';
 import { localDatabaseName, openLocalStorage } from './local';
 import { nodeSqliteDatabase } from './sqlite/nodeSqlite.testing';
 import { StorageExpoSQLite } from './sqlite/StorageExpoSQLite';
 
+vi.mock('expo-file-system', () => ({}));
 vi.mock('expo-sqlite', () => ({}));
 
 const READ: PassportRead = {
@@ -184,4 +186,18 @@ describe('openLocalStorage', () => {
     }
     expect(errors).toEqual([]);
   });
+});
+
+it('rejects a second owner during inspection and provider initialization on the same SQLite fixture', async () => {
+  const db = nodeSqliteDatabase();
+  const services = new Services('test');
+  const owner = '02' + 'ab'.repeat(32);
+  await openLocalStorage('test', owner, services, DB_KEY, onDatabase(db));
+  await db.runAsync(
+    "INSERT INTO settings (storageIdentityKey, storageName, chain, dbtype, maxOutputScript, created_at, updated_at) VALUES (?, 'Assert','test','SQLite',1024,'now','now')",
+    ['03' + 'cd'.repeat(32)]
+  );
+  const deps = { exists: () => true, open: async () => ({ ...db, closeAsync: async () => {} }) } as unknown as LegacyDbDeps;
+  await expect(inspectDestination('fixture', DB_KEY, owner, 'test', deps)).rejects.toMatchObject({ name: 'FilesUnreadable' });
+  await expect(openLocalStorage('test', owner, services, DB_KEY, onDatabase(db), true)).rejects.toThrow('another wallet or network');
 });

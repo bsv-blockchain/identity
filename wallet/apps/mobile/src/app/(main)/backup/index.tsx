@@ -1,14 +1,16 @@
-import { router } from 'expo-router';
+import { useCallback } from 'react';
+import { useFocusEffect, router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { EyeOff, LifeBuoy, PenLine, Timer } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
-import { setAfterBackup, takeAfterBackup } from '@/backup/session';
+import { dropWords, setAfterBackup, takeAfterBackup } from '@/backup/session';
 
 /**
  * The backup flow's first step: what the phrase is for and what to have ready. Reached from
  * home's "Finish setting up", Settings > Recovery phrase, or "Scan a document" before a backup.
  */
 export default function BackupIntro() {
+  useFocusEffect(useCallback(() => { dropWords(); }, []));
   const close = () => {
     // Not now: nothing waits for the backup any more.
     setAfterBackup(null);

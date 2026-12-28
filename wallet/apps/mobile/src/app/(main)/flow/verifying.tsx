@@ -8,7 +8,7 @@ import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
 import { requireCertifier } from '@/platform/certifierStore';
-import { loadWallet } from '@/platform/wallet';
+import { withWalletJob } from '@/platform/wallet';
 
 type Failure = { title: string; retry: VerifyRetry };
 
@@ -21,14 +21,15 @@ async function verifyAndAccept(): Promise<Failure | null> {
   const { read } = getFlow();
   if (read === null) return { title: 'Read your passport chip first', retry: 'chip' };
   try {
-    const { wallet } = await loadWallet();
-    const { url } = await requireCertifier();
-    const r = await verifyStep(wallet, {
-      sponsored: getFlow().sponsored,
-      verify: () => verifyPassport(new AuthFetch(wallet), url, read),
-      onVerified: sponsored => setFlow({ sponsored }),
+    return await withWalletJob(async wallet => {
+      const { url } = await requireCertifier();
+      const r = await verifyStep(wallet, {
+        sponsored: getFlow().sponsored,
+        verify: () => verifyPassport(new AuthFetch(wallet), url, read),
+        onVerified: sponsored => { if (getFlow().read === read) setFlow({ sponsored }); },
+      });
+      return r.ok ? null : verifyFailureMessage(r.reason);
     });
-    return r.ok ? null : verifyFailureMessage(r.reason);
   } catch (e) {
     if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
     if (getFlow().sponsored !== null) return { title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
@@ -36,14 +37,18 @@ async function verifyAndAccept(): Promise<Failure | null> {
   }
 }
 
-let running: Promise<Failure | null> | null = null;
+let running: { read: ReturnType<typeof getFlow>['read']; result: Promise<Failure | null> } | null = null;
 
 /** One run at a time, so a remount or a double effect run cannot verify or internalize twice. */
 function runOnce(): Promise<Failure | null> {
-  running ??= verifyAndAccept().finally(() => {
-    running = null;
-  });
-  return running;
+  const read = getFlow().read;
+  if (running) {
+    if (running.read === read) return running.result;
+    return Promise.resolve({ title: 'The previous check is still finishing. Try again shortly.', retry: 'verify' });
+  }
+  const result = verifyAndAccept().finally(() => { running = null; });
+  running = { read, result };
+  return result;
 }
 
 export default function Verifying() {
@@ -54,8 +59,9 @@ export default function Verifying() {
   useEffect(() => {
     if (getFlow().read === null) return;
     let cancelled = false;
+    const current = getFlow().read;
     runOnce().then(f => {
-      if (cancelled) return;
+      if (cancelled || getFlow().read !== current) return;
       if (f === null) router.replace('/flow/did');
       else setFailure(f);
     });

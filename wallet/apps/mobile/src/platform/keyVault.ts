@@ -305,7 +305,8 @@ export async function stageInfo(id: string) {
   const c = await candidate(id);
   const current = await activeGeneration();
   if (current !== id && current !== (c.previous?.kekId ?? null)) throw new WalletKeyUnreadable();
-  return { identity: c.identity, network: c.network, purpose: c.purpose ?? 'restore', priorIdentity: c.priorIdentity };
+  return { identity: c.identity, network: c.network, purpose: c.purpose ?? 'restore', priorIdentity: c.priorIdentity,
+    existingDatabase: c.existingDatabase, activated: current === id, previous: c.previous?.kekId ?? null, different: c.different };
 }
 
 export class ConsentRequired extends Error {
@@ -343,6 +344,16 @@ export function stageRoot(id: string, root: string, identity: string, network: s
   });
 }
 
+// A legacy export can produce a database between staging and selection.
+// Replay must never silently initialize a replacement if it later disappears.
+export function requireStagedDatabase(id: string) {
+  return serial(async () => {
+    const c = await candidate(id);
+    await SecureStore.setItemAsync(CANDIDATE, JSON.stringify({ ...c, existingDatabase: true }), STORE);
+    if (!(await candidate(id)).existingDatabase) throw new WalletKeyUnreadable();
+  });
+}
+
 // Only after a committed native secret was lost and the matching words
 // and device check were verified. Never overwrite the original alias.
 export function repairStage(id: string, root: string, allowDegraded: boolean) {
@@ -366,7 +377,7 @@ export function verifyStage(id: string) {
     const hex = await readKek(s, 'Verify your wallet');
     if (!hex) throw new WalletKeyUnreadable();
     const kek = Utils.toArray(hex, 'hex');
-    const root = openSecret(kek, id, 'rootKey', s.envelope);
+    const root = await openRootKey(kek, s);
     return {
       identity: c.identity, network: c.network, different: c.different, root, existingDatabase: c.existingDatabase, purpose: c.purpose ?? 'restore',
       // Called only after the durable decision. Replaying a committed operation
@@ -380,7 +391,8 @@ export function verifyStage(id: string) {
           throw new WalletKeyUnreadable();
         }
         held = { kek, kekId: id, state: walletStateKey(root) };
-        upgradeChecked = true;
+        // A replay may now have stronger protection available.
+        upgradeChecked = false;
       }),
     };
   });
@@ -404,6 +416,7 @@ export function clearStage(id: string, discard: boolean) {
     if (discard) {
       if ((await activeGeneration()) !== (c.previous?.kekId ?? null)) throw new WalletKeyUnreadable();
       await deleteKek(c.next);
+      if (c.originalPolicy) await deleteKek({ alias: 'assert.kek.' + id, policy: c.originalPolicy });
     } else if (await activeGeneration() !== id) throw new WalletKeyUnreadable();
     await deleteVerified(CANDIDATE, STORE);
   });
@@ -464,15 +477,31 @@ async function openRootKey(kek: number[], s: Sentinel): Promise<string> {
  * earlier upgrade that didn't get to delete its old alias finishes that first.
  */
 async function upgradeIfNeeded(s: Sentinel, kek: number[]): Promise<void> {
-  if (s.retired) return retire(s, s.retired);
+  if (s.retired) await retire(s, s.retired);
   if (devBuild()) return;
   const target = resolvePolicy(await Keystore.capability(), false);
   if (target === null || RANK[target] <= RANK[s.policy]) return;
   const alias = `assert.kek.${s.kekId}.${target}`;
-  await putKek(target, alias, kek, 'Protect your wallet key');
-  const old = { policy: s.policy, alias: s.alias };
-  await writeSentinel({ ...s, policy: target, alias, retired: old });
-  await retire({ ...s, policy: target, alias }, old);
+  const next = { ...s, policy: target, alias, retired: { policy: s.policy, alias: s.alias } };
+  try {
+    await putKek(target, alias, kek, 'Protect your wallet key');
+    await appCheckIfNeeded(next, 'Verify stronger protection');
+    const saved = await readKek(next, 'Verify stronger protection');
+    if (!saved || saved !== Utils.toHex(kek)) throw new WalletKeyUnreadable();
+    await openRootKey(Utils.toArray(saved, 'hex'), next);
+  } catch (error) {
+    await deleteKek(next);
+    throw error;
+  }
+  // From here on a lost acknowledgement may mean the switch succeeded.
+  // Leave both handles intact until the stored decision is read back.
+  await writeSentinel(next);
+  const installed = await readSentinel();
+  if (!installed || installed.kekId !== s.kekId || installed.alias !== alias || installed.policy !== target ||
+      installed.retired?.alias !== s.alias || await openRootKey(kek, installed) !== await openRootKey(kek, s)) {
+    throw new WalletKeyUnreadable();
+  }
+  await retire(installed, next.retired);
 }
 
 /** Deletes the retired alias, then drops it from the sentinel. Throws (and the vault stays locked) if the delete fails. */
@@ -527,12 +556,20 @@ export async function sealedGet(name: SealedName): Promise<string | null> {
       throw new Error('Saved wallet history could not be verified. Keep this phone and retry.');
     }
   }
-  // Written in the clear before sealing existed: seal it now and drop the plain copy.
-  const plain = await SecureStore.getItemAsync(legacy, LEGACY);
-  if (plain === null) return null;
-  await sealedSet(name, plain);
-  await SecureStore.deleteItemAsync(legacy, LEGACY);
-  return plain;
+  // Unbound plaintext cannot prove its owner. Retain the original for
+  // investigation, without attaching it to whichever wallet opened next.
+  if (await SecureStore.getItemAsync(legacy, LEGACY) !== null) {
+    throw new Error('This earlier wallet record has no verified owner. Keep this phone and check your records.');
+  }
+  return null;
+}
+
+export async function hasWalletHistory() {
+  for (const { key, legacy } of Object.values(SEALED)) {
+    if (await SecureStore.getItemAsync(key, STORE) !== null ||
+        await SecureStore.getItemAsync(legacy, LEGACY) !== null) return true;
+  }
+  return false;
 }
 
 export async function sealedSet(name: SealedName, value: string): Promise<void> {

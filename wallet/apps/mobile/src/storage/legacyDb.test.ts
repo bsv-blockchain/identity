@@ -17,9 +17,10 @@ const ID = '02' + 'aa'.repeat(32);
 function deps(
   files: string[],
   failOn?: RegExp,
-  o: { owner?: string; cipher?: boolean; newCount?: number; others?: number | string[]; noUsers?: boolean; rows?: number; integrity?: string } = {}
+  o: { owner?: string; cipher?: boolean; newCount?: number; missingCertificate?: boolean; others?: number | string[]; noUsers?: boolean; rows?: number; integrity?: string } = {}
 ) {
   const sql: string[] = [];
+  const tokens = new Map<string, string>();
   const migrated = new Set<string>();
   const removed: string[] = [];
   const opened: string[] = [];
@@ -27,7 +28,11 @@ function deps(
   const others = typeof o.others === 'number' ? Array.from({ length: o.others }, (_, i) => `03${i}`) : (o.others ?? []);
   const users = [o.owner ?? ID, ...others];
   const d: LegacyDbDeps = {
-    exists: (n) => files.includes(n) && !removed.includes(n),
+    exists: (n) => files.includes(n),
+    move: async (from, to) => {
+      if (files.includes(to) || !files.includes(from)) throw new Error('conflicting move');
+      files.splice(files.indexOf(from), 1, to);
+    },
     path: (n) => `/data/SQLite/${n}`,
     open: async (n) => {
       opened.push(n);
@@ -35,18 +40,23 @@ function deps(
       return {
         execAsync: async (q: string) => {
           sql.push(q);
+          if (/ATTACH/.test(q)) files.push(q.split("'")[1]!.split('/').pop()!);
           if (failOn?.test(q)) throw new Error('export failed');
         },
         runAsync: async (q: string, params: unknown[]) => {
           sql.push(q);
-          if (/INSERT/.test(q)) migrated.add(params[0] as string);
+          if (/INSERT.*assert_export_ready/.test(q)) tokens.set(params[0] as string, params[1] as string);
+          if (/INSERT.*assert_migrated/.test(q)) migrated.add(params[0] as string);
         },
+        getAllAsync: (async () => [{ name: 'users' }, { name: 'certificates' }]) as never,
         getFirstAsync: (async (q: string, params?: unknown[]) => {
           sql.push(q);
+          if (q.includes('FROM "certificates"')) return { n: isNew && o.missingCertificate ? 0 : 1 };
+          if (/SELECT token/.test(q)) return { token: tokens.get(params?.[0] as string) };
           if (/cipher_version/.test(q)) return o.cipher === false ? null : { cipher_version: '4.6' };
           if (/quick_check/.test(q)) return { quick_check: o.integrity ?? 'ok' };
           if (/count.*FROM settings/.test(q)) return { n: o.rows ?? 1 };
-          if (/FROM settings/.test(q)) return { storageIdentityKey: o.owner ?? ID, chain: 'test' };
+          if (/FROM settings/.test(q)) return { storageIdentityKey: n.includes('other') ? others[0] : o.owner ?? ID, chain: 'test' };
           if (/sqlite_master/.test(q)) return o.noUsers ? null : { x: 1 };
           if (/^SELECT 1 AS x FROM assert_migrated/.test(q)) return migrated.has(params?.[0] as string) ? { x: 1 } : null;
           if (/FROM users WHERE identityKey =/.test(q)) return users.includes(params?.[0] as string) ? { x: 1 } : null;
@@ -60,7 +70,7 @@ function deps(
         closeAsync: async () => void closed++,
       };
     },
-    remove: async (n) => void removed.push(n),
+    remove: async (n) => { removed.push(n); files.splice(files.indexOf(n), 1); },
   };
   return { d, sql, removed, opened, closed: () => closed };
 }
@@ -75,17 +85,29 @@ describe('migrateLegacyDatabase', () => {
   it('migrates a legacy plain database once', async () => {
     const t = deps(['assert-wallet-test.db']);
     expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
-    expect(t.sql).toContain(`ATTACH DATABASE '/data/SQLite/${NEW}' AS enc KEY "x'${KEY}'"`);
+    expect(t.sql).toContain(`ATTACH DATABASE '/data/SQLite/${NEW}.migrating' AS enc KEY "x'${KEY}'"`);
     expect(t.sql).toContain("SELECT sqlcipher_export('enc')");
-    expect(t.opened).toEqual(['assert-wallet-test.db', NEW]);
-    expect(t.closed()).toBe(2);
+    expect(t.opened).toEqual(['assert-wallet-test.db', NEW + '.migrating', NEW]);
+    expect(t.closed()).toBe(3);
     expect(t.removed).toEqual(['assert-wallet-test.db']);
   });
 
-  it('a partial encrypted file from an interrupted migration is redone from the legacy file', async () => {
+  it('never overwrites an unacknowledged encrypted destination', async () => {
     const t = deps(['assert-wallet-test.db', NEW]);
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toMatchObject({ name: 'DatabaseConflict' });
+    expect(t.removed).toEqual([]);
+    expect(t.sql.some(q => q.startsWith('ATTACH'))).toBe(false);
+  });
+
+  it('resumes after the rename without another export', async () => {
+    const t = deps(['assert-wallet-test.db']);
+    const move = t.d.move;
+    t.d.move = async (a, b) => { await move(a, b); throw new Error('lost reply'); };
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow('lost reply');
+    expect(t.removed).toEqual([]);
     expect(await migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).toBe('migrated');
-    expect(t.removed).toEqual([NEW, 'assert-wallet-test.db']);
+    expect(t.sql.filter(q => q.startsWith('ATTACH'))).toHaveLength(1);
+    expect(t.removed).toEqual(['assert-wallet-test.db']);
   });
 
   it('a failed export keeps the legacy file', async () => {
@@ -106,6 +128,13 @@ describe('migrateLegacyDatabase', () => {
     const t = deps(['assert-wallet-test.db'], undefined, { cipher: false });
     await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow(/SQLCipher/);
     expect(t.removed).toEqual([]);
+  });
+
+  it('checks more than the owner when a certificate is missing', async () => {
+    const t = deps(['assert-wallet-test.db'], undefined, { missingCertificate: true });
+    await expect(migrateLegacyDatabase('test', NEW, KEY, ID, t.d)).rejects.toThrow('copy');
+    expect(t.removed).toEqual([]);
+    expect(t.d.exists(NEW)).toBe(false);
   });
 
   it('keeps the plain file when the encrypted copy does not read back the same', async () => {
@@ -158,6 +187,8 @@ describe('inspectDestination', () => {
     await expect(inspectDestination(NEW, KEY, ID, 'test', good.d, true)).resolves.toBe(true);
     expect(good.sql).toContain('PRAGMA query_only = ON');
     for (const options of [{ rows: 0 }, { rows: 2 }, { integrity: 'damaged' }]) {
+      const direct = deps([NEW], undefined, options);
+      await expect(inspectDestination(NEW, KEY, ID, 'test', direct.d)).rejects.toMatchObject({ name: 'FilesUnreadable' });
       const bad = deps([NEW], undefined, options);
       await expect(inspectDestination(NEW, KEY, ID, 'test', bad.d, true)).rejects.toMatchObject({ name: 'FilesUnreadable' });
       expect(bad.closed()).toBe(1);

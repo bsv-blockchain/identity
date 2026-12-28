@@ -19,12 +19,13 @@ export async function openLocalStorage(
   services: Services,
   dbKeyHex: string,
   make: (o: StorageExpoSQLiteOptions) => StorageExpoSQLite = (o) => new StorageExpoSQLite(o),
-  verifyOwner = false
+  verifyOwner = false,
+  databaseName = walletDatabaseName(chain, identityKey)
 ): Promise<StorageExpoSQLite> {
   const storage = make({
     ...StorageProvider.createStorageBaseOptions(chain),
     identityKey,
-    databaseName: walletDatabaseName(chain, identityKey),
+    databaseName,
     encryptionKeyHex: dbKeyHex,
   });
   storage.setServices(services);

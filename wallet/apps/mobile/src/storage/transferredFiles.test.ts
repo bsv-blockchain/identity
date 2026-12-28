@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inspectTransferredFiles } from './legacyDb';
+import { inspectDestination, inspectTransferredFiles, previewStorage } from './legacyDb';
 
 const fixture = vi.hoisted(() => ({
   files: new Set<string>(),
@@ -24,6 +24,7 @@ vi.mock('expo-file-system', () => {
       this.uri = typeof parent === 'string' ? parent : parent.uri + '/' + name;
     }
     get exists() { return fixture.files.has(this.uri); }
+    delete() { fixture.files.delete(this.uri); }
     async copy(destination: File) {
       await new Promise(resolve => setTimeout(resolve, 2));
       fixture.events.push(this.uri.endsWith('-wal') ? 'wal copied' : 'db copied');
@@ -36,9 +37,13 @@ vi.mock('expo-file-system', () => {
 vi.mock('expo-sqlite', () => ({
   defaultDatabaseDirectory: 'file:///original',
   openDatabaseAsync: async (name: string, options: { useNewConnection: boolean }, directory: string) => {
-    expect(directory).toBe('cache');
-    expect(options.useNewConnection).toBe(true);
-    expect(fixture.files.has('cache/' + name + '-wal')).toBe(true);
+    if (directory === 'cache') {
+      expect(options.useNewConnection).toBe(true);
+      expect(fixture.files.has('cache/' + name + '-wal')).toBe(true);
+    } else {
+      expect(name).toMatch(/^assert-preview-/);
+      expect(fixture.files.has('file:///original/' + name + '-wal')).toBe(true);
+    }
     fixture.events.push('open');
     return {
       execAsync: async () => {},
@@ -65,6 +70,18 @@ describe('transferred SQLCipher files', () => {
     if (match) await expect(result).resolves.toBeUndefined();
     else await expect(result).rejects.toMatchObject({ name: 'FileMismatch' });
     expect(fixture.events).toEqual(['db copied', 'wal copied', 'open', 'close', 'discard']);
+    expect(fixture.files).toEqual(original);
+  });
+
+  it('checks a normal destination on a separate copy and removes preview sidecars after provider failure', async () => {
+    const original = new Set(fixture.files);
+    expect(await inspectDestination(fixture.name, 'ab'.repeat(32), fixture.identity, 'test')).toBe(true);
+    expect(fixture.files).toEqual(original);
+    await expect(previewStorage(fixture.name, async name => {
+      expect(name).not.toBe(fixture.name);
+      fixture.files.add('file:///original/' + name + '-shm');
+      throw new Error('registration failed');
+    })).rejects.toThrow('registration failed');
     expect(fixture.files).toEqual(original);
   });
 

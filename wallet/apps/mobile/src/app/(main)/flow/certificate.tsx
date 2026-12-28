@@ -13,7 +13,7 @@ import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
 import { requireCertifier } from '@/platform/certifierStore';
-import { loadWallet } from '@/platform/wallet';
+import { withWalletJob } from '@/platform/wallet';
 import { haptic } from '@/platform/haptics';
 
 /**
@@ -39,31 +39,28 @@ export default function Certificate() {
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
-    (async () => {
-      try {
-        const { wallet } = await loadWallet();
-        const { url, identityKey } = await requireCertifier();
-        const r = await certificateStep(wallet, {
-          retry,
-          verify: () => verifyPassport(new AuthFetch(wallet), url, read),
-          acquire: async () =>
-            (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
-              .serialNumber,
-        });
-        // The certificate is in the wallet: keep the card photo and any face check result with it.
-        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
-        if (cancelled) return;
-        if (r.ok) {
-          void haptic.success();
-          setSerial(r.serial);
-        } else {
-          void haptic.error();
-          setError(r.title);
-        }
-      } catch {
-        if (!cancelled) setError(CERT_CONNECTION);
+    void withWalletJob(async wallet => {
+      const { url, identityKey } = await requireCertifier();
+      const r = await certificateStep(wallet, {
+        retry,
+        verify: () => verifyPassport(new AuthFetch(wallet), url, read),
+        acquire: async () =>
+          (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
+            .serialNumber,
+      });
+      // The certificate is in the wallet: keep the card photo and any face check result with it.
+      if (r.ok && getFlow().read === read) await keepWithCertificate(r.serial, { read, faceCheck });
+      if (cancelled || getFlow().read !== read) return;
+      if (r.ok) {
+        void haptic.success();
+        setSerial(r.serial);
+      } else {
+        void haptic.error();
+        setError(r.title);
       }
-    })();
+    }).catch(() => {
+      if (!cancelled) setError(CERT_CONNECTION);
+    });
     return () => {
       cancelled = true;
     };

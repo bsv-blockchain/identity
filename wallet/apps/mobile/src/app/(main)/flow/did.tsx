@@ -7,25 +7,32 @@ import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { didStore } from '@/platform/didStore';
-import { loadWallet, shouldCheckDidHistory } from '@/platform/wallet';
+import { didStoreForWallet } from '@/platform/didStore';
+import { withWalletJob, shouldCheckDidHistory } from '@/platform/wallet';
 
 type Created = Awaited<ReturnType<typeof createDid>>;
-let creating: Promise<Created> | null = null;
+let creating: { read: ReturnType<typeof getFlow>['read']; result: Promise<Created> } | null = null;
 
 /**
  * One createDid at a time, however often the screen mounts. A pending sponsorship
  * is internalized first (best effort: it pays the fee, but must not block).
  */
 async function createOnce(): Promise<Created> {
-  creating ??= loadWallet()
-    .then(({ wallet }) => createDidAfterSettle(wallet, w => createDid(w, didStore)))
+  const read = getFlow().read;
+  if (creating) {
+    if (creating.read !== read) throw new Error('A previous identity check is still finishing.');
+    return creating.result;
+  }
+  const result = withWalletJob(async wallet => {
+    const store = await didStoreForWallet();
+    return createDidAfterSettle(wallet, w => createDid(w, store));
+  })
     .finally(() => {
       creating = null;
     });
-  return creating;
+  creating = { read, result };
+  return result;
 }
-
 
 /**
  * Creates the did:bsv (or resumes / returns the one already made: createDid
@@ -46,14 +53,15 @@ export default function Did() {
     (async () => {
       try {
         // The phrase restores the root, not the local DID creation record.
-        await loadWallet();
-        if (!firstId && await shouldCheckDidHistory() && (await didStore.load()) === null) {
+        const check = !firstId && await withWalletJob(async () =>
+          await shouldCheckDidHistory() && await (await didStoreForWallet()).load() === null);
+        if (check) {
           if (!cancelled) setCheckHistory(true);
           return;
         }
-        if (cancelled) return;
+        if (cancelled || getFlow().read !== f.read) return;
         const r = await createOnce();
-        if (!cancelled) setFlow({ did: r });
+        if (!cancelled && getFlow().read === f.read) setFlow({ did: r });
       } catch (e) {
         if (cancelled) return;
         const f = await didFailure(e, getFlow().sponsored);

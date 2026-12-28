@@ -1,13 +1,14 @@
 import { WordTimeout } from '@/backup/WordTimeout';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { START, answer, buildQuiz, type CheckState } from '@/backup/quiz';
-import { dropWords, heldWords } from '@/backup/session';
+import { dropWords, pendingQuiz } from '@/backup/session';
 import { ListChecks } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
-import { setBackupConfirmed } from '@/platform/backupGate';
+import { confirmBackupQuiz, revealBackupPhrase } from '@/platform/wallet';
+import { unlockMessage } from '@/onboarding/restore';
 import { haptic } from '@/platform/haptics';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 
@@ -18,16 +19,13 @@ import { usePrivateScreen } from '@/backup/usePrivateScreen';
  * confirm the backup.
  */
 export default function Check() {
-  // The words come from the reveal step in this flow. Without them (the app was restarted
-  // mid-flow) there is nothing to check against: go back to the reveal.
-  const [quiz, setQuiz] = useState(() => {
-    const w = heldWords();
-    return w === null ? null : buildQuiz(w);
-  });
+  const [quiz, setQuiz] = useState(pendingQuiz);
+  const [error, setError] = useState<string>();
+  useEffect(() => { dropWords(); }, []);
   const [state, setState] = useState<CheckState>(START);
   const [busy, setBusy] = useState(false);
   const still = useReducedMotion();
-  usePrivateScreen(() => setQuiz(null));
+  const session = usePrivateScreen(() => setQuiz(null));
 
   if (quiz === null) {
     return (
@@ -46,14 +44,38 @@ export default function Check() {
   const q = quiz[step]!;
 
   /** A new check: other positions, other decoys, from the first question. */
-  const retry = () => {
-    const w = heldWords();
-    if (w === null) {
-      router.replace('/backup/reveal');
-      return;
+  const retry = async () => {
+    const active = session();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const phrase = await revealBackupPhrase();
+      if (active()) {
+        setQuiz(buildQuiz(phrase.split(' ')));
+        setState(START);
+      }
+    } catch (e) {
+      if (active()) setError(unlockMessage(e));
+    } finally {
+      setBusy(false);
     }
-    setQuiz(buildQuiz(w));
-    setState(START);
+  };
+
+  const save = async () => {
+    const active = session();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await confirmBackupQuiz(active);
+      if (active()) {
+        void haptic.success();
+        router.replace('/backup/done');
+      }
+    } catch {
+      if (active()) setError('We couldn’t save the quiz result. Try again before continuing.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pick = async (word: string) => {
@@ -66,15 +88,7 @@ export default function Check() {
     }
     void haptic.select();
     if (next.status !== 'passed') return;
-    setBusy(true);
-    try {
-      await setBackupConfirmed();
-      dropWords();
-      void haptic.success();
-      router.replace('/backup/done');
-    } finally {
-      setBusy(false);
-    }
+    await save();
   };
 
   return (
@@ -83,7 +97,8 @@ export default function Check() {
       back="close"
       title="Check your words"
       body="Pick the right word from what you wrote down."
-      primary={failed ? { label: 'Try a new check', onPress: retry } : undefined}
+      primary={failed ? { label: 'Try a new check', busy, onPress: () => void retry() }
+        : state.status === 'passed' ? { label: 'Save quiz result', busy, onPress: () => void save() } : undefined}
       secondary={{ label: 'Show my words again', onPress: () => router.back() }}
     >
       <View accessibilityLabel={`Question ${step + 1} of ${quiz.length}`} className="flex-row gap-1.5">
@@ -91,6 +106,7 @@ export default function Check() {
           <View key={i} className={i < step ? 'h-1 flex-1 rounded-full bg-positive' : i === step ? 'h-1 flex-1 rounded-full bg-bolt' : 'h-1 flex-1 rounded-full bg-border'} />
         ))}
       </View>
+      {error && <Text accessibilityRole="alert" className="text-body text-destructive">{error}</Text>}
       <WordTimeout key={step} hide={() => setQuiz(null)} />
       <Animated.View key={`${step}-${q.index}`} entering={still ? undefined : FadeIn.duration(220)} className="gap-3">
         <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-title text-foreground">
@@ -104,8 +120,8 @@ export default function Check() {
                 key={c}
                 accessibilityRole="button"
                 accessibilityLabel={c}
-                accessibilityState={{ disabled: failed }}
-                disabled={failed}
+                accessibilityState={{ disabled: busy || state.status !== 'asking' }}
+                disabled={busy || state.status !== 'asking'}
                 onPress={() => void pick(c)}
                 className={
                   isWrong

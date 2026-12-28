@@ -32,8 +32,10 @@ export async function makeJournal(db: SQLiteDatabase) {
       }
       return row;
     },
-    begin: (id: string, phase: 'preparing' | 'deleting') =>
+    begin: (id: string, phase: Phase) =>
       change('INSERT OR IGNORE INTO operation(slot,id,phase) VALUES (1,?,?)', [id, phase]),
+    cancelBeforeActivation: (id: string) =>
+      change("UPDATE operation SET phase='preparing' WHERE slot=1 AND id=? AND phase='committed'", [id]),
     commit: (id: string) =>
       change("UPDATE operation SET phase='committed' WHERE slot=1 AND id=? AND phase='preparing'", [id]),
     finish: ({ id, phase }: Operation) =>

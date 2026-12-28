@@ -29,7 +29,9 @@ export function unlockMessage(error: unknown): string {
     case 'NoUserCheck': return 'This phone can’t run the required device check. Check your unlock settings.';
     case 'WalletKeyUnreadable': return 'This phone can’t read the saved wallet key. Keep the app installed and check your recovery options.';
     case 'FilesUnreadable': return 'We couldn’t verify the saved files. Keep them here, check the backup and try again or use another trusted phone.';
+    case 'DatabaseConflict': return 'This phone has two wallet databases. Both have been kept. Don’t erase the app. Use another trusted phone to restore your key.';
     case 'FileMismatch': return 'The saved records belong to another wallet or network. Try another backup. Your files haven’t changed.';
+    case 'WalletBusy': return 'A wallet operation is still finishing. Wait a moment and retry.';
     case 'RecoveryPending': return 'Setup was interrupted. Reopen Assert to check which wallet is ready.';
     default: return 'Couldn’t verify this wallet. Keep the app installed and try again.';
   }

@@ -1,11 +1,12 @@
 import { WordTimeout } from '@/backup/WordTimeout';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { unlockMessage } from '@/onboarding/restore';
-import { holdWords, heldWords } from '@/backup/session';
+import { buildQuiz } from '@/backup/quiz';
+import { prepareQuiz } from '@/backup/session';
 import { Fingerprint, PenLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { PhraseWarning } from '@/components/PhraseWarning';
@@ -25,18 +26,10 @@ const HOLD_MS = 900;
  * word is rendered). The phone's own check (fingerprint, face or PIN) runs before they show.
  */
 export default function Reveal() {
-  const [words, setWords] = useState<string[] | null>(heldWords);
+  const [words, setWords] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // Drop the words from this screen when it loses focus; the session copy stays for the check.
-  useFocusEffect(
-    useCallback(() => {
-      setWords(heldWords());
-      return () => setWords(null);
-    }, []),
-  );
 
   const session = usePrivateScreen(() => {
     setWords(null);
@@ -50,7 +43,6 @@ export default function Reveal() {
     try {
       const w = (await revealBackupPhrase()).split(' ');
       if (!active()) return;
-      holdWords(w);
       setWords(w);
       void haptic.hold();
     } catch (e) {
@@ -73,7 +65,13 @@ export default function Reveal() {
       primary={{
         label: last ? "I've written them all down" : 'Next six words',
         disabled: words === null,
-        onPress: () => (last ? router.push('/backup/check') : setPage((p) => p + 1)),
+        onPress: () => {
+          if (!words) return;
+          if (!last) return setPage(p => p + 1);
+          prepareQuiz(buildQuiz(words));
+          setWords(null);
+          router.push('/backup/check');
+        },
       }}
       secondary={page > 0 ? { label: 'Previous words', onPress: () => setPage((p) => p - 1) } : undefined}
     >

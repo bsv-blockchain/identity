@@ -1,3 +1,4 @@
+import { withWalletJob } from '@/platform/wallet';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FACE_OUTCOME } from '@/certificate/detail';
@@ -46,22 +47,25 @@ export default function FaceCheck() {
   async function compare(live: LivenessResult) {
     setPhase({ kind: 'comparing', stage: 'Getting your passport photo' });
     try {
-      const passport = fromDocument ? await loadCardPhoto(decodeURIComponent(serial)) : (getFlow().read?.originalFacePhoto ?? null);
-      if (passport === null) throw new Error('There is no passport photo on this phone to compare with.');
-      const c = await compareFaces(passport, live.uri, (stage) => setPhase({ kind: 'comparing', stage }));
-      if (fromDocument) {
-        await saveFaceCheck({
-          serial: decodeURIComponent(serial),
-          liveness: 'passed',
-          match: c.verdict,
-          score: c.score,
-          source: 'document',
-          checkedAt: isoDate(new Date()),
-        });
-      } else {
-        setFlow({ faceCheck: { match: c.verdict, score: c.score } });
-      }
-      setPhase({ kind: 'done', match: c.verdict, score: c.score });
+      const read = getFlow().read;
+      await withWalletJob(async () => {
+        const passport = fromDocument ? await loadCardPhoto(decodeURIComponent(serial)) : (getFlow().read?.originalFacePhoto ?? null);
+        if (passport === null) throw new Error('There is no passport photo on this phone to compare with.');
+        const c = await compareFaces(passport, live.uri, (stage) => setPhase({ kind: 'comparing', stage }));
+        if (fromDocument) {
+          await saveFaceCheck({
+            serial: decodeURIComponent(serial),
+            liveness: 'passed',
+            match: c.verdict,
+            score: c.score,
+            source: 'document',
+            checkedAt: isoDate(new Date()),
+          });
+        } else if (getFlow().read === read) {
+          setFlow({ faceCheck: { match: c.verdict, score: c.score } });
+        }
+        setPhase({ kind: 'done', match: c.verdict, score: c.score });
+      });
     } catch (e) {
       setPhase({ kind: 'error', message: e instanceof Error ? e.message : 'The comparison failed.' });
     } finally {

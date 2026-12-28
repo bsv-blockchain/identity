@@ -24,6 +24,12 @@ describe('walletDatabaseFiles', () => {
 });
 
 describe('deleteWalletDatabases', () => {
+  it('includes interrupted exports and their sidecars only for the selected network', () => {
+    const files = ['assert-wallet-test-0123456789abcdef.db.migrating', 'assert-wallet-test-0123456789abcdef.db.migrating-wal'];
+    expect(walletDatabaseFiles('test', [...files, 'unrelated.migrating'])).toEqual(files);
+    expect(walletDatabaseFiles('main', files)).toEqual([]);
+  });
+
   it('removes exactly those files', async () => {
     const removed: string[] = [];
     await deleteWalletDatabases('test', { list: () => NAMES, remove: async (n) => void removed.push(n) });

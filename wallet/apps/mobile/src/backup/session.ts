@@ -1,27 +1,27 @@
-/*
- * State shared by the backup flow's screens, in memory only.
- *
- * The phrase is held here between the reveal and the check, and dropped when the flow closes
- * (its layout unmounts), when the backup is confirmed, or when the flow is left. It is never
- * written anywhere.
- *
- * `after` is what asked for the backup ("scan": the home screen's Scan a document), so home can
- * carry on with it once the backup is done instead of leaving the user to find the button again.
- */
+import type { Question } from './quiz';
 
-let words: string[] | null = null;
+// Only the three quiz questions cross routes. Reveal always starts hidden.
+// A delayed navigation may briefly retain the handoff, never the full phrase.
+let questions: Question[] | null = null;
+let expires = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let after: 'scan' | null = null;
 
-export function holdWords(w: string[]): void {
-  words = w;
+export function prepareQuiz(quiz: Question[]): void {
+  dropWords();
+  questions = quiz;
+  expires = Date.now() + 120_000;
+  timer = setTimeout(dropWords, 120_000);
 }
 
-export function heldWords(): string[] | null {
-  return words;
+export function pendingQuiz(): Question[] | null {
+  if (Date.now() >= expires) dropWords();
+  return questions;
 }
 
 export function dropWords(): void {
-  words = null;
+  clearTimeout(timer);
+  questions = null;
 }
 
 export function setAfterBackup(next: 'scan' | null): void {

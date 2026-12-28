@@ -5,7 +5,7 @@ import { BACKUP_CONFIRMED, getState, setState } from './secureStore';
  * Whether the recovery phrase has been written down and checked. Not a gate on the app any more:
  * a new wallet opens home straight away ("try it first"), and only scanning a passport (and
  * everything after it, up to the DID on the BSV blockchain) waits for the backup. Home and
- * Settings show the reminder; src/backup/requireBackup.ts sends the user through it when needed.
+ * Settings show the reminder. The document layout also checks direct navigation.
  */
 
 export type BackupStatus = 'restored' | 'quiz' | 'unchecked';
@@ -21,7 +21,9 @@ export async function backupConfirmed(): Promise<boolean> {
 }
 
 export async function setBackupConfirmed(source: 'quiz' | 'restored' = 'quiz'): Promise<void> {
-  await setState(BACKUP_CONFIRMED, source === 'quiz' ? '1' : 'restored');
+  const value = source === 'quiz' ? '1' : 'restored';
+  await setState(BACKUP_CONFIRMED, value);
+  if (await getState(BACKUP_CONFIRMED) !== value) throw new Error('Backup status was not saved.');
   for (const listener of listeners) listener(source);
 }
 
