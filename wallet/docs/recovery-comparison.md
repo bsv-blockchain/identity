@@ -4,11 +4,32 @@ The original proposal, *Recovery contacts for Assert* and *Assert recovery after
 
 The branch delivers the first route and an offline rehearsal of the second. **Someone who loses the phone and all copies of the words still cannot recover the key from a sample card, their contacts, a passport or the issuer.** A new wallet starts a separate identity. Access to previous services depends on their own re-verification processes.
 
-## After 14335e0
+## What we benchmarked
+
+We compared published recovery instructions and screen flows against the original Assert proposal and earlier builds. The questions were what the holder must still have, who can authorize recovery, what comes back and what remains usable on a lost phone. We have no comparative completion times or user success rates.
+
+| Reference | What informed the design | How Assert handles it |
+| --- | --- | --- |
+| [Swiss swiyu](https://swiyu.admin.ch/en/help-swiyu-wallet) | The theft guidance separates replacing a phone from revoking credentials with their issuers. | The emergency guide starts with locking the phone. Holders can ask participating issuers to pause or replace cards. Restoring a key leaves the old copy usable. |
+| [Ubique Heidi Wallet](https://play.google.com/store/apps/details?id=ch.ubique.heidi.android) and [illustrated device instructions](https://heidi-universe.ch/de/documents/wallet_instructions.pdf) | Local encrypted credentials and short, illustrated instructions. We used these as storage and usability references. The reviewed material did not establish how Heidi handles total loss. | A short explanation accompanies each illustration. The user chooses where to put encrypted copies and can check the file on another device. |
+| [Apple Account recovery contacts](https://support.apple.com/guide/security/account-recovery-contact-security-secafa525057/web) | A simple helper interaction depends on additional checks and material held by Apple. | The practice flow rehearses consent and a short-lived exchange in person. Assert runs no service that can release a wallet key to a helper. |
+| [Bitkey recovery contacts](https://support.bitkey.world/hc/en-us/articles/24395098961940-What-are-Recovery-Contacts-and-how-do-they-help-keep-my-Bitkey-safe) | An enrolled helper can assist when the encrypted cloud backup is available. | The development pilot requires a separately saved owner card and either of two enrolled helpers. A copied card plus a deceived helper can grant control. |
+| [BSV Desktop backup and recovery](https://bsvblockchain.com/docs/wallets/backup-recovery/) | Key recovery and data recovery have separate requirements. | Assert uses 24 words for the key and an encrypted identity file for supported records. The file excludes payment history. The formats are specific to their respective apps. |
+
+## What to check in the current build
+
+- **Default release.** Recovery contacts use sample data. The 24 words recover the key. A matching identity file can restore saved records after review. Optional automatic copies run on return to unlocked Home when complete records change. Readback verifies a write, but only the holder can check availability on another device.
+- **After loss or theft.** Compare against a trusted old phone if available. A valid phrase from another wallet can pass on an empty phone. Treat exposed words as compromised even after restoring. A card that opens locally may still be paused or replaced. Only services consulting the issuer's registry see that decision.
+- **Internal testing.** The disposable trial reconstructs a random sample key. A separate [test-wallet pilot](recovery-implementation.md#assisted-recovery-with-test-wallets) can install a test wallet on an empty phone. Keep it isolated pending independent review and physical-device tests. A helper cannot restore the production wallet.
+- **Deployment.** Follow the [certifier runbook](../services/certifier/README.md#pausing-and-replacing-a-card) before rolling out mobile changes. Check the [file formats and restore rules](recovery-implementation.md) before downgrading. Older readers reject newer versions they cannot interpret.
+
+## Earlier milestones
+
+### After 14335e0
 
 **Settings → Recovery** brings the phrase, file, contacts, transfer and emergency help together. It highlights interrupted imports and changed records. The same signed history check governs ID setup and backup. A holder can add a later compatible file or repair missing evidence after review. Pending requests stay on the original phone while protected references accompany independently verified records. Deliberately removed certificates stay excluded while other compatible records can be restored. The [transfer guide](recovery-implementation.md) describes the checks and remaining limits.
 
-## After 1678863
+### After 1678863
 
 [Moving the same wallet](recovery-implementation.md) now supports a portable encrypted snapshot of completed identity records. A clean phone can check the file against the words before setup. A separate import restores the signed records and receipts. Recovery progress shows which evidence is available on this phone and which checks need the issuer or service. The holder must have made the file before losing access. A copy can be stale and cannot restore a payment history.
 

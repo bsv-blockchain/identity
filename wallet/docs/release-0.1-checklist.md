@@ -9,7 +9,7 @@ Run on a physical iPhone with a device passcode and Face ID enrolled, using a de
 iOS keeps keychain items after the app is deleted, so "fresh install" here means a phone that never had the app with this bundle ID, or one where the `assert.*` keychain items were removed (for example by erasing the device, or by changing `ASSERT_BUNDLE_ID` for the build).
 
 1. Fresh install, launch. The app opens the Welcome screen, not the home screen.
-2. Check that “Restore or help” is legible and tappable on a small phone with large text. Return to Welcome, then choose “Skip for now” or finish the introduction. Complete any device prompts. Home opens with the backup still pending.
+2. Check that “Restore or help” is legible and tappable on a small phone with large text. Return to Welcome, then choose “Skip to wallet setup” or finish the introduction. Complete any device prompts. Home opens with the backup still pending.
 3. Go to Settings → Recovery phrase → “I'm ready”. Write down the 24 numbered words, six at a time. Never use a real wallet for this test.
 4. Tap “I've written them all down”. The check asks for three words by position. Verify that swiping back is disabled and “Show my words again” returns to the words.
 5. Pick a wrong word. All three choices should lock. Check that tapping another answer cannot advance or mark the backup complete.
@@ -177,3 +177,15 @@ Testers' phones need the certifier to be up. The builds point at it.
 3. Certifier running: `pnpm --filter certifier dev`, with `.env` set (`SERVER_PRIVATE_KEY`, `CSCA_PEM_PATH`, `WALLET_STORAGE_URL`, `CHAIN=test`). It exits at startup if storage is unreachable or the PEM is unparseable. Its identity key must equal the `EXPO_PUBLIC_CERTIFIER_IDENTITY_KEY` baked into the build, or testers set it again under Settings > Testing > Certifier.
 4. Run `services/certifier/scripts/e2e-testnet.ts` once before handing out builds (steps in its header; needs an HTTPS tunnel). It must finish with a certificate serial. It uses a synthetic CSCA, so it checks the server wallet, storage and the on-chain path, not the real master list. The real list is only exercised by a passport read on a device (Task 10 checks above).
 5. Confirm the 50,000 sat UTC daily cap, one persistent sponsorship ledger per funding wallet and network, a single writer, restricted file access and a tested recovery process for outstanding reservations.
+
+### Recovery acceptance checks on physical phones
+
+Use disposable wallets and test credentials only. Repeat iPhone to Android, Android to iPhone and same-platform moves with a tester who has never seen the screens. Record task completion, time, help needed and incorrect expectations. Never record secrets, personal details, QR codes or file paths.
+
+- [ ] Let the tester set up and check their words and save an identity file without coaching. Ask what the words alone restore. Confirm the quiz and full check have distinct labels.
+- [ ] Enable automatic copies. Cancel the picker and reject the final unlock first. Confirm no writes. Then complete setup, add and remove cards, relaunch and verify separate encrypted files from a second device. Revoke folder access, simulate a full provider and check that the previous good file survives. Turn off copies and confirm changes no longer write files.
+- [ ] Advance the test clock past 180 days, check the two reminders and confirm that the wrong words or a partial file cannot dismiss them. Repeat with large text, reduced motion and a screen reader.
+- [ ] Kill the app after key installation. Resume, merge the records and check the card status online. Try offline, a different issuer, an older card and a lost pause response. Check that the guide never claims that another phone was locked.
+- [ ] Use a local test issuer. Pause a card, request a replacement twice, verify from another authenticated wallet and complete the issuer review. Confirm the old serial stays blocked, including after an issuance retry. Try a mismatched holder, a missing registry, and a restored stale backup.
+- [ ] Check that the pilot route rejects a distribution build, mainnet, an unset flag and a device without protected storage. In an opted-in development build try each helper separately, an unrelated helper, an expired request, a replay, backgrounding, a nonempty destination and forgetting a helper. Check the identity file independently.
+- [ ] Before enabling real credentials, obtain independent review of the card format, approval and recovery flows, issuer operations, phone protections and handling of copied secrets. Record unresolved risks and test results.
