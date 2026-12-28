@@ -14,8 +14,9 @@ import { decryptOwnFields, listPassportCertificates } from '@/certificate/decryp
 import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
 import { faceCheckEnabled } from '@/config';
 import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
-import { cardFromFields, expiryLabel, expiryState, isSelfSigned } from '@/identity/card';
+import { heldCard, expiryLabel, expiryState } from '@/identity/card';
 import { loadCardPhoto } from '@/identity/photoChoice';
+import { knownCertifierKeys } from '@/platform/certifierStore';
 import { didStoreForWallet } from '@/platform/didStore';
 import { withWalletSession } from '@/platform/wallet';
 
@@ -28,7 +29,7 @@ type Loaded = {
   documentTxid: string | null;
   summary: LevelSummary;
   cells: DocCell[];
-  checks: { optical: DocCheck[]; chip: DocCheck[] };
+  checks: null | { optical: DocCheck[]; chip: DocCheck[] };
   /** The passport's expiry (YYYY-MM-DD) and how it reads, for the expiry notice. */
   expires: string | null;
   goodUntil: string | null;
@@ -67,21 +68,22 @@ export default function CertificateScreen() {
       const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
       if (cert === undefined) throw new Error('missing');
       const fields = await decryptOwnFields(wallet, cert);
-      const selfSigned = isSelfSigned(fields);
-      const state = selfSigned ? null : await (await didStoreForWallet()).load();
+      const card = heldCard(fields, cert, await knownCertifierKeys().catch(() => []));
+      const { selfSigned } = card;
+      const state = selfSigned ? null : await (await didStoreForWallet(wallet)).load();
       const done = state?.stage === 'done' ? state : null;
       if (!cancelled) {
         setData({
           selfSigned,
-          title: cardFromFields(fields).document,
+          title: card.document,
           did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
           issuanceTxid: done?.issuanceTxid ?? null,
           documentTxid: done?.documentTxid ?? null,
-          summary: levelSummary(fields),
+          summary: levelSummary(fields, card.issuerUnchecked),
           cells: documentCells(fields),
-          checks: documentChecks(fields, new Date()),
-          expires: cardFromFields(fields).expires,
-          goodUntil: cardFromFields(fields).goodUntil,
+          checks: card.issuerUnchecked ? null : documentChecks(fields, new Date()),
+          expires: card.expires,
+          goodUntil: card.goodUntil,
         });
       }
     }).catch(() => {
@@ -105,10 +107,10 @@ export default function CertificateScreen() {
 
           <Section icon={IdCard} title="Document">
             <DocumentGrid cells={data.cells} />
-            <Text className="px-1 text-caption text-muted-foreground">Only you can read these details.</Text>
+            <Text className="px-1 text-caption text-muted-foreground">Keep your recovery words and encrypted copies private.</Text>
           </Section>
 
-          <Section icon={IdCard} title="Document verification">
+          {data.checks && <Section icon={IdCard} title="Document verification">
             <Group title="Optical">
               {data.checks.optical.map((c) => (
                 <CheckRow key={c.label} check={c} />
@@ -120,7 +122,7 @@ export default function CertificateScreen() {
                 <CheckRow key={c.label} check={c} />
               ))}
             </Group>
-          </Section>
+          </Section>}
 
           {(faceCheckEnabled() || face.record !== null) && (
             <Section icon={ScanFace} title="Biometric verification">

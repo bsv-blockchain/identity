@@ -44,6 +44,7 @@ export default function StartOver() {
         body="If your passport is missing, get a replacement first. Contact your issuer and each service separately. Scanning again won’t reconnect your old accounts."
       />
       <Group>
+        <Choice icon={IdCard} title="How to replace credentials" onPress={() => router.push('/(onboarding)/replacement-help')} />
         <Choice icon={ShieldAlert} title="My phone was stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
       <Sheet

@@ -33,6 +33,7 @@ import {
   type Practice,
   type Request,
 } from '@/recovery/practice';
+import { trialEnabled } from '@/config';
 import { CardEntry } from '@/recovery/CardEntry';
 
 const sample = () => digits(getRandomValues(new Uint32Array(1))[0]);
@@ -226,6 +227,7 @@ export default function Contacts() {
             <SampleCard />
           )}
           <Group>
+            {trialEnabled() && <Choice icon={ShieldAlert} title="Assisted recovery trial" detail="Test a disposable key on three phones" onPress={() => router.push('/(onboarding)/assisted-trial')} />}
             {!mine && (
               <Choice
                 icon={CreditCard}

@@ -192,7 +192,7 @@ export default function Home() {
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
-                    {card.document} certificate{card.selfSigned ? ', self-signed' : ''}
+                    {card.document} certificate{card.issuerUnchecked ? ', issuer unchecked' : card.selfSigned ? ', self-signed' : ''}
                   </Text>
                   <Text className="text-caption text-muted-foreground" numberOfLines={1}>
                     {shortSerial(serial)}

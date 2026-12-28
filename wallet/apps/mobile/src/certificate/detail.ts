@@ -7,7 +7,7 @@
  * not run shows a dash and says why, so a partial result never looks complete. Statuses come
  * from what the certificate records (paResult, chipFreshness) and its expiry date, nothing else.
  */
-import { CHIP_LEVEL, SELF_SIGNED, cardFromFields, formatDocDate, isSelfSigned, isoDate } from '../identity/card';
+import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER, cardFromFields, formatDocDate, isSelfSigned, isoDate } from '../identity/card';
 import type { FaceCheckRecord } from '../face/faceCheckStore';
 import type { MatchVerdict } from '../face/faceEmbed';
 import { country } from './country';
@@ -126,11 +126,15 @@ export type LevelSummary = {
   goodUntil: string | null;
 };
 
-export function levelSummary(f: Fields): LevelSummary {
+export function levelSummary(f: Fields, issuerUnchecked = false): LevelSummary {
   const card = cardFromFields(f);
   const common = {
     evidence: `Evidence: ${f.issuingState ? card.document : 'a passport'}.`,
     goodUntil: card.goodUntil === null ? null : `Good until ${card.goodUntil}, when the document expires.`,
+  };
+  if (issuerUnchecked) return {
+    ...common, level: null, title: UNCHECKED_ISSUER.name, meaning: UNCHECKED_ISSUER.meaning,
+    evidence: 'These details come from the saved certificate.',
   };
   return card.selfSigned
     ? { title: SELF_SIGNED.name, level: null, meaning: SELF_SIGNED.meaning, ...common }

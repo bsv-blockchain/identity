@@ -311,6 +311,11 @@ describe('createDid', () => {
     const first = Transaction.fromAtomicBEEF(w.documentArgs[0]!.inputBEEF!).toBinary()
     const history = { ...result, first, second: w.signedDocument!.rawTx }
     await expect(recoverCompletedDid(w.asWallet, history)).resolves.toEqual({ stage: 'done', ...result })
+    const altered = Transaction.fromBinary(history.second)
+    altered.inputs.find(input => input.sourceTXID === result.issuanceTxid)!.unlockingScript = UnlockingScript.fromHex('51')
+    await expect(recoverCompletedDid(w.asWallet, {
+      ...history, second: altered.toBinary(), documentTxid: altered.id('hex')
+    })).rejects.toThrow()
     await expect(recoverCompletedDid(w.asWallet, { ...history, documentTxid: 'ab'.repeat(32) })).rejects.toThrow()
     expect(w.documentCreates).toBe(1)
   })

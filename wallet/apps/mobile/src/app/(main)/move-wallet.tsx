@@ -40,7 +40,7 @@ export default function MoveWallet() {
   return (
     <RecoveryPage
       title="Move to a new phone"
-      body="Your recovery phrase brings your key to the new phone. It won’t move your certificates or disable this phone."
+      body="Save an identity file for your ID and certificates. Keep your 24 words separate. The old phone will still work."
       secondary={{ label: 'Check my backup', onPress: () => router.push('/check-backup') }}
       primary={{
         label: backedUp ? 'Show my 24 words' : 'Save my 24 words',
@@ -48,10 +48,11 @@ export default function MoveWallet() {
         onPress: () => router.push(backedUp ? '/recovery-phrase' : '/backup'),
       }}
     >
+      <Button variant="secondary" label="Save identity records" onPress={() => router.push('/identity-file')} />
       <Tip
         icon={Smartphone}
         title="Open Assert on the new phone"
-        body="Choose Restore or help → My 24 words. Enter your words there in private."
+        body="Choose Restore or help → My identity file and 24 words. If you have only your words, choose My 24 words and compare the phones."
       />
       <Tip
         icon={ShieldCheck}

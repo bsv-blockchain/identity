@@ -53,7 +53,7 @@ import {
   unlock,
 } from './keyVault';
 import { createWalletMonitor, startMonitor, stopMonitor } from './monitor';
-import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, ROOT_KEY_PRESENT, getState, setState, markerOptions, stateOptions } from './secureStore';
+import { BACKUP_CONFIRMED, LEGACY_ROOT_KEY, PRACTICE, TRIAL_HELPER, ROOT_KEY_PRESENT, getState, setState, markerOptions, stateOptions } from './secureStore';
 
 export { WalletKeyUnreadable } from './keyVault';
 
@@ -445,6 +445,7 @@ const DELETE_INTENT = 'assert.deleteIntent';
 async function clearWalletState() {
   await deleteVerified(BACKUP_CONFIRMED, stateOptions);
   await deleteVerified(PRACTICE, stateOptions);
+  await deleteVerified(TRIAL_HELPER, stateOptions);
   await deleteVerified(CHECK_HISTORY, stateOptions);
   await sealedDelete('didState');
   await sealedDelete('pendingSponsor');
@@ -1102,4 +1103,25 @@ async function install(root: string, purpose: Purpose, current: string | null, a
     else if (op || await candidateId()) throw new RecoveryPending();
     throw error;
   }
+}
+
+// A file picker can suspend the app. Pick first, then authenticate and bind
+// all reads/writes to the current session, without holding the OS picker open.
+export async function withIdentityRecords<T>(prompt: string, live: () => boolean,
+  work: (wallet: WalletInterface, db: Built['local'], active: () => boolean) => Promise<T>) {
+  await loadWallet();
+  if (jobs || getFlow().read !== null) throw new WalletBusy();
+  return exclusive(async () => {
+    const epoch = lockEpoch;
+    const session = pending;
+    const active = () => live() && !locked && epoch === lockEpoch && pending === session;
+    if (!session || !active() || !await backupConfirmed()) throw new RecoveryPending();
+    const { wallet, local, identity } = await checkOpenSession(session);
+    if (identityOf(await checkedRoot(prompt)) !== identity || !active()) throw new UnlockCancelled();
+    await checkOpenSession(session);
+    const result = await work(wallet, local, active);
+    await checkOpenSession(session);
+    if (!active()) throw new UnlockCancelled();
+    return result;
+  });
 }

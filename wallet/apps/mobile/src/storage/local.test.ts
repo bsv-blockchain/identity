@@ -1,8 +1,15 @@
-import { Certificate, createNonce, KeyDeriver, PrivateKey, ProtoWallet, Utils, VerifiableCertificate, type WalletInterface } from '@bsv/sdk';
+import { Certificate, createNonce, KeyDeriver, PrivateKey, ProtoWallet, PublicKey, Transaction, Utils, VerifiableCertificate, type WalletInterface } from '@bsv/sdk';
 import { Services, Wallet, WalletSigner, WalletStorageManager } from '@bsv/wallet-toolbox-mobile';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { certifierClaims, PASSPORT_CERT_TYPE, resumePassportCertificate, withDid, type AuthFetchLike, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
+import {
+  DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID, DID_CONTROLLER_KEY_ID, DID_OUTPUT_SATS, issuanceLockingScript,
+  documentLockingScript, didFromTxid, buildDidDocument, spendSighash, multisigUnlock, recoverCompletedDid,
+} from 'identity-core';
 import { describe, expect, it, vi } from 'vitest';
+import { collectRecords, importRecords } from '../recovery/identityRecords';
+import { makeIdentityFile, readIdentityFile } from '../recovery/identityFile';
+import { listPassportCertificates, decryptOwnFields } from '../certificate/decrypt';
 import { walletDatabaseName } from '../secrets/dbKey';
 import { createWalletMonitor } from '../platform/monitor';
 import { inspectDestination, type LegacyDbDeps } from './legacyDb';
@@ -22,6 +29,25 @@ const READ: PassportRead = {
   mrz: 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<L898902C36UTO7408122F3404159<<<<<<<<<<<<<<04',
   verification: { securityObject: { sod: 'AAAA' } },
 };
+
+async function signedProof(wallet: WalletInterface) {
+  const derive = (keyID: string) => ({ protocolID: DID_PROTOCOL_ID, keyID, counterparty: 'self' as const });
+  const key = async (id: string) => PublicKey.fromString((await wallet.getPublicKey(derive(id))).publicKey);
+  const subject = await key(DID_SUBJECT_KEY_ID);
+  const controller = await key(DID_CONTROLLER_KEY_ID);
+  const issuance = new Transaction();
+  const lock = issuanceLockingScript(subject, controller);
+  issuance.addOutput({ lockingScript: lock, satoshis: DID_OUTPUT_SATS });
+  const issuanceTxid = issuance.id('hex');
+  const doc = JSON.stringify(buildDidDocument(didFromTxid(issuanceTxid), subject));
+  const document = new Transaction();
+  document.addInput({ sourceTransaction: issuance, sourceOutputIndex: 0, sequence: 0xffffffff });
+  document.addOutput({ lockingScript: documentLockingScript(subject, controller, doc), satoshis: DID_OUTPUT_SATS });
+  const hashToDirectlySign = spendSighash(document, 0, lock, DID_OUTPUT_SATS);
+  const sign = async (id: string) => (await wallet.createSignature({ ...derive(id), hashToDirectlySign })).signature;
+  document.inputs[0]!.unlockingScript = multisigUnlock([await sign(DID_SUBJECT_KEY_ID), await sign(DID_CONTROLLER_KEY_ID)]);
+  return { first: issuance.toBinary(), second: document.toBinary(), issuanceTxid, documentTxid: document.id('hex') };
+}
 
 /** The storage with its native connection swapped for node:sqlite. */
 function onDatabase(db: SQLiteDatabase) {
@@ -116,7 +142,9 @@ describe('openLocalStorage', () => {
     const subject = (await holder.getPublicKey({ identityKey: true })).publicKey;
     const issuer = new ProtoWallet(PrivateKey.fromRandom()) as unknown as WalletInterface;
     const certifier = (await issuer.getPublicKey({ identityKey: true })).publicKey;
-    const claims = withDid(certifierClaims(READ), 'did:bsv:' + '12'.repeat(32));
+    const proof = await signedProof(holder);
+    const state = await recoverCompletedDid(holder, proof);
+    const claims = withDid(certifierClaims(READ), state.did);
     const storage = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(db));
     let calls = 0;
     const auth: AuthFetchLike = { fetch: async (_url, config) => {
@@ -147,6 +175,21 @@ describe('openLocalStorage', () => {
     });
     const read = VerifiableCertificate.fromCertificate(certificate, keyringForVerifier);
     expect(await read.decryptFields(reopened as unknown as ProtoWallet)).toEqual(claims);
+
+    vi.spyOn(storage, 'didHistory').mockResolvedValue(proof);
+    const { records } = await collectRecords(holder, storage, state);
+    expect(records.receipts).toHaveLength(1);
+    const { raw } = await makeIdentityFile(holder, 'test', records);
+    const freshDb = nodeSqliteDatabase();
+    const next = await walletOn(freshDb, key);
+    const nextStore = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(freshDb));
+    const result = await importRecords(next, nextStore, 'test', raw, null, () => true);
+    expect(result.did).toEqual(state);
+    expect(await decryptOwnFields(next, (await listPassportCertificates(next))[0]!)).toEqual(claims);
+    expect(await resumePassportCertificate({
+      wallet: next, certifier, storage: nextStore, auth, claims, url: 'https://cert.example', sod: 'AAAA',
+    })).toBe(serial);
+    expect(calls).toBe(1);
   });
 
   it('holds a self-signed passport certificate the holder can read back', async () => {
@@ -309,4 +352,62 @@ it('rejects a second owner during inspection and provider initialization on the 
   const deps = { exists: () => true, open: async () => ({ ...db, closeAsync: async () => {} }) } as unknown as LegacyDbDeps;
   await expect(inspectDestination('fixture', DB_KEY, owner, 'test', deps)).rejects.toMatchObject({ name: 'FilesUnreadable' });
   await expect(openLocalStorage('test', owner, services, DB_KEY, onDatabase(db))).rejects.toThrow('another wallet or network');
+});
+
+
+describe('offline identity files', () => {
+  async function phone(key = PrivateKey.fromRandom()) {
+    const db = nodeSqliteDatabase();
+    const wallet = await walletOn(db, key);
+    const subject = (await wallet.getPublicKey({ identityKey: true })).publicKey;
+    const storage = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(db));
+    return { wallet, storage, key };
+  }
+
+  async function fixture() {
+    const src = await phone();
+    const claims = selfSignedClaims(READ, await localDid(src.wallet));
+    const serial = await issueSelfSignedPassportCertificate(src.wallet, claims);
+    const { records } = await collectRecords(src.wallet, src.storage, null);
+    const { raw } = await makeIdentityFile(src.wallet, 'test', records);
+    return { ...src, raw, serial, claims, records };
+  }
+
+  it('preflights with only the key, restores on a clean phone and safely repeats import', async () => {
+    const { raw, key, claims, serial } = await fixture();
+    expect(raw).not.toContain('Eriksson');
+    expect(raw).not.toContain(serial);
+    const temporary = new ProtoWallet(key) as unknown as WalletInterface;
+    expect((await readIdentityFile(temporary, 'test', raw)).summary).toMatchObject({ localId: true, count: 1 });
+    const dst = await phone(key);
+    for (let i = 0; i < 2; i++) {
+      await importRecords(dst.wallet, dst.storage, 'test', raw, null, () => true);
+    }
+    const cards = await listPassportCertificates(dst.wallet);
+    expect(cards.map(c => c.serialNumber)).toEqual([serial]);
+    expect(await decryptOwnFields(dst.wallet, cards[0]!)).toEqual(claims);
+  });
+
+  it('refuses other wallets, other networks, tampering and malformed signed records', async () => {
+    const { raw, wallet, records } = await fixture();
+    const other = await phone();
+    await expect(importRecords(other.wallet, other.storage, 'test', raw, null, () => true)).rejects.toThrow();
+    expect(await listPassportCertificates(other.wallet)).toHaveLength(0);
+    await expect(readIdentityFile(wallet, 'main', raw)).rejects.toThrow();
+    await expect(readIdentityFile(wallet, 'test', raw.slice(0, -8) + 'AAAAAAAA')).rejects.toThrow();
+    records.certificates[0]!.signature = '00';
+    await expect(makeIdentityFile(wallet, 'test', records)).rejects.toThrow();
+  });
+
+  it('rolls back interruption before commit and leaves existing credentials alone', async () => {
+    const { raw, wallet, storage, key } = await fixture();
+    await expect(importRecords(wallet, storage, 'test', raw, null, () => true)).rejects.toMatchObject({ reason: 'conflict' });
+    const dst = await phone(key);
+    let active = true;
+    const interrupted = () => { const result = active; active = false; return result; };
+    await expect(importRecords(dst.wallet, dst.storage, 'test', raw, null, interrupted)).rejects.toMatchObject({ reason: 'changed' });
+    expect(await listPassportCertificates(dst.wallet)).toHaveLength(0);
+    expect(await dst.storage.getKeyValue('assert.identityImport.v1')).toBeUndefined();
+    await importRecords(dst.wallet, dst.storage, 'test', raw, null, () => true);
+  });
 });

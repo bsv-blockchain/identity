@@ -283,16 +283,22 @@ export class StorageExpoSQLite extends StorageProvider {
     return { status: 'signed' as const, txid, rawTx: Array.from(rawTx) }
   }
 
-  async getKeyValue(key: string): Promise<string | undefined> {
-    const db = this.getDB()
+  async getKeyValue(key: string, trx?: TrxToken): Promise<string | undefined> {
+    const db = this.getDB(trx)
     const row = (await db.getFirstAsync('SELECT value FROM key_value_store WHERE key = ?', [key])) as {
       value: string
     } | null
     return row?.value
   }
 
-  async setKeyValue(key: string, value: string): Promise<void> {
-    const db = this.getDB()
+  async issuanceReceipts(trx?: TrxToken) {
+    return this.getDB(trx).getAllAsync<{ key: string; value: string }>(
+      "SELECT key, value FROM key_value_store WHERE key GLOB 'assert.issuance.v1.*'"
+    )
+  }
+
+  async setKeyValue(key: string, value: string, trx?: TrxToken): Promise<void> {
+    const db = this.getDB(trx)
     await db.runAsync(
       `INSERT INTO key_value_store (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,

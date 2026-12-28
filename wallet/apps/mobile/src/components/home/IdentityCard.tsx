@@ -1,6 +1,6 @@
 import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { CHIP_LEVEL, SELF_SIGNED, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
+import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
 import { haptic } from '@/platform/haptics';
 import { ChipSymbol } from '../flow/ChipSymbol';
 import { BadgeCheck, Info, ShieldQuestion } from '../icons';
@@ -29,10 +29,9 @@ export function SampleIdentityCard() {
 }
 
 /** What a card's level means, as a toast when the card is tapped: the card itself stays short. */
-function explain(selfSigned: boolean) {
+function explainLevel() {
   void haptic.tap();
-  if (selfSigned) toast(SELF_SIGNED.name, 'info', SELF_SIGNED.meaning);
-  else toast(`Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name.toLowerCase()}`, 'info', CHIP_LEVEL.meaning);
+  toast(`Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name.toLowerCase()}`, 'info', CHIP_LEVEL.meaning);
 }
 
 /**
@@ -68,14 +67,14 @@ export function IdentityCard({
     );
   }
 
-  if (card.selfSigned) return <SelfSignedCard card={card} photo={photo} />;
+  if (card.selfSigned || card.issuerUnchecked) return <UnratedCard card={card} photo={photo} />;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${sample ? 'Sample card. ' : ''}${card.name}, ${card.document}, level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
       accessibilityHint="Shows what this level means"
-      onPress={() => explain(false)}
+      onPress={explainLevel}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
       <View className="gap-5 rounded-3xl bg-bolt p-5" style={{ boxShadow: '0px 18px 36px -18px rgba(6, 30, 140, 0.55)' }}>
@@ -137,17 +136,17 @@ export function IdentityCard({
   );
 }
 
-/**
- * A certificate the wallet signed itself (Settings > Testing). Deliberately not the gradient hero:
- * that surface means a check by someone else, and nobody else checked this one.
- */
-function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string | null }) {
+function UnratedCard({ card, photo }: { card: IdentityCardData; photo: string | null }) {
+  const label = card.issuerUnchecked ? UNCHECKED_ISSUER : SELF_SIGNED;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${card.name}, ${card.document}, ${SELF_SIGNED.name}`}
-      accessibilityHint="Shows what self-signed means"
-      onPress={() => explain(true)}
+      accessibilityLabel={`${card.name}, ${card.document}, ${label.name}`}
+      accessibilityHint="Explains why there is no assurance level"
+      onPress={() => {
+        void haptic.tap();
+        toast(label.name, 'info', label.meaning);
+      }}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
       <View className="gap-5 rounded-3xl border border-dashed border-muted-foreground/40 bg-card p-5">
@@ -157,7 +156,7 @@ function SelfSignedCard({ card, photo }: { card: IdentityCardData; photo: string
           </Text>
           <View className="flex-row items-center gap-1 rounded-full bg-secondary py-0.5 pl-2 pr-1.5">
             <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-muted-foreground">
-              {SELF_SIGNED.name}
+              {label.name}
             </Text>
             <Info className="text-muted-foreground" size={13} />
           </View>

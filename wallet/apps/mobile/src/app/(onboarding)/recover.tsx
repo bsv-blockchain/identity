@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
 import { Group } from '@/components/Group';
-import { HandHeart, KeyRound, LifeBuoy, ShieldAlert, Smartphone, UsersRound } from '@/components/icons';
+import { IdCard, HandHeart, KeyRound, LifeBuoy, ShieldAlert, Smartphone, UsersRound } from '@/components/icons';
 import { Choice, RecoveryPage } from '@/recovery/RecoveryUI';
 import { walletPresent } from '@/platform/wallet';
 
@@ -36,7 +36,7 @@ export default function Recover() {
         <Choice
           icon={Smartphone}
           title="My old phone"
-          detail="Find your words on your other phone."
+          detail="Move your key and saved identity records."
           onPress={() => router.push('/(onboarding)/old-phone')}
         />
         <Choice
@@ -45,6 +45,7 @@ export default function Recover() {
           detail="Restore your wallet key on this phone."
           onPress={() => router.push('/(onboarding)/restore')}
         />
+        <Choice icon={IdCard} title="My identity file and 24 words" detail="Check the file before restoring your key" onPress={() => router.push('/(onboarding)/restore-file')} />
         <Choice icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
         {failed && <Choice icon={ShieldAlert} title="Retry wallet check" detail="We couldn’t verify this phone. Keep Assert installed." onPress={() => setAttempt(n => n + 1)} />}
         {present === false && (

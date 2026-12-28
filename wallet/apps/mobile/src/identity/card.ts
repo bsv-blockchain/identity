@@ -20,8 +20,23 @@ export const CHIP_LEVEL = {
 export const SELF_SIGNED = {
   name: 'Self-signed',
   meaning:
-    "You signed this certificate yourself, on this phone, from your passport's chip data. No verification service has checked it.",
+    "You signed this certificate yourself from your passport's chip data. No verification service has checked it.",
 } as const;
+
+export const UNCHECKED_ISSUER = {
+  name: 'Issuer unchecked',
+  meaning: 'This phone can’t confirm the issuer’s passport check. Ask the issuer whether this certificate is still accepted.',
+} as const;
+
+// A recovered certificate can be readable before this phone knows its
+// issuer. Never take the assurance level from the imported fields alone.
+export function heldCard(fields: Record<string, string>, cert: { certifier: string; subject: string }, known: string[]) {
+  const card = cardFromFields(fields);
+  if (card.selfSigned && cert.certifier === cert.subject) return card;
+  if (cert.certifier !== cert.subject && known.includes(cert.certifier) &&
+      fields.paResult === 'passive-authentication-passed' && fields.tier === '1') return card;
+  return { ...card, selfSigned: false, issuerUnchecked: true };
+}
 
 export const UNPROVED = {
   title: 'Nothing proved yet',
@@ -50,6 +65,7 @@ export type IdentityCardData = {
   expires: string | null;
   /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
   selfSigned: boolean;
+  issuerUnchecked?: boolean;
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

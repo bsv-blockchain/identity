@@ -1,0 +1,116 @@
+import { View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { Group } from '@/components/Group';
+import { IdCard, KeyRound, ShieldCheck, Smartphone } from '@/components/icons';
+import { Body, Button } from '@/components/ui';
+import { unlockMessage } from '@/onboarding/restore';
+import { useBackedUp } from '@/platform/backupGate';
+import { exportIdentity, inspectIdentity, previewAfterRestore, restoreIdentity } from '@/platform/identityBackup';
+import { chooseIdentityFile, fileMessage, saveIdentityFile, takeFile } from '@/recovery/filePicker';
+import { IdentityFileError, type FileSummary } from '@/recovery/identityFile';
+import { Choice, RecoveryPage, Tip } from '@/recovery/RecoveryUI';
+
+type Selection = { raw: string; summary?: FileSummary; exporting?: boolean };
+
+export default function IdentityFile() {
+  const backedUp = useBackedUp();
+  const [file, select] = useState<Selection>();
+  const [message, setMessage] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const focused = useRef(false);
+  const session = usePrivateScreen(() => {
+    select(current => current && !current.exporting ? { raw: current.raw } : undefined);
+    setError(undefined);
+    setMessage(undefined);
+  });
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    const raw = takeFile();
+    if (raw) {
+      const active = session();
+      select({ raw });
+      setBusy(true);
+      running.current = true;
+      void previewAfterRestore(raw).then(summary => {
+        if (active()) select({ raw, summary });
+      }, () => {
+        if (active()) setError('We couldn’t reopen the file. Unlock to check it again.');
+      }).finally(() => { running.current = false; setBusy(false); });
+    }
+    return () => { focused.current = false; select(undefined); };
+  }, [session]));
+
+  async function run(action: 'export' | 'pick' | 'save' | 'inspect' | 'import') {
+    if (running.current || !backedUp) return;
+    running.current = true;
+    const active = session();
+    setBusy(true);
+    setError(undefined);
+    setMessage(undefined);
+    try {
+      if (action === 'pick') {
+        const raw = await chooseIdentityFile();
+        if (focused.current && raw) select({ raw });
+      } else if (action === 'export') {
+        const next = await exportIdentity(active);
+        if (active()) select({ ...next, exporting: true });
+      } else if (file && action === 'save' && file.exporting) {
+        const name = await saveIdentityFile(file.raw);
+        if (focused.current) {
+          select(undefined);
+          setMessage('Saved and checked ' + name + '. Keep the file separate from your words.');
+        }
+      } else if (file && !file.exporting && action === 'inspect') {
+        const summary = await inspectIdentity(file.raw, active);
+        if (active()) select({ ...file, summary });
+      } else if (file?.summary && !file.exporting && action === 'import') {
+        await restoreIdentity(file.raw, active);
+        if (active()) {
+          select(undefined);
+          router.replace('/recovery-progress');
+        }
+      }
+    } catch (e) {
+      if (!focused.current) return;
+      if (action === 'save') setError('Save wasn’t confirmed. Check the folder or choose another location.');
+      else if (action === 'pick' || e instanceof IdentityFileError) setError(fileMessage(e));
+      else if (active()) setError(e instanceof Error && e.name === 'DidHistoryPending'
+        ? fileMessage(new IdentityFileError('history')) : unlockMessage(e));
+    } finally { running.current = false; setBusy(false); }
+  }
+
+  const summary = file?.summary;
+  return (
+    <RecoveryPage title={file?.exporting ? 'Save this copy' : summary ? 'Review your records' : 'Encrypted identity file'}
+      body={file ? summary ? 'This copy matches your wallet key. Confirm the date and contents before continuing.'
+        : busy ? 'Checking your file…' : 'File selected. Unlock your wallet to check the file and preview its contents.'
+        : 'Keep a copy of your digital ID records and passport certificates. You’ll also need your 24 words to use it on a new phone.'}>
+      {summary && <View className="rounded-3xl bg-card p-5">
+        <Tip icon={ShieldCheck} title={'Created ' + new Date(summary.created).toLocaleDateString()}
+          body={summary.count + (summary.count === 1 ? ' signed certificate' : ' signed certificates') +
+            (summary.networkId ? ' · Digital ID record' : '') + (summary.localId ? ' · Local ID' : '')} />
+      </View>}
+      {file?.exporting && <Body>Choose a private folder just for this copy. Your phone may grant Assert access to the whole folder.</Body>}
+      {message && <Body>{message}</Body>}
+      {error && <Body tone="error">{error}</Body>}
+      {!file && backedUp && !busy && <Group>
+        <Choice icon={IdCard} title="Create encrypted file" detail="Check the copy before saving" onPress={() => void run('export')} />
+        <Choice icon={Smartphone} title="Open a file" detail="Check a backup or restore records" onPress={() => void run('pick')} />
+      </Group>}
+      <Tip icon={KeyRound} title="Keep the file private"
+        body="Anyone with your words and this file can read the records. Save it somewhere you can reach without this phone. Never send the words with it." />
+      <Body tone="muted">The file excludes your wallet key, funds, payment history, photos, face checks and service logins. A matching signature can’t establish that a certificate is still accepted.</Body>
+      {summary && !file?.exporting && <Body>Restore only on an empty identity store. Existing records stay in place. To check a backup without importing, choose Done.</Body>}
+      {backedUp === false ? <Button label="Save my 24 words" onPress={() => router.push('/backup')} /> :
+        (file || busy) && <Button busy={busy} disabled={!backedUp}
+          label={file?.exporting ? 'Choose a folder' : summary ? 'Restore records' : 'Unlock to check file'}
+          onPress={() => void run(file?.exporting ? 'save' : summary ? 'import' : 'inspect')} />}
+      {file && <Button variant="secondary" disabled={busy} label={summary && !file.exporting ? 'Done' : 'Cancel'}
+        onPress={() => { select(undefined); setError(undefined); }} />}
+    </RecoveryPage>
+  );
+}

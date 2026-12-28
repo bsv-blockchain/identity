@@ -10,8 +10,8 @@ import { copiedToast } from '@/components/Toast';
 import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
 import { useBackupStatus } from '@/platform/backupGate';
 import { haptic } from '@/platform/haptics';
-import { BadgeCheck, ShieldAlert, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
-import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
+import { IdCard, ListChecks, BadgeCheck, ShieldAlert, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, UsersRound, Smartphone, type ShieldCheck } from '@/components/icons';
+import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
@@ -152,9 +152,9 @@ export default function SettingsScreen() {
           {current !== null ? (
             <View
               className="rounded-full bg-secondary px-2 py-0.5"
-              accessibilityLabel={current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
+              accessibilityLabel={current.card.issuerUnchecked ? UNCHECKED_ISSUER.name : current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
             >
-              <Text className="text-caption font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
+              <Text className="text-caption font-semibold text-muted-foreground">{current.card.issuerUnchecked ? '?' : current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
             </View>
           ) : (
             held !== null && (
@@ -183,10 +183,17 @@ export default function SettingsScreen() {
             }
           />
           <Row icon={BadgeCheck} title="Check my backup" onPress={() => router.push('/check-backup')} />
-          <Row icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
+          <Row icon={IdCard} title="Encrypted identity file" onPress={() => router.push('/identity-file')} />
+          <Row icon={ListChecks} title="Recovery progress" onPress={() => router.push('/recovery-progress')} />
           <Row icon={UsersRound} title="Recovery contacts" onPress={() => router.push('/(onboarding)/contacts')}
             value={<Text className="text-footnote font-medium text-bolt">Practice</Text>} />
           <Row icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />
+        </Group>
+
+        <Group title="Security and emergencies">
+          <Row icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
+          <Row icon={Smartphone} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
+          <Row icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>

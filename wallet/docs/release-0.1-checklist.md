@@ -78,6 +78,16 @@ Keep `EXPO_PUBLIC_ENABLE_WALLET_REPLACEMENT` unset for distribution until review
 4. Remove the candidate alone after a committed decision. Test missing and mismatched previous-generation evidence, failed device checks and failed database registration. Only an authenticated user with all checks passing may return to the verified previous wallet.
 5. Verify the selected key, database ownership, backup state, photo, sponsorship, DID history and monitor agree. Check that a missing DID record on a restored or uncertain wallet prompts before creation. Switch back using the saved backup and check retained certificates. Test partial OS restores, missing secure records and a rollback build retaining the v2 reader with replacement disabled.
 
+### Identity file, trial and usability checks
+
+Use the [transfer guide](recovery-implementation.md) with disposable wallets. Never capture words, file contents, QR codes, claims or identity keys in test evidence.
+
+1. Transfer both ways between physical iOS and Android phones, first with a local card, then with an issuer-signed certificate and completed DID. Test a new folder, a read-only provider, cancellation, low space, a truncated copy and an offline provider. Confirm saved status requires a successful readback.
+2. On an empty phone try wrong valid words, a different network, a changed file and a different trusted comparison phone. Check that the key stays uninstalled. Repeat with a matching file and words. Stop after key setup, restart and reopen the same file. Check without importing, then import. Verify the certificate details and confirm no duplicate issuance. A previously unknown issuer must have no chip assurance badge on Home, in Settings or in the certificate details.
+3. Lock, force-quit and reboot before and after the database commit. Retry the identical file after each interruption. Confirm existing, deleted or pending records are never overwritten. Check an older file against newer records. Compare recovery progress to the actual contents. No service should appear verified from the file.
+4. Verify the internal trial is inaccessible in a distribution build, including by direct link. In a separate trial build use two independent helper phones and a replacement device. Test each helper, decline, mismatched codes, wrong recipients, expiry, replay, loss of a helper key and re-enrollment. Check that the original wallet and backup status never change.
+5. Run unaided tasks with large text, VoiceOver and TalkBack. Include participants with no available helpers. Record completion, elapsed time, assistance, abandonment, selection errors and attempted disclosure using anonymous counts. Ask participants to explain what the file, words, helpers and support can each recover. Repeat with consent after several months and after changing phones.
+
 ### Recovery contacts rehearsal
 
 Use disposable data. The practice screens exchange public sample numbers by QR. They never handle a wallet key or authenticate a real recovery. They need no network, issuer or address book.

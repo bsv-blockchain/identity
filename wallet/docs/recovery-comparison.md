@@ -4,7 +4,13 @@ The original proposal, *Recovery contacts for Assert* and *Assert recovery after
 
 The branch delivers the first route and an offline rehearsal of the second. **Someone who loses the phone and all copies of the words still cannot recover the key from a sample card, their contacts, a passport or the issuer.** A new wallet starts a separate identity. Access to previous services depends on their own re-verification processes.
 
-## What changed
+## After 1678863
+
+[Moving the same wallet](recovery-implementation.md) now supports a portable encrypted snapshot of completed identity records. A clean phone can check the file against the words before setup. A separate import restores the signed records and receipts. Recovery progress shows which evidence is available on this phone and which checks need the issuer or service. The holder must have made the file before losing access. A copy can be stale and cannot restore a payment history.
+
+The internal assisted trial lets two helpers enroll independently and tests reconstructing a disposable key from the trial card plus either helper. It does not activate a wallet. The original harmless practice and its reminders remain available. No production recovery authority has moved to contacts.
+
+## What changed through 1678863
 
 The first implementation was [84146ca](https://github.com/bsv-blockchain/identity/commit/84146ca). [e438609](https://github.com/bsv-blockchain/identity/commit/e438609) was the last revision before this reassessment.
 

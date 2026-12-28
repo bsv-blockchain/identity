@@ -25,8 +25,8 @@ export function usePrivateScreen(clear: () => void) {
       expire();
     };
   }, []));
-  return () => {
+  return useCallback(() => {
     const start = epoch.current;
     return () => start === epoch.current && AppState.currentState !== 'background';
-  };
+  }, []);
 }

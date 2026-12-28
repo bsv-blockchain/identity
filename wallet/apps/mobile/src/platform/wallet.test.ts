@@ -1500,6 +1500,44 @@ describe('recovery failure boundaries', () => {
     expect(await vaultRoot()).toBe(root);
   });
 
+  it('keeps new issuance paused if an import receipt survives missing or conflicting digital ID history', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    await w.loadWallet();
+    const db = await w.activeDidStorage();
+    const store = await (await import('./didStore')).didStoreForWallet();
+    await db.setKeyValue('assert.identityImport.v1', 'local:fixture');
+    await expect(store.load()).resolves.toBeNull();
+    await db.setKeyValue('assert.identityImport.v1', 'did:fixture');
+    await expect(store.load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+    await db.setKeyValue('assert.identityProof.v1', '{}');
+    db.hasDidActions = async () => true;
+    await expect(store.load()).rejects.toMatchObject({ name: 'DidHistoryPending' });
+  });
+
+  it('binds identity file access to the open wallet, a fresh unlock and the initiating screen', async () => {
+    const w = await fresh();
+    await w.restoreWallet(phrase, { replace: false });
+    const { wallet } = await w.loadWallet();
+    const db = await w.activeDidStorage();
+    const work = vi.fn(async () => 'checked');
+    await expect(w.withIdentityRecords('Check', () => false, work)).rejects.toThrow();
+    await w.withWalletSession(async () => {
+      await expect(w.withIdentityRecords('Check', () => true, work)).rejects.toThrow();
+    });
+    expect(work).not.toHaveBeenCalled();
+    h.getSecret.mockClear();
+    await expect(w.withIdentityRecords('Check', () => true, work)).resolves.toBe('checked');
+    expect(h.getSecret).toHaveBeenCalled();
+    expect(work).toHaveBeenCalledWith(wallet, db, expect.any(Function));
+    let live = true;
+    await expect(w.withIdentityRecords('Check', () => live, async (_wallet, _db, active) => {
+      live = false;
+      expect(active()).toBe(false);
+      return 'stale';
+    })).rejects.toThrow();
+  });
+
   it('stops first-ID setup when missing records hide incomplete action history', async () => {
     const w = await fresh();
     await w.restoreWallet(phrase, { replace: false });

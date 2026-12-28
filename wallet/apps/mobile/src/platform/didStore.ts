@@ -56,8 +56,14 @@ export async function didStoreForWallet(wallet?: WalletInterface): Promise<DidSt
       }
       await check();
       if (raw === null) {
-        if (!await db.hasDidActions()) return null;
-        const history = await db.didHistory();
+        const imported = await db.getKeyValue('assert.identityProof.v1');
+        const receipt = await db.getKeyValue('assert.identityImport.v1');
+        const actions = await db.hasDidActions();
+        if (receipt?.startsWith('did:') && !imported) return unresolved();
+        if (imported && (!receipt?.startsWith('did:') || actions)) return unresolved();
+        if (!imported && !actions) return null;
+        const history = imported ? JSON.parse(imported) : await db.didHistory();
+        if (imported && !history) return unresolved();
         if (!history) return null; // Only failed actions remain.
         if (!wallet) return unresolved();
         const recovered = await recoverCompletedDid(wallet, history).catch(unresolved);

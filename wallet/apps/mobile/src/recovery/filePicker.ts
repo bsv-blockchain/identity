@@ -1,0 +1,50 @@
+import { Directory, File } from 'expo-file-system';
+import { IdentityFileError, MAX_FILE_BYTES, parseFile } from './identityFile';
+
+export async function chooseIdentityFile() {
+  const picked = await File.pickFileAsync({});
+  if (picked.canceled) return;
+  const file = picked.result;
+  if (!file.size || file.size > MAX_FILE_BYTES) throw new IdentityFileError('limit');
+  const raw = await file.text();
+  parseFile(raw);
+  return raw;
+}
+
+// Only the encrypted payload ever reaches the OS file provider. Use a unique
+// name and compare the bytes read back before reporting a successful export.
+export async function saveIdentityFile(raw: string) {
+  const { id } = parseFile(raw);
+  const target = await Directory.pickDirectoryAsync();
+  const day = new Date().toISOString().slice(0, 10);
+  const file = target.createFile('Assert-' + day + '-' + id.slice(0, 10) + '.assert', 'application/octet-stream');
+  file.write(raw);
+  if (await file.text() !== raw) throw new Error('Write incomplete');
+  return file.name;
+}
+
+// Pass only ciphertext between onboarding and the authenticated route.
+// No file contents or paths in deep links, router state or persistent storage.
+let handoff: { raw: string; expires: number } | undefined;
+export function offerFile(raw: string) {
+  handoff = { raw, expires: Date.now() + 120000 };
+}
+export function takeFile() {
+  const item = handoff;
+  handoff = undefined;
+  return item && item.expires > Date.now() ? item.raw : undefined;
+}
+
+export function fileMessage(e: unknown) {
+  if (e instanceof IdentityFileError) {
+    switch (e.reason) {
+      case 'conflict': return 'This wallet already has identity records or a request in progress. Keep both copies. Check your current identity before continuing.';
+      case 'empty': return 'There are no digital ID records or passport certificates to save yet. Keep your 24 words safe.';
+      case 'history': return 'Finish the existing ID or certificate request on the original phone before making a copy. Ask the issuer for help if it’s stuck.';
+      case 'limit': return 'Choose a readable Assert identity file up to 512 KB.';
+      case 'invalid': return 'We couldn’t verify the file. Check the original copy, wallet and network. Keep both phones.';
+      case 'changed': return 'The phone locked or the screen closed. Check recovery progress and try again.';
+    }
+  }
+  return 'Couldn’t open this file. Try a local copy from the original phone.';
+}

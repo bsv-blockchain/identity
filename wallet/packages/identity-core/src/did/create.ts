@@ -1,4 +1,4 @@
-import { PublicKey, Random, Transaction, Utils } from '@bsv/sdk'
+import { PublicKey, Random, Spend, Transaction, Utils } from '@bsv/sdk'
 import type { LockingScript, WalletInterface } from '@bsv/sdk'
 import { DID_CONTROLLER_KEY_ID, DID_OUTPUT_SATS, DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID } from './constants'
 import { didFromTxid, documentLockingScript, issuanceLockingScript } from './scripts'
@@ -81,6 +81,17 @@ export async function recoverCompletedDid(wallet: WalletInterface, history: {
       document.id('hex') !== documentTxid || !matchesDocument(document, issuanceTxid, subject, controller)) {
     throw new Error('Unverified digital ID history')
   }
+  // The portable history can arrive without a local wallet transaction log.
+  // Check authorization of the document spend independently of its txid.
+  const refs = document.inputs.filter(input => input.sourceTXID === issuanceTxid && input.sourceOutputIndex === 0)
+  const input = refs[0]
+  if (refs.length !== 1 || !input?.unlockingScript || !new Spend({
+    sourceTXID: issuanceTxid, sourceOutputIndex: 0, sourceSatoshis: DID_OUTPUT_SATS,
+    lockingScript: issuance.outputs[0]!.lockingScript, transactionVersion: document.version,
+    otherInputs: document.inputs.filter(item => item !== input), outputs: document.outputs,
+    inputIndex: document.inputs.indexOf(input), unlockingScript: input.unlockingScript,
+    inputSequence: input.sequence ?? 0xffffffff, lockTime: document.lockTime
+  }).validate()) throw new Error('Unverified document spend')
   return { stage: 'done', did: didFromTxid(issuanceTxid), issuanceTxid, documentTxid }
 }
 
