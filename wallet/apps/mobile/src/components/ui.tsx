@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
 import { haptic } from '@/platform/haptics';
@@ -105,8 +105,8 @@ export function Button({
   size?: 'md' | 'lg';
 }) {
   const s = BUTTON[variant];
-  const box = size === 'lg' ? 'min-h-[52px] w-full' : 'h-11';
-  const text = size === 'lg' ? 'text-body' : 'text-body';
+  const box = size === 'lg' ? 'min-h-[52px] w-full' : 'min-h-11';
+  const text = 'text-body';
   return (
     <Pressable
       accessibilityRole="button"
@@ -116,7 +116,8 @@ export function Button({
         onPress();
       }}
       disabled={disabled === true || busy === true}
-      className={`${box} items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
+      accessibilityLabel={label}
+      className={`${box} px-4 py-2 items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
     >
       {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} text-center font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
@@ -197,6 +198,7 @@ export function Field({ label, ...input }: TextInputProps & { label?: string }) 
   const t = useTheme();
   const field = (
     <TextInput
+      accessibilityLabel={label}
       placeholderTextColor={t.onSurfaceMuted}
       className="rounded-xl border border-border bg-card px-3 py-2.5 text-body text-foreground"
       {...input}
@@ -221,15 +223,16 @@ export function Card({ children, dashed, row }: { children: ReactNode; dashed?: 
   return <View className={`${layout} rounded-2xl border border-border p-4 ${surface}`}>{children}</View>;
 }
 
-/** The 24 recovery words, numbered, three to a row. */
+/** Numbered recovery words, with wider cells for compact screens and larger text. */
 export function PhraseGrid({ words }: { words: string[] }) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width < 360 || fontScale > 1.15 ? 2 : 3;
   return (
-    // Rows of three equal columns, so the grid's edges line up with the buttons below it.
     <View className="gap-2">
-      {Array.from({ length: Math.ceil(words.length / 3) }, (_, r) => (
+      {Array.from({ length: Math.ceil(words.length / columns) }, (_, r) => (
         <View key={r} className="flex-row gap-2">
-          {[0, 1, 2].map((c) => {
-            const i = r * 3 + c;
+          {Array.from({ length: columns }, (_, c) => {
+            const i = r * columns + c;
             return i < words.length ? (
               <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
                 {/* Wraps rather than truncates: a cut-off word written down is a lost wallet. */}

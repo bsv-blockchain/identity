@@ -29,7 +29,7 @@ export function WordTimeout({ hide, deadline, onExtend }: { hide: () => void; de
         className="text-center text-footnote text-muted-foreground">
         {warning ? 'Less than 30 seconds left. Extend to keep your place.' : 'For privacy, this clears after two minutes.'}
       </Text>
-      <TextButton label="Give me two more minutes" onPress={() => {
+      <TextButton tone={warning ? 'link' : 'quiet'} label="Add two minutes" onPress={() => {
         if (deadline !== undefined && Date.now() >= deadline) return;
         onExtend?.();
         extend(n => n + 1);

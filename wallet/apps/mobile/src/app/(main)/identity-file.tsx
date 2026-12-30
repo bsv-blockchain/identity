@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { shortSerial } from '@/certificate/display';
+import { Details } from '@/components/Section';
 import { Group } from '@/components/Group';
 import { IdCard, KeyRound, ShieldCheck, Smartphone } from '@/components/icons';
 import { Body, Button } from '@/components/ui';
@@ -106,8 +107,9 @@ export default function IdentityFile() {
     <RecoveryPage title={file?.exporting ? 'Save this copy' : summary ? 'Review your records' : 'Encrypted identity file'}
       info={fileInfo}
       art={!file && !busy && !message && !error && <RecoveryArt scene="file" />}
-      body={file ? summary ? 'This file matches your wallet. Check the date and contents.'
-        : busy ? 'Checking your file…' : 'Unlock to check this file. Even if you tap Done, Assert remembers ID and request numbers to avoid duplicates.'
+      body={review ? 'Cards · ' + review.added + ' to add · ' + review.kept + ' already here · ' + review.skipped + ' to skip'
+        : file ? summary ? 'This file matches your wallet. Check the date and contents.'
+        : busy ? 'Checking your file…' : 'Unlock to check this file. Assert remembers ID and request numbers to avoid duplicates, even if you leave.'
         : 'Save your ID and certificates. You’ll need your 24 words to open this file on a new phone.'}>
       {summary && <View className="rounded-3xl bg-card p-5">
         <Tip icon={ShieldCheck} title={'Created ' + new Date(summary.created).toLocaleString()}
@@ -126,15 +128,16 @@ export default function IdentityFile() {
         {review.heldRemovals.map(card => <Body key={card.serial}>
           {shortSerial(card.serial)} · {card.issuer ? 'Issuer ' + maskKey(card.issuer) : 'Self-signed'}
         </Body>)}
-        <Body>Keep these cards here to continue. Tap Done if you’re unsure.</Body>
+        <Body>Keep these cards here to continue. Leave without adding if you’re unsure.</Body>
       </View>}
       {!!review?.reconciled && <Tip icon={ShieldCheck} title="Original certificate found"
         body="The issuer used the same passport and ID for another request. Restoring stops the retry. Its details stay encrypted on this phone." />}
       {review && <View className="gap-2">
-        <Body>{review.added} {review.added === 1 ? 'certificate' : 'certificates'} to add · {review.kept} already on this phone</Body>
-        {review.additions?.map(card => <Body key={card.serial}>
-          {shortSerial(card.serial)} · {card.issuer ? 'Issuer ' + maskKey(card.issuer) : 'Self-signed'}
-        </Body>)}
+        {!!review.additions?.length && <Details icon={IdCard} title="Cards to add">
+          {review.additions.map(card => <Body key={card.serial}>
+            {card.issuer ? 'Passport · Issuer ' + maskKey(card.issuer) : 'Self-signed passport'} · {shortSerial(card.serial)}
+          </Body>)}
+        </Details>}
         {!!review.added && <Body tone="muted">Check for cards you removed after saving this file.</Body>}
         {!!review.skipped && <Body>{review.skipped === 1
           ? '1 previously removed certificate will stay removed.'
@@ -144,8 +147,8 @@ export default function IdentityFile() {
           : !!review.repairs && !review.reconciled && <Body>Restore missing ID details or request records from this file.</Body>}
         {!review.matchesCurrent && !review.skipped && !changes && !review.paused && !summary?.pending &&
           <Body>This file leaves out some records on this phone. Keep your latest complete backup.</Body>}
-        {!!summary?.requestKeys?.length && <Body>Assert keeps request numbers even if you tap Done.</Body>}
-        {!keeping && <Body tone="muted">Your cards stay. Tap Done to skip adding records.</Body>}
+        {!!summary?.requestKeys?.length && <Body>Assert keeps request numbers even if you leave.</Body>}
+        {!keeping && <Body tone="muted">Your existing cards stay on this phone.</Body>}
       </View>}
       {file?.exporting && <Body>Choose a private folder just for this copy. Your phone may grant Assert access to the whole folder.</Body>}
       {message && <Body>{message}</Body>}
@@ -162,7 +165,7 @@ export default function IdentityFile() {
         (file || busy) && <Button busy={busy} disabled={!backedUp}
           label={file?.exporting ? 'Choose a folder' : review ? confirmLabel : 'Unlock to check file'}
           onPress={() => void run(file?.exporting ? 'save' : summary ? 'import' : 'inspect')} />}
-      {file && <Button variant="secondary" disabled={busy} label={summary && !file.exporting ? 'Done' : 'Cancel'}
+      {file && <Button variant="secondary" disabled={busy} label={summary && !file.exporting ? 'Leave without adding' : 'Cancel'}
         onPress={() => { select(undefined); setError(undefined); }} />}
     </RecoveryPage>
   );

@@ -9,6 +9,7 @@ import { View } from 'react-native';
 import { BadgeCheck, CircleCheck, IdCard, KeyRound, LifeBuoy, ShieldAlert, ShieldQuestion, Smartphone, TriangleAlert, UsersRound } from '@/components/icons';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { Body, Button, Spinner, TextButton } from '@/components/ui';
+import { Details } from '@/components/Section';
 import { Group } from '@/components/Group';
 import { useBackupStatus } from '@/platform/backupGate';
 import { currentRecords, finishWithAvailableCards } from '@/platform/identityBackup';
@@ -104,6 +105,14 @@ export default function RecoveryProgress() {
       art={step === 'current' ? <RecoveryArt scene="ready" /> : undefined}
       info={backupInfo}
       body="Keep your 24 words separate from your identity file.">
+      <Details icon={ShieldAlert} title="Lost phone, words or access?">
+        <Group>
+          <Choice icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
+          <Choice icon={Smartphone} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
+          <Choice icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
+          <Choice icon={ShieldQuestion} title="I need a replacement ID" onPress={() => router.push('/(onboarding)/replacement-help')} />
+        </Group>
+      </Details>
       {step && !progress?.resume && (step === 'current'
         ? <Tip icon={CircleCheck} title={advice[step]} body={checked?.canExport ? 'Keep the paper and file somewhere you can reach without this phone.' : 'There are no ID records to save yet.'} />
         : <Button label={advice[step]} onPress={action} />)}
@@ -128,17 +137,17 @@ export default function RecoveryProgress() {
         <Choice icon={IdCard} title="Identity backup" detail={progress?.backup ?? 'Checking…'} onPress={openFile} />
         {!!checked?.canExport && backup !== 'unchecked' && <Choice icon={ShieldQuestion} title="Automatic copies"
           detail={checked.folderFailed ? 'Check your folder' : checked.auto ? 'On · Saves changes on Home' : 'Off · Choose a private folder'} onPress={() => router.push('/automatic-copies')} />}
+        <Choice icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />
       </Group>}
-      {status !== 'locked' && <Group title="Try it out">
-        <Choice icon={BadgeCheck} title="Check my recovery options" detail="Try your words and file every 6 months"
+      {status !== 'locked' && <Group>
+        <Choice icon={BadgeCheck} title="Check my recovery options" detail="Test your backup or try recovery contacts"
           onPress={() => setChecking(value => !value)} expanded={checking} />
         {checking && <>
           <Choice icon={KeyRound} title="Check my 24 words" onPress={() => router.push('/check-backup')} />
-          <Choice icon={IdCard} title="Check an identity file" detail="Open a file, review it and choose Done" onPress={openFile} />
+          <Choice icon={IdCard} title="Check an identity file" detail="Open a file and leave without adding records" onPress={openFile} />
+          {pilotEnabled() && <Choice icon={UsersRound} title="Test wallet recovery" detail="Pilot · Test wallets only" onPress={() => router.push('/(onboarding)/assisted-pilot')} />}
+          <Choice icon={UsersRound} title="Recovery contacts" detail="Practice only · Can’t restore your key" onPress={() => router.push('/(onboarding)/contacts')} />
         </>}
-        {pilotEnabled() && <Choice icon={UsersRound} title="Test wallet recovery" detail="Pilot · Test wallets only" onPress={() => router.push('/(onboarding)/assisted-pilot')} />}
-        <Choice icon={UsersRound} title="Recovery contacts" detail="Practice only · Can’t restore your key" onPress={() => router.push('/(onboarding)/contacts')} />
-        <Choice icon={Smartphone} title="Move to a new phone" onPress={() => router.push('/move-wallet')} />
       </Group>}
       {progress && <Group>
         <Choice icon={IdCard} title="My cards and accounts" detail={checked ? checked.count + (checked.count === 1 ? ' readable card' : ' readable cards') + (checked.issued?.length ? ' · Check, pause or replace' : '') : 'Records need a check'}
@@ -162,14 +171,8 @@ export default function RecoveryProgress() {
         <Tip icon={ShieldQuestion} title="Check your accounts" body="Sign in to each service separately."
           info={{ title: 'Why check each account?', body: 'Opening your wallet doesn’t tell you which services will accept your ID. To share proof privately, you need to unlock your phone and have up-to-date proof.' }} />
       </View>}
-      <Group title="Security and emergencies">
-        <Choice icon={ShieldAlert} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
-        <Choice icon={Smartphone} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
-        <Choice icon={LifeBuoy} title="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
-        <Choice icon={ShieldQuestion} title="I need a replacement ID" onPress={() => router.push('/(onboarding)/replacement-help')} />
-      </Group>
       {status && <TextButton label="Check again" onPress={() => setRetry(n => n + 1)} />}
-      <Body tone="muted">Restoring here won’t lock another phone.</Body>
+      {progress?.resume && <Body tone="muted">Restoring here won’t lock another phone.</Body>}
       <TextButton label="Go to Identity" onPress={() => { if (router.canDismiss()) router.dismissAll(); router.replace('/'); }} />
     </RecoveryPage>
   );

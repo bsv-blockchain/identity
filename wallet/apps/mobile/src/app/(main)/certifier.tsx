@@ -1,3 +1,4 @@
+import { InfoButton } from '@/components/InfoButton';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -74,7 +75,7 @@ export default function CertifierScreen() {
       <View className="gap-2">
         <Title>Certifier</Title>
         <Body tone="muted">
-          The service that checks your passport and issues the certificate. Without one, certificates are self-signed and nothing leaves this phone.
+          Choose who checks your passport. With “None”, your phone signs the certificate and keeps your details here.
         </Body>
       </View>
 
@@ -106,9 +107,9 @@ export default function CertifierScreen() {
             inputMode="url"
           />
           <Body tone="muted">
-            Your passport details are sent to this certifier. Use one you run yourself, on testnet. It needs https on a public hostname: with a real
-            passport, use a tunnel that ends https on your own machine, not one that decrypts traffic on the way.
+            This service receives your passport details. Only use your own testnet service. Keep the connection encrypted all the way to your computer.
           </Body>
+          <InfoButton showTitle title="How to connect safely" body="Use a public HTTPS address. If you use a tunnel, make sure HTTPS ends on your own machine. Anyone who decrypts traffic along the way could read your passport details. Check the identity key against your server’s startup log before saving." />
         </View>
       )}
 

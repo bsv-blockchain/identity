@@ -14,8 +14,8 @@ import { withIdentityRecords } from '@/platform/wallet';
 import { askIssuer, issuerLabels, type Action, type IssuerState } from './issuerStatus';
 import { Tip } from './RecoveryUI';
 
-export function IssuerPanel({ serial, issuer, warning, onWarning }: {
-  serial: string; issuer: string; warning?: string; onWarning: (value?: string) => void;
+export function IssuerPanel({ serial, issuer, unchecked, warning, onWarning }: {
+  serial: string; issuer: string; unchecked: boolean; warning?: string; onWarning: (value?: string) => void;
 }) {
   const [result, setResult] = useState<{ state: IssuerState; time: number }>();
   const [confirm, setConfirm] = useState<Action>();
@@ -54,9 +54,10 @@ export function IssuerPanel({ serial, issuer, warning, onWarning }: {
     : state === 'paused' ? 'Ask your issuer before using this card again.'
     : state === 'replaced' || state === 'revoked' ? 'Stop using this card.'
     : state === 'issued' ? 'Each service decides whether to accept this card.'
+    : unchecked ? 'We can read the saved details, but can’t confirm who issued this card. Check with the issuer before using it.'
     : 'This phone can read the card. Only the issuer can say if it still works.';
   return <View className="gap-3 rounded-3xl bg-card p-5">
-    <Tip icon={ShieldQuestion} title={state ? issuerLabels[state] : 'Check with your issuer'}
+    <Tip icon={ShieldQuestion} title={state ? issuerLabels[state] : unchecked ? 'Issuer not confirmed' : 'Check with your issuer'}
       body={message} info={{ title: 'What can the issuer do?', body: 'A pause affects this card on every phone where services check with this issuer. Offline copies may still work. Your wallet key and other accounts stay open.\n\nOlder cards and some issuers don’t support these checks. If you can’t get an answer, contact the issuer directly.' }} />
     {warning && (!state || state === 'unknown') && <Body tone="error">Last warning · {warning}</Body>}
     {result && <Body tone="muted">Reply received {new Date(result.time).toLocaleString()}</Body>}

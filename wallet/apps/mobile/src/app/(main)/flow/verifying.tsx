@@ -2,8 +2,10 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack, router } from 'expo-router';
 import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type VerifyRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { StatusCard } from '@/components/StatusCard';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { CreditCard, ShieldCheck } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Body, Button, Card, Label } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { verifyStep } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -104,52 +106,51 @@ export default function Verifying() {
   // Only after "Read the chip again" (or a stray deep link): nothing to verify here.
   if (read === null) return null;
 
+  const option = failure?.read === read ? failure.option : undefined;
+  const paying = option === 'funds' && review;
+  const retry = () => {
+    setReview(false);
+    setFailure(null);
+    setAttempt(a => a + 1);
+  };
+
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Checking your passport</Title>
-      {failure === null ? (
-        <>
-          <StatusCard status="working" title="Checking your passport" text="The verification service is checking your passport's digital signature." />
-        </>
-      ) : (
-        <>
-          <StatusCard status={failure.verified ? 'warning' : 'fail'} title={failure.verified ? 'Passport verified. Payment pending' : "Your passport wasn't checked"} text={failure.title} />
-          {failure.option && failure.read === read && <>
-            <Body>{failure.option === 'existing'
-              ? 'Your digital ID is already on this phone. You can use it without paying to create another ID.'
-              : 'Your wallet may pay network fees and lock 1 satoshi in your ID. Fees vary. You can wait, but a sponsor may never pay.'}</Body>
-            <Button label={failure.option === 'existing' ? 'Use existing digital ID' : review ? 'Use my balance and continue' : 'Review wallet fees'}
-              onPress={() => {
-                if (getFlow().read !== failure.read) return;
-                if (failure.option === 'funds' && !review) return setReview(true);
-                setFlow({ sponsored: false, did: failure.existing ?? null });
-                router.replace('/flow/did');
-              }} />
-            {review && <Body tone="muted">Continue only if you agree to pay from this wallet.</Body>}
-          </>}
-          {failure.retry === 'verify' && (
-            <Button variant={failure.option ? 'secondary' : 'primary'}
-              label="Try again"
-              onPress={() => {
-                setReview(false);
-                setFailure(null);
-                setAttempt(a => a + 1);
-              }}
-            />
-          )}
-          {failure.retry === 'chip' && (
-            <Button
-              label="Read the chip again"
-              onPress={() => {
-                router.replace('/flow/chip');
-                setFlow({ read: null, sponsored: null });
-              }}
-            />
-          )}
-          <TextButton label="Cancel" onPress={exitFlow} />
-        </>
-      )}
-    </Screen>
+      <OnboardingStep back={false} icon={option ? CreditCard : ShieldCheck}
+        art={<Illustration scene={option ? 'cards' : 'check'} compact />}
+        title={!failure ? 'Checking your passport' : paying ? 'Pay from your wallet?'
+          : option === 'existing' ? 'Use your existing ID?' : failure.verified ? 'Waiting for payment' : 'Passport check paused'}
+        body={!failure ? 'The service is checking the signature on your passport chip.'
+          : paying ? 'You can pay to create your digital ID instead of waiting for a sponsor.'
+            : option === 'existing' ? 'Your passport passed the check. This phone already has a digital ID. Using it avoids paying to create another one.'
+              : option === 'funds' ? 'Your passport passed the check. The sponsor payment hasn’t arrived. You can try again later, but payment isn’t guaranteed.'
+                : failure.title}
+        info={option ? { title: 'What if payment doesn’t arrive?', body: 'You can try again later or contact your issuer about the payment. Never send anyone your recovery words.' } : undefined}
+        inlineActions={paying}
+        primary={option ? {
+          label: option === 'existing' ? 'Use existing ID' : paying ? 'Use my balance and continue' : 'Review payment',
+          onPress: () => {
+            if (getFlow().read !== read || failure?.read !== read) return;
+            if (option === 'funds' && !review) return setReview(true);
+            setFlow({ sponsored: false, did: failure.existing ?? null });
+            router.replace('/flow/did');
+          },
+        } : failure?.retry === 'verify' ? { label: 'Try again', onPress: retry }
+          : failure?.retry === 'chip' ? { label: 'Read the chip again', onPress: () => {
+            router.replace('/flow/chip');
+            setFlow({ read: null, sponsored: null });
+          } } : undefined}
+        secondary={failure ? { label: paying ? 'Go back without paying' : option ? 'Wait and return home' : 'Cancel',
+          onPress: paying ? () => setReview(false) : exitFlow } : undefined}>
+        {paying && <Card>
+          <Label>Network fees</Label>
+          <Body>Fees vary. Assert can’t show the total before you agree.</Body>
+          <Label>Amount that may be locked</Label>
+          <Body>1 satoshi may stay in your digital ID. You won’t be able to spend it.</Body>
+        </Card>}
+        {option && !paying && failure?.retry === 'verify' && <Button variant="secondary" label="Check payment again" onPress={retry} />}
+      </OnboardingStep>
+    </>
   );
 }

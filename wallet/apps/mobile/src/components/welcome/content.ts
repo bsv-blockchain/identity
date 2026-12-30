@@ -25,11 +25,11 @@ export const SLIDES: readonly { key: SlideKey; title: string; body: string; info
   },
   {
     key: 'check',
-    title: 'Check the signature',
-    body: 'Your phone checks the chip. A verification service checks your passport details.',
+    title: 'Who signs your card?',
+    body: 'Sign it yourself on this phone. If enabled, a verification service checks your passport details and signs it.',
     info: {
-      title: 'What does the service see?',
-      body: 'The service receives your passport details to check the chip’s signature and issue a certificate. It keeps your ID and certificate numbers. Your digital ID number is recorded on the BSV blockchain.\n\nThis checks the chip data. It doesn’t compare your face, test whether the chip was copied or check the printed page for fakes.',
+      title: 'Who sees my details?',
+      body: 'When you sign your own card, your details stay on your phone.\n\nIf you use a service, it receives your passport details to check the chip’s signature and issue a certificate. It keeps your ID and certificate numbers. Your digital ID number is recorded on the BSV blockchain.\n\nThis checks the chip data. It doesn’t compare your face, test whether the chip was copied or check the printed page for fakes.',
     },
   },
   {

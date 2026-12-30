@@ -44,12 +44,12 @@ export default function MoveWallet() {
       title="Move to a new phone"
       art={!code && <RecoveryArt scene="phones" />}
       info={backupInfo}
-      body="Save your ID and certificates in a file. Keep your 24 words separate. This phone will still work."
-      secondary={{ label: 'Check my backup', onPress: () => router.push('/check-backup') }}
+      body="First check your 24 words. Then save your ID and cards in a separate file. This phone will still work."
+      secondary={backedUp ? { label: 'Show my 24 words', onPress: () => router.push('/recovery-phrase') } : undefined}
       primary={{
-        label: backedUp ? 'Show my 24 words' : 'Save my 24 words',
+        label: backedUp ? 'Check my backup' : 'Save my 24 words',
         disabled: backedUp === null,
-        onPress: () => router.push(backedUp ? '/recovery-phrase' : '/backup'),
+        onPress: () => router.push(backedUp ? '/check-backup' : '/backup'),
       }}
     >
       <Button variant="secondary" label="Save identity file" onPress={() => router.push('/identity-file')} />

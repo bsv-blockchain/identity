@@ -34,7 +34,11 @@ export default function Recover() {
   return (
     <RecoveryPage title="Get back into Assert" info={backupInfo}
       body={present ? 'There’s a wallet here. You can check your words without changing it.' : 'What do you still have?'}>
-      <Group>
+      <Group title="Urgent help">
+        <Choice icon={KeyRound} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
+        <Choice icon={ShieldAlert} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
+      </Group>
+      <Group title="Open my wallet">
         <Choice
           icon={Smartphone}
           title="My old phone"
@@ -55,10 +59,6 @@ export default function Recover() {
             onPress={() => router.push('/(onboarding)/start-over')}
           />
         )}
-      </Group>
-      <Group>
-        <Choice icon={KeyRound} title="Someone may have my words" onPress={() => router.push('/(onboarding)/exposed')} />
-        <Choice icon={ShieldAlert} title="My phone was lost or stolen" onPress={() => router.push('/(onboarding)/stolen')} />
       </Group>
       {pilotEnabled() && <Group>
         <Choice icon={UsersRound} title="Test wallet recovery" detail="Pilot · Test wallets only" onPress={() => router.push('/(onboarding)/assisted-pilot')} />

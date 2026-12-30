@@ -12,7 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
-import { Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
 import { FACE_OUTCOME, documentCells, type CheckStatus } from '@/certificate/detail';
 import { StatusCard } from '@/components/StatusCard';
 import { FlowSteps } from '@/components/flow/FlowSteps';
@@ -22,7 +22,8 @@ import { failureHelp, holdTips, type ReaderCode } from '@/flow/chipHelp';
 import { haptic } from '@/platform/haptics';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { Portrait } from '@/components/home/IdentityCard';
-import { Section } from '@/components/Section';
+import { Illustration } from '@/components/welcome/slides';
+import { Details } from '@/components/Section';
 import { IdCard } from '@/components/icons';
 import { chipVerdict, type ChipVerdict } from '@/flow/chipVerdict';
 import { exitFlow } from '@/flow/exitFlow';
@@ -40,8 +41,8 @@ import { readerToCore } from '@/platform/readerErrorCode.check';
 /** What Continue does with the read. `host` names the certifier set in Settings. */
 function disclosure(issuer: IssuerMode, host: string | null): string {
   return issuer === 'certifier'
-    ? `Continue sends your name, date of birth, nationality, document expiry and the chip's signed data to the certifier at ${host ?? 'the address set in Settings'}.`
-    : 'Continue signs a certificate with these details on this phone. Nothing is sent to a verification service; the certificate is stored encrypted in your wallet.';
+    ? `We’ll send your name, date of birth, nationality, passport expiry and the chip’s signed data to ${host ?? 'the address set in Settings'}.`
+    : 'Your wallet signs and encrypts the certificate here. Your passport details stay on this phone.';
 }
 
 const CODES = new Set<string>(Object.values(NfcPassportReaderErrorCode));
@@ -63,14 +64,29 @@ export default function Chip() {
   const [photo, setPhoto] = useState<PhotoChoice | null | undefined>(undefined);
   // Android: whether NFC is on (iOS has no switch), and whether the chip has been found during a read.
   const [nfc, setNfc] = useState<'on' | 'off' | 'unsupported' | 'unknown'>('unknown');
+  const [checkingNfc, setCheckingNfc] = useState(Platform.OS === 'android');
   const [found, setFound] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const [choiceError, setChoiceError] = useState(false);
+
+  async function choosePhoto(choice: PhotoChoice) {
+    if (savingPhoto) return;
+    setSavingPhoto(true);
+    setChoiceError(false);
+    try {
+      await savePhotoChoice(choice);
+      setPhoto(choice);
+    } catch { setChoiceError(true); }
+    finally { setSavingPhoto(false); }
+  }
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     // No NFC at all (some phones, emulators) is not the same as NFC switched off.
     isNfcSupported()
       .then((ok) => (ok ? isNfcEnabled().then((on) => setNfc(on ? 'on' : 'off')) : setNfc('unsupported')))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setCheckingNfc(false));
     const state = addNfcStateChangedListener(({ state }) => {
       setNfc(state);
       if (state === 'on') setError((e) => (e?.code === 'NFC_DISABLED' ? null : e));
@@ -94,7 +110,7 @@ export default function Chip() {
   if (bacKey === null) return <Redirect href="/flow/scan" />;
 
   async function start() {
-    if (bacKey === null) return;
+    if (bacKey === null || reading) return;
     setReading(true);
     setFound(false);
     setError(null);
@@ -148,12 +164,12 @@ export default function Chip() {
 
         <VerdictCard verdict={verdict} issuer={issuer} />
 
-        <Section icon={IdCard} title="Document">
+        <Details icon={IdCard} title="Review passport details">
           <DocumentGrid cells={documentCells(claims)} />
           <Text className="px-1 text-caption text-muted-foreground">
             As stored on your passport&apos;s chip. Long names can be shortened there, as on the photo page&apos;s code lines.
           </Text>
-        </Section>
+        </Details>
 
         {verdict.canContinue && !(verdict.kind === 'not-checked' && issuer === 'self') ? (
           issuer !== null && (
@@ -164,7 +180,7 @@ export default function Chip() {
                 {read.originalFacePhoto !== undefined && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_NOTE}</Text>}
               </Card>
               {faceCheckEnabled() && read.originalFacePhoto !== undefined && <FaceCheckEntry result={faceCheck} />}
-              <Button label="Continue" onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
+              <Button label={issuer === 'certifier' ? 'Send for verification' : 'Sign on this phone'} onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
             </>
           )
         ) : (
@@ -180,63 +196,50 @@ export default function Chip() {
   const nfcOff = nfc === 'off' || error?.code === 'NFC_DISABLED';
   const noNfc = nfc === 'unsupported' || error?.code === 'NFC_UNSUPPORTED';
 
+  if (noNfc || (nfcOff && os === 'android')) {
+    return <OnboardingStep icon={IdCard} back={false} progress={<FlowSteps current={1} />}
+      art={<Illustration scene="check" compact />}
+      title={noNfc ? 'This phone can’t read chips' : 'Turn on NFC'}
+      body={noNfc ? 'You need a phone with NFC to read your passport. You can still use the rest of your wallet.'
+        : 'Your phone uses NFC to read the passport chip. Turn it on in Settings, then come back here.'}
+      primary={noNfc ? { label: 'Back to Identity', onPress: exitFlow }
+        : { label: 'Open NFC settings', onPress: () => void openNfcSettings() }}
+      secondary={noNfc ? undefined : { label: 'Cancel', onPress: exitFlow }} />;
+  }
+
+  if (checkingNfc || photo === undefined || issuer === null) {
+    return <OnboardingStep icon={IdCard} back={false} progress={<FlowSteps current={1} />}
+      title="Getting ready" body="Checking your phone and passport settings…"
+      secondary={{ label: 'Cancel', onPress: exitFlow }} />;
+  }
+
+  if (photo === null) {
+    return <OnboardingStep icon={IdCard} progress={<FlowSteps current={1} />}
+      art={<Illustration scene="cards" compact />}
+      title="Keep your passport photo?"
+      body={PHOTO_QUESTION}
+      primary={{ label: 'Keep photo on this phone', disabled: savingPhoto, onPress: () => void choosePhoto('keep') }}
+      secondary={{ label: 'Skip the photo', disabled: savingPhoto, onPress: () => void choosePhoto('skip') }}>
+      {choiceError && <Body tone="error">Couldn’t save your choice. Try again.</Body>}
+    </OnboardingStep>;
+  }
+
+  const placement = os === 'ios' ? 'Hold the top of your iPhone against the middle of the front cover.'
+    : 'Lay the back of your phone flat on the middle of the front cover.';
   return (
-    <OnboardingStep
-      icon={IdCard}
-      progress={<FlowSteps current={1} />}
-      back={false}
-      title={reading ? (found ? 'Reading the chip' : 'Hold your phone to the passport') : error !== null ? error.title : "Read your passport's chip"}
-      body={
-        reading
-          ? found
-            ? 'Keep still. This takes a few seconds.'
-            : os === 'ios'
-              ? 'Hold the top of your iPhone against the front cover.'
-              : 'Lay the back of your phone on the front cover.'
-          : (help ?? 'The chip holds the details from your photo page, signed by the country that issued your passport.')
-      }
-      primary={
-        photo == null || noNfc
-          ? undefined
-          : nfcOff && os === 'android'
-            ? { label: 'Turn on NFC', onPress: () => void openNfcSettings() }
-            : error === null || error.retry === 'chip'
-              ? { label: reading ? 'Reading…' : error === null ? 'Start reading' : 'Try again', onPress: () => void start(), disabled: reading }
-              : error.retry === 'scan'
-                ? { label: 'Scan your document again', onPress: () => router.replace('/flow/scan') }
-                : undefined
-      }
+    <OnboardingStep icon={IdCard} progress={<FlowSteps current={1} />} back={false}
+      art={<HoldPhoneArt reading={reading} />}
+      title={reading ? (found ? 'Reading the chip' : 'Hold your phone still') : error?.title ?? 'Read the passport chip'}
+      body={reading ? found ? 'Keep still for a few seconds.' : placement : help ?? 'Close your passport. ' + placement}
+      info={{ title: 'How to hold your phone', body: holdTips(os).join('\n\n') }}
+      primary={error === null || error.retry === 'chip'
+          ? { label: reading ? 'Reading…' : error ? 'Try again' : 'Start reading', onPress: () => void start(), disabled: reading }
+          : error.retry === 'scan'
+            ? { label: 'Scan your document again', onPress: () => router.replace('/flow/scan') }
+            : undefined}
       secondary={{ label: 'Cancel', onPress: () => (reading ? stopReading() : exitFlow()) }}
     >
-      <HoldPhoneArt reading={reading} />
-      {/* Before the first read, and again after a failure: what to do, before trying again. */}
-      {!reading && (
-        <Card>
-          <Label>How to hold it</Label>
-          {holdTips(os).map((t, i) => (
-            <View key={t} className="flex-row items-start gap-3">
-              <View className="size-6 items-center justify-center rounded-full bg-secondary">
-                <Text className="text-caption font-semibold text-foreground">{i + 1}</Text>
-              </View>
-              <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-body text-foreground">{t}</Text>
-            </View>
-          ))}
-        </Card>
-      )}
-      {noNfc && error === null && (
-        <StatusCard status="fail" title="This phone can't read passport chips" text={failureHelp('NFC_UNSUPPORTED', os) ?? ''} />
-      )}
-      {!noNfc && nfcOff && os === 'android' && error === null && (
-        <StatusCard status="warning" title="NFC is off" text="Your phone reads the chip with NFC. Turn it on in Settings, then come back here." />
-      )}
-      {photo === null && (
-        <Card>
-          <Label>Your passport photo</Label>
-          <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_QUESTION}</Text>
-          <Button label="Keep my photo on this phone" onPress={() => void savePhotoChoice('keep').then(() => setPhoto('keep'))} />
-          <Button label="Don't read my photo" variant="secondary" onPress={() => void savePhotoChoice('skip').then(() => setPhoto('skip'))} />
-        </Card>
-      )}
+      {!reading && !error && <Text className="text-center text-footnote text-muted-foreground">Remove the phone case and keep both still until the read finishes.</Text>}
     </OnboardingStep>
   );
 }

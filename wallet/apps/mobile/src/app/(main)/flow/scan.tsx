@@ -5,14 +5,14 @@ import { findMrz } from 'expo-nfc-passport-reader';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Accelerometer } from 'expo-sensors';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChipSymbol } from '@/components/flow/ChipSymbol';
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Illustration } from '@/components/welcome/slides';
 import { FlowSteps } from '@/components/flow/FlowSteps';
-import { EyeOff, Flashlight, FlashlightOff, ScanLine, Sun } from '@/components/icons';
+import { Flashlight, FlashlightOff, ScanLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { Page } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, TextButton } from '@/components/ui';
 import { usePalette } from '@/components/welcome/motion';
 import { haptic } from '@/platform/haptics';
 import { chooseCaptureSize } from '@/flow/captureSize';
@@ -44,7 +44,14 @@ function discard(uri: string | undefined): void {
  * - Captures use a modest size (captureSize.ts) instead of the full sensor, so the loop keeps up.
  */
 export default function Scan() {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, refreshPermission] = useCameraPermissions();
+  const [cameraError, setCameraError] = useState(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshPermission().catch(() => setCameraError(true));
+    });
+    return () => sub.remove();
+  }, [refreshPermission]);
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [pictureSize, setPictureSize] = useState<string | undefined>();
@@ -56,7 +63,7 @@ export default function Scan() {
   const [struggling, setStruggling] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [locked, setLocked] = useState(false);
-  const { positive, mutedForeground: muted } = usePalette();
+  const { positive } = usePalette();
 
   useEffect(() => {
     if (!started || !ready) return;
@@ -118,40 +125,37 @@ export default function Scan() {
 
   if (permission === null) return null;
 
-  if (!started) {
+  if (!started || !permission.granted) {
+    const blocked = !permission.granted && !permission.canAskAgain;
+    const denied = !permission.granted && (started || blocked);
     return (
       <OnboardingStep
         icon={ScanLine}
+        art={<Illustration scene="read" compact />}
         progress={<FlowSteps current={0} />}
-        title="Scan your passport"
-        body="Open it at the photo page. Assert reads the two lines of code at the bottom. Scanning and reading the chip take about two minutes."
+        title={denied ? 'Allow camera access' : 'Scan your passport'}
+        body={denied
+          ? blocked ? 'In your phone settings, allow Assert to use the camera. You can also type the details yourself.'
+            : 'Assert needs the camera to read the two lines below your photo. You can type the details instead.'
+          : 'Open the photo page. Fit the whole page in the frame and keep the two lines at the bottom clear.'}
+        info={{ title: 'Tips for scanning', body: 'Use a passport with a chip. Lay it flat in good light, about 20 cm from the camera. Tilt it slightly to avoid glare.\n\nAfter the scan, you’ll hold your phone against the passport to read the chip.' }}
         primary={{
-          label: 'Start scanning',
-          onPress: () => {
-            // Asked here, after saying why, rather than the moment the screen opens.
-            if (!permission.granted) void requestPermission().then((p) => p.granted && setStarted(true));
-            else setStarted(true);
+          label: blocked ? 'Open settings' : denied ? 'Allow camera' : 'Start scanning',
+          onPress: async () => {
+            setCameraError(false);
+            if (permission.granted) return setStarted(true);
+            try {
+              if (blocked) await Linking.openSettings();
+              else await requestPermission();
+              setStarted(true);
+            } catch { setCameraError(true); }
           },
         }}
         secondary={{ label: 'Enter details manually', onPress: () => router.replace('/flow/manual-entry') }}
       >
-        <Tip icon={<Sun className="text-muted-foreground" size={16} />} title="Good light, no glare" body="Daylight or a bright room. Tilt the page if light reflects off it." />
-        <Tip icon={<ScanLine className="text-muted-foreground" size={16} />} title="Flat and about 20 cm away" body="The whole photo page in the frame. Keep your fingers off the code lines." />
-        <Tip icon={<ChipSymbol size={18} color={muted} />} title="Check it has a chip" body="Look for this symbol on the front cover. A passport without it can't be read by a phone." />
-        <Tip icon={<EyeOff className="text-muted-foreground" size={16} />} title="Nothing is saved" body="Each picture is read on this phone and deleted straight away." />
+        <Text className="text-center text-footnote text-muted-foreground">Scan images stay on this phone and are deleted after reading.</Text>
+        {cameraError && <Body tone="error">Check camera access in your phone settings or enter the details manually.</Body>}
       </OnboardingStep>
-    );
-  }
-
-  if (!permission.granted) {
-    return (
-      <Screen>
-        <Title>Scan your passport</Title>
-        <Body>Assert needs the camera to read the code lines on your document. Nothing is saved.</Body>
-        <Button label="Allow camera" onPress={requestPermission} />
-        <TextButton label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
-        <TextButton label="Cancel" onPress={exitFlow} />
-      </Screen>
     );
   }
 
@@ -254,18 +258,6 @@ export default function Scan() {
         <Button size="lg" label="Keep scanning" onPress={() => setHelpOpen(false)} />
         <TextButton tone="quiet" label="Enter details manually" onPress={() => router.replace('/flow/manual-entry')} />
       </Sheet>
-    </View>
-  );
-}
-
-function Tip({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
-  return (
-    <View className="flex-row items-start gap-3">
-      <View className="mt-0.5 size-9 items-center justify-center rounded-xl bg-secondary">{icon}</View>
-      <View className="min-w-0 flex-1">
-        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
-        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
-      </View>
     </View>
   );
 }

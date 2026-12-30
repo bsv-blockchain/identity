@@ -2,11 +2,9 @@ import { AuthFetch } from '@bsv/sdk';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { resumePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { IdentityCard } from '@/components/home/IdentityCard';
 import { DidDetails } from '@/components/DidDetails';
-import { StatusCard } from '@/components/StatusCard';
-import { Text } from 'react-native';
-import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
+import { CertificateProgress, CertificateResult } from '@/components/flow/CertificateResult';
+import { Body, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
@@ -80,47 +78,16 @@ export default function Certificate() {
   }
 
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Passport certificate</Title>
-      {serial === null && error === null && (
-        <StatusCard status="working" title="Requesting your certificate" text="The verification service is issuing your passport certificate." />
-      )}
-      {error !== null && (
-        <>
-          <StatusCard status="warning" title="Certificate setup paused" text={error} />
-          <Button
-            label="Try again"
-            onPress={() => {
-              setError(null);
-              setAttempt(a => a + 1);
-            }}
-          />
-          <TextButton label="Cancel" onPress={exitFlow} />
-        </>
-      )}
-      {serial !== null && (
-        <>
-          <StatusCard
-            status="pass"
-            title="In your wallet"
-            text="Your passport certificate is in your wallet. The verification service checked your chip's signature before issuing it."
-          />
-
-          {/* The card as Home will show it. */}
-          <IdentityCard card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null} />
-
+      {serial !== null ? (
+        <CertificateResult card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null}>
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} serial={serial} />
-
-          <Card>
-            <Label>What&apos;s next</Label>
-            <Text textBreakStrategy="balanced" className="text-body text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
-            <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">Sharing it with a business comes in a later version.</Text>
-          </Card>
-          <Button label="Done" onPress={exitFlow} />
-        </>
+        </CertificateResult>
+      ) : (
+        <CertificateProgress error={error} retry={() => { setError(null); setAttempt(a => a + 1); }} />
       )}
-    </Screen>
+    </>
   );
 }
 

@@ -1,18 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { css } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { setAfterBackup, takeAfterBackup } from '@/backup/session';
-import { Check } from '@/components/icons';
+import { RecoveryArt } from '@/recovery/RecoveryArt';
 import { Page } from '@/components/Page';
-import { Button } from '@/components/ui';
-import { EASE_OUT, enter, useStill } from '@/components/welcome/motion';
-
-const POP = css.keyframes({
-  '0%': { opacity: 0, transform: [{ scale: 0.6 }] },
-  '60%': { opacity: 1, transform: [{ scale: 1.08 }] },
-  '100%': { opacity: 1, transform: [{ scale: 1 }] },
-});
+import { Button, TextButton } from '@/components/ui';
+import { enter, useStill } from '@/components/welcome/motion';
 
 /** The backup is confirmed. If scanning asked for it, the button carries on with the scan. */
 export default function Done() {
@@ -35,26 +29,21 @@ export default function Done() {
             label={after === 'scan' ? 'Scan a document' : 'Done'}
             onPress={() => router.dismissTo('/')}
           />
-          <View className="h-11" />
+          {after !== 'scan' && <TextButton tone="quiet" label="Check all 24 words"
+            onPress={() => router.dismissTo('/check-backup')} />}
         </View>
       }
     >
-      <Animated.View
-        style={still ? undefined : { animationName: POP, animationDuration: 520, animationTimingFunction: EASE_OUT, animationFillMode: 'both' }}
-      >
-        <View className="size-24 items-center justify-center rounded-full bg-positive">
-          <Check className="text-positive-foreground" size={44} strokeWidth={3} />
-        </View>
-      </Animated.View>
+      <RecoveryArt scene="ready" />
       <View className="items-center gap-3">
         <Animated.View style={enter(still, 200)}>
           <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-display text-foreground">
-            Backup quiz passed
+            Three words checked
           </Text>
         </Animated.View>
         <Animated.View style={enter(still, 320)}>
           <Text textBreakStrategy="balanced" className="max-w-sm text-center text-body text-muted-foreground">
-            Keep the paper safe and separate from your phone. Use Check my backup in Settings to test all 24 words.
+            Keep the paper away from your phone. You can check all 24 words in Settings → Recovery → Check my recovery options.
           </Text>
         </Animated.View>
       </View>

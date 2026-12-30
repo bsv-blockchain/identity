@@ -66,15 +66,16 @@ export default function AutomaticCopies() {
     }
   }
 
-  return <RecoveryPage title="Automatic copies" art={<RecoveryArt scene="file" />}
-    body="When you open Home after your records change, Assert can save a new encrypted file. Older copies stay in the folder."
+  return <RecoveryPage title={pending ? 'Use this folder?' : 'Automatic copies'} art={<RecoveryArt scene="file" />}
+    body={pending ? 'Assert may be able to see everything in the folder you chose. Use a private folder just for Assert.'
+      : 'When you return to Identity, Assert can save changes in a new encrypted file. Older copies stay in the folder.'}
     info={{ title: 'What gets saved?', body: 'Your ID, certificates and list of removed cards. Your 24 words stay out of the file.\n\nChoose a private folder just for Assert. Your phone may let Assert see everything in it. The storage provider can see file names and dates. Check that the folder syncs to another device.\n\nCopies pause during a restore or an unfinished request. Turning this off keeps all saved files.' }}>
-    {paused ? <Body>Paused · Pick your folder again after a wallet repair.</Body> : saved === null ? <Body>Off · Choose a private folder you can reach from another phone.</Body>
+    {pending ? null : paused ? <Body>Paused · Pick your folder again after a wallet repair.</Body> : saved === null ? <Body>Off · Choose a private folder you can reach from another phone.</Body>
       : saved ? <Body>On · Last copy checked {new Date(saved).toLocaleString()}. Check your folder on another device too.</Body> : null}
     <Tip icon={KeyRound} title="Keep your words separate" body="Anyone with both can open your records." />
     {error && <Body tone="error">{error}</Body>}
     {pending ? <>
-      <Body>Allow Assert to save changes in the folder you picked? Your phone may let Assert see everything in it.</Body>
+      <Body>Save an encrypted copy here now and when your records change?</Body>
       <Button label="Unlock and save a copy" busy={busy} onPress={() => void change()} />
       <TextButton label="Cancel" disabled={busy} onPress={() => setPending(undefined)} />
     </> : saved === undefined ? (error ? <TextButton label="Check again" onPress={() => { fail(''); retry(n => n + 1); }} /> : <Body>Checking…</Body>) :

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { EyeOff, LifeBuoy, PenLine, Timer } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { backupInfo } from '@/recovery/topics';
 import { dropWords, setAfterBackup, takeAfterBackup } from '@/backup/session';
@@ -21,16 +22,17 @@ export default function BackupIntro() {
   return (
     <OnboardingStep
       icon={LifeBuoy}
+      art={<Illustration scene="key" compact />}
       back="close"
-      title="Save your recovery phrase"
+      title="Save your 24 words"
       info={backupInfo}
-      body="If you lose this phone, you’ll need these 24 words to get your wallet key back. Assert can’t reset them."
-      primary={{ label: "I'm ready", onPress: () => router.push('/backup/reveal') }}
+      body="These words bring your wallet key back if you lose this phone. Assert can’t reset them."
+      primary={{ label: 'I’m ready', onPress: () => router.push('/backup/reveal') }}
       secondary={{ label: 'Not now', onPress: close }}
     >
-      <Tip icon={PenLine} title="Grab a pen and paper" body="Keep the paper safe and away from this phone." />
+      <Tip icon={PenLine} title="Get a pen and paper" body="Keep the paper safe and away from this phone." />
       <Tip icon={EyeOff} title="Find a private spot" body="Anyone with the words controls your wallet. Use headphones with a screen reader." />
-      <Tip icon={Timer} title="Allow about two minutes" body="Write six words at a time. Then answer three questions." />
+      <Tip icon={Timer} title="Write in groups of six" body="Then check three words against your paper." />
     </OnboardingStep>
   );
 }

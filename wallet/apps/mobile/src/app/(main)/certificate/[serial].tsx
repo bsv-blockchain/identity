@@ -10,7 +10,9 @@ import { DocumentGrid } from '@/components/DocumentGrid';
 import { Group } from '@/components/Group';
 import { LevelMeter } from '@/components/home/IdentityCard';
 import { BadgeCheck, IdCard, ScanFace } from '@/components/icons';
-import { Section } from '@/components/Section';
+import { Illustration } from '@/components/welcome/slides';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Details } from '@/components/Section';
 import { StatusBadge, StatusCard } from '@/components/StatusCard';
 import { Button, Card, Screen, Title } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
@@ -53,6 +55,7 @@ export default function CertificateScreen() {
 }
 
 function CertificateDetails({ serial }: { serial: string }) {
+  const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The opt-in face check's result, and whether a card photo is here to check against. On focus,
@@ -103,27 +106,34 @@ function CertificateDetails({ serial }: { serial: string }) {
     return () => {
       cancelled = true;
     };
-  }, [serial]);
+  }, [serial, attempt]);
+
+  if (error !== null) {
+    return <OnboardingStep icon={IdCard} art={<Illustration scene="cards" compact />}
+      title={error} body="Try again. If the card is still missing, check your identity file or contact the issuer."
+      primary={{ label: 'Try again', onPress: () => { setError(null); setAttempt(value => value + 1); } }}
+      secondary={{ label: 'Back to Identity', onPress: () => router.navigate('/') }}
+    />;
+  }
 
   return (
     <Screen back>
       <Stack.Screen options={{ headerShown: false }} />
       <Title>{data?.title ?? 'Passport certificate'}</Title>
-      {data === null && error === null && <StatusCard status="working" title="Opening your certificate" />}
-      {error !== null && <StatusCard status="fail" title="Certificate not opened" text={error} />}
+      {data === null && <StatusCard status="working" title="Opening your certificate" />}
       {data !== null && (
-        <View className="gap-7">
+        <View className="gap-3">
           <ExpiryNotice expires={data.expires} goodUntil={data.goodUntil} />
-          {!data.selfSigned && <IssuerPanel key={serial} serial={serial} issuer={data.issuer} warning={data.warning}
+          {!data.selfSigned && <IssuerPanel key={serial} serial={serial} issuer={data.issuer} unchecked={!data.checks} warning={data.warning}
             onWarning={warning => setData(value => value && { ...value, warning })} />}
-          {!data.warning && <Summary summary={data.summary} />}
+          {!data.warning && data.checks && <Summary summary={data.summary} />}
 
-          <Section icon={IdCard} title="Document">
+          <Details icon={IdCard} title="Passport details">
             <DocumentGrid cells={data.cells} />
             <Text className="px-1 text-caption text-muted-foreground">Keep your recovery words and encrypted copies private.</Text>
-          </Section>
+          </Details>
 
-          {data.checks && <Section icon={IdCard} title="Document verification">
+          {data.checks && <Details icon={IdCard} title="Document and chip checks">
             <Group title="Optical">
               {data.checks.optical.map((c) => (
                 <CheckRow key={c.label} check={c} />
@@ -135,10 +145,10 @@ function CertificateDetails({ serial }: { serial: string }) {
                 <CheckRow key={c.label} check={c} />
               ))}
             </Group>
-          </Section>}
+          </Details>}
 
           {(faceCheckEnabled() || face.record !== null) && (
-            <Section icon={ScanFace} title="Biometric verification">
+            <Details icon={ScanFace} title="Face check">
               <Group footer="Checked on this phone and kept as your own result. It doesn't change the level above.">
                 {faceChecks(face.record).map((c) => (
                   <CheckRow key={c.label} check={c} />
@@ -151,10 +161,10 @@ function CertificateDetails({ serial }: { serial: string }) {
                   onPress={() => router.push({ pathname: '/flow/face-check', params: { serial: encodeURIComponent(serial) } })}
                 />
               )}
-            </Section>
+            </Details>
           )}
 
-          <Section icon={BadgeCheck} title="Certificate">
+          <Details icon={BadgeCheck} title="Certificate and digital ID">
             <DidDetails
               did={data.did}
               local={data.selfSigned}
@@ -162,7 +172,7 @@ function CertificateDetails({ serial }: { serial: string }) {
               documentTxid={data.documentTxid}
               serial={serial}
             />
-          </Section>
+          </Details>
         </View>
       )}
     </Screen>

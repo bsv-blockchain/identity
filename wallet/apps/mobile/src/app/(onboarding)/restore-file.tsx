@@ -13,7 +13,7 @@ export default function RestoreFile() {
   const [file, setFile] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  if (file) return <PhraseEntry checkOnly={false} identityFile={file} />;
+  if (file) return <PhraseEntry checkOnly={false} identityFile={file} onChangeFile={() => setFile(undefined)} />;
   return (
     <RecoveryPage guide title="Use your identity file" art={<RecoveryArt scene="file" />}
       body="Choose your saved file, then enter your 24 words in private. You need both to get your ID and cards back."

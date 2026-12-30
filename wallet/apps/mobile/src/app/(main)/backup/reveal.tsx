@@ -10,7 +10,6 @@ import { prepareQuiz } from '@/backup/session';
 import { Fingerprint, PenLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { PhraseWarning } from '@/components/PhraseWarning';
-import { usePalette } from '@/components/welcome/motion';
 import { haptic } from '@/platform/haptics';
 import { revealBackupPhrase } from '@/platform/wallet';
 
@@ -60,8 +59,9 @@ export default function Reveal() {
     <OnboardingStep
       icon={PenLine}
       back="close"
-      title="Write down your words"
-      body={`Words ${page * PAGE + 1} to ${page * PAGE + PAGE} of 24. Write them in this order.`}
+      title={words ? 'Write in this order' : 'Ready to write?'}
+      body={words ? `Words ${page * PAGE + 1} to ${page * PAGE + PAGE} of 24` : 'Find a private spot. Anyone with these words can use your wallet.'}
+      footerControl={words === null ? <HoldToReveal onDone={reveal} busy={busy} /> : undefined}
       primary={{
         label: last ? "I've written them all down" : 'Next six words',
         disabled: words === null,
@@ -83,12 +83,12 @@ export default function Reveal() {
               const i = r * 2 + c;
               const n = page * PAGE + i + 1;
               return (
-                <View key={c} className="h-14 flex-1 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
+                <View key={c} className="min-h-14 flex-1 flex-row items-center gap-1 rounded-xl border border-border bg-card px-2 py-2">
                   <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.3} className="w-6 text-footnote font-medium text-muted-foreground">
                     {n}
                   </Text>
                   {shown !== null ? (
-                    <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} selectable={false} className="text-headline font-semibold text-foreground">
+                    <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} selectable={false} className="shrink text-body font-semibold text-foreground">
                       {shown[i]}
                     </Text>
                   ) : (
@@ -100,7 +100,6 @@ export default function Reveal() {
           </View>
         ))}
       </View>
-      {words === null && <HoldToReveal onDone={reveal} busy={busy} />}
       {words && <WordTimeout key={page} hide={() => { setWords(null); setPage(0); }} />}
       <PhraseWarning />
       {error !== null && <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>}
@@ -121,7 +120,7 @@ function Progress({ page }: { page: number }) {
 /** Press and hold: a bar fills while held; letting go early resets it. */
 function HoldToReveal({ onDone, busy }: { onDone: () => void; busy: boolean }) {
   const fill = useSharedValue(0);
-  const { bolt } = usePalette();
+
   const style = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
   return (
     <Pressable
@@ -141,11 +140,11 @@ function HoldToReveal({ onDone, busy }: { onDone: () => void; busy: boolean }) {
         fill.value = withTiming(0, { duration: 180 });
       }}
       onLongPress={onDone}
-      className="h-14 flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-card"
+      className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full bg-bolt px-4 py-3"
     >
-      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: bolt, opacity: 0.16, borderRadius: 15 }, style]} />
-      <Fingerprint className="text-bolt" size={18} />
-      <Text textBreakStrategy="balanced" className="text-body font-semibold text-foreground">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'white', opacity: 0.27 }, style]} />
+      <Fingerprint className="text-white" size={18} />
+      <Text textBreakStrategy="balanced" className="shrink text-center text-body font-semibold text-white">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
     </Pressable>
   );
 }

@@ -2,10 +2,8 @@ import { Stack } from 'expo-router';
 import { certifierClaims, issueSelfSignedPassportCertificate, localDid, selfSignedClaims, type PassportRead } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
-import { StatusCard } from '@/components/StatusCard';
-import { IdentityCard } from '@/components/home/IdentityCard';
-import { Text } from 'react-native';
-import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
+import { CertificateProgress, CertificateResult } from '@/components/flow/CertificateResult';
+import { Body, Screen, TextButton, Title } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -75,46 +73,15 @@ export default function SelfSigned() {
   }
 
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Self-signed certificate</Title>
-      {issued === null && error === null && (
-        <StatusCard status="working" title="Signing your certificate" text="Your wallet is signing the certificate on this phone." />
-      )}
-      {error !== null && (
-        <>
-          <StatusCard status="fail" title="Your certificate wasn't signed" text={error} />
-          <Button
-            label="Try again"
-            onPress={() => {
-              setError(null);
-              setAttempt((a) => a + 1);
-            }}
-          />
-        </>
-      )}
-      {issued !== null && (
-        <>
-          <StatusCard
-            status="pass"
-            title="In your wallet"
-            text="Your self-signed passport certificate is in your wallet. No verification service has checked it."
-          />
-
-          {/* The card as Home will show it. */}
-          <IdentityCard card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null} />
-
+      {issued !== null ? (
+        <CertificateResult card={cardFromFields({ ...certifierClaims(read), paResult: 'self-signed' })} photo={read.originalFacePhoto ?? null}>
           <DidDetails did={issued.did} local serial={issued.serial} />
-
-          <Card>
-            <Label>What&apos;s next</Label>
-            <Text textBreakStrategy="balanced" className="text-body text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
-            <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">Sharing it with a business comes in a later version.</Text>
-          </Card>
-          <Button label="Done" onPress={exitFlow} />
-        </>
+        </CertificateResult>
+      ) : (
+        <CertificateProgress local error={error} retry={() => { setError(null); setAttempt(a => a + 1); }} />
       )}
-      {issued === null && <TextButton label="Cancel" onPress={exitFlow} />}
-    </Screen>
+    </>
   );
 }

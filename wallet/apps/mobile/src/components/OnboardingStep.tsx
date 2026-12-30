@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { InfoButton, type InfoTopic } from './InfoButton';
@@ -23,6 +23,9 @@ type Action = { label: string; onPress: () => void; disabled?: boolean };
  */
 export function OnboardingStep({
   icon: Icon,
+  art,
+  footerControl,
+  inlineActions = false,
   title,
   body,
   children,
@@ -33,6 +36,11 @@ export function OnboardingStep({
   secondary,
 }: {
   icon: typeof KeyRound;
+  /** Optional decorative scene. The heading carries the meaning at every size. */
+  art?: ReactNode;
+  footerControl?: ReactNode;
+  /** Keep consent and its action together in the scroll view. */
+  inlineActions?: boolean;
   title: string;
   body: ReactNode;
   children?: ReactNode;
@@ -42,68 +50,59 @@ export function OnboardingStep({
   /** `close` for a step presented as a modal (the backup flow): an X instead of the back arrow. */
   back?: boolean | 'close';
   /** Absent when the step's content is the action (the backup check's choices). */
-  primary?: Action & { busy?: boolean };
+  primary?: Action & { busy?: boolean; variant?: 'destructive' | 'secondary' };
   secondary?: Action & { tone?: 'quiet' | 'destructive' };
 }) {
   const still = useStill();
   const keyboard = useAndroidKeyboardInset();
+  const { height, width, fontScale } = useWindowDimensions();
+  const compact = height < 720 || fontScale > 1.25 || keyboard > 0;
+  const illustrated = !!art && !compact && height > width;
+  const actions = (footerControl || primary || secondary) && (
+    <View className="w-full gap-1 pt-2">
+      {footerControl ?? (primary && <Button size="lg" {...primary} />)}
+      {secondary && <TextButton tone="quiet" {...secondary} />}
+    </View>
+  );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: keyboard }}>
       <Page
-        className="gap-2 px-5 pb-6 pt-6"
+        className={compact ? 'gap-1 px-5 py-2' : 'gap-2 px-5 pb-5 pt-4'}
         // Short content sits in the middle of the space above the buttons, a little above true
         // centre; content taller than the screen scrolls from the top as usual.
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 24, paddingTop: 16, paddingBottom: 40 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: compact ? 14 : 22, paddingVertical: compact ? 10 : 22 }}
         header={
-          <View className="h-9 flex-row items-center">
+          <View className="min-h-9 flex-row items-center">
             {back === 'close' ? <CloseButton /> : back && <BackButton />}
             {/* Where this step sits in a longer flow, beside the back button, so it stays at the top. */}
             {progress !== undefined && <View className={back === false ? 'flex-1' : 'ml-4 flex-1'}>{progress}</View>}
-          </View>
-        }
-        footer={
-          <View className="w-full gap-1 pt-3">
-            {primary !== undefined && (
-              <Button
-                size="lg"
-                label={primary.label}
-                onPress={primary.onPress}
-                busy={primary.busy}
-                disabled={primary.disabled}
-              />
-            )}
-            {secondary !== undefined ? (
-              <TextButton tone={secondary.tone ?? 'quiet'} label={secondary.label} onPress={secondary.onPress} disabled={secondary.disabled} />
-            ) : (
-              // Keeps the main button at the same height on every step.
-              <View className="h-11" />
-            )}
-          </View>
-        }
-      >
-        <View className="gap-4">
-          <Animated.View className="flex-row items-center justify-between" style={enter(still, 0, 450)}>
-            <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
-              <Icon className="text-foreground" size={22} strokeWidth={1.9} />
-            </View>
+            {!progress && <View className="flex-1" />}
             {info && <InfoButton {...info} />}
-          </Animated.View>
-          <View className="gap-2">
-            <Animated.View style={enter(still, 80)}>
-              <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display text-foreground">
-                {title}
-              </Text>
-            </Animated.View>
-            <Animated.View style={enter(still, 160)}>
-              <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">{body}</Text>
-            </Animated.View>
           </View>
+        }
+        footer={inlineActions ? undefined : actions}
+      >
+        <View className={compact ? 'gap-2' : 'gap-4'}>
+          {illustrated ? <View className="w-full max-w-[228px] self-center">{art}</View> : !compact && (
+            <View className="size-12 items-center justify-center rounded-2xl bg-bolt/10">
+              <Icon className="text-bolt" size={23} strokeWidth={1.9} />
+            </View>
+          )}
+          <Animated.View style={enter(still, 0, 320)} className="gap-2">
+            <Text accessibilityRole="header" textBreakStrategy="balanced"
+              className={illustrated ? 'text-center font-heading text-display text-foreground' : 'font-heading text-display text-foreground'}>
+              {title}
+            </Text>
+            <Text textBreakStrategy="balanced" className={illustrated
+              ? 'text-center text-body text-muted-foreground' : 'text-body text-muted-foreground'}>{body}</Text>
+          </Animated.View>
         </View>
         {children !== undefined && (
-          <Animated.View style={[{ gap: 16 }, enter(still, 260)]}>
+          <Animated.View style={[{ gap: 16 }, enter(still, 100, 320)]}>
             {children}
           </Animated.View>
         )}
+        {inlineActions && actions}
       </Page>
     </KeyboardAvoidingView>
   );

@@ -1,10 +1,12 @@
 import { WordTimeout } from '@/backup/WordTimeout';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { KeyRound } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { unlockMessage } from '@/onboarding/restore';
 import { PhraseWarning } from '@/components/PhraseWarning';
-import { Body, Button, PhraseGrid, Screen, Title } from '@/components/ui';
+import { Body, PhraseGrid } from '@/components/ui';
 import { revealBackupPhrase } from '@/platform/wallet';
 
 /**
@@ -33,20 +35,15 @@ export default function RecoveryPhrase() {
   }
 
   return (
-    <Screen back>
-        <View className="gap-2">
-          <Title>Recovery phrase</Title>
-          <Body tone="muted">Anyone with these 24 words can use your wallet and digital ID. Keep them on paper in a safe place.</Body>
-        </View>
-        {error !== null && <Body tone="error">{error}</Body>}
-        {words !== null && <PhraseGrid words={words} />}
-        {words === null ? (
-          <Button label="Unlock to show words" busy={busy} onPress={() => void show()} />
-        ) : (
-          <Button label="Hide words" onPress={() => setWords(null)} />
-        )}
-        {words && <WordTimeout hide={() => setWords(null)} />}
-        <PhraseWarning />
-    </Screen>
+    <OnboardingStep icon={KeyRound} art={!words && <Illustration scene="key" compact />}
+      title={words ? 'Your 24 words' : 'Recovery phrase'}
+      body={words ? 'Keep these words private. Write them down in order.' : 'Anyone with these words can use your wallet. Make sure no one can see your screen.'}
+      primary={words ? { label: 'Hide words', onPress: () => setWords(null) }
+        : { label: 'Unlock to show words', busy, onPress: () => void show() }}>
+      {error && <Body tone="error">{error}</Body>}
+      {words && <PhraseGrid words={words} />}
+      {words && <WordTimeout hide={() => setWords(null)} />}
+      <PhraseWarning />
+    </OnboardingStep>
   );
 }

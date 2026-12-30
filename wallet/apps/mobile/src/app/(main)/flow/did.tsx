@@ -2,8 +2,10 @@ import { Stack, router } from 'expo-router';
 import { createDid } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
-import { StatusCard } from '@/components/StatusCard';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { IdCard } from '@/components/icons';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Details } from '@/components/Section';
+import { Illustration } from '@/components/welcome/slides';
 import { exitFlow } from '@/flow/exitFlow';
 import { createDidAfterSettle, didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -74,56 +76,36 @@ export default function Did() {
   }, [attempt, firstId]);
 
   if (read === null || sponsored === null) {
-    return (
-      <Screen>
-        <Title>Your digital ID</Title>
-        <Body>This step needs a verified passport read.</Body>
-        <TextButton label="Back to home" onPress={exitFlow} />
-      </Screen>
-    );
+    return <OnboardingStep back={false} icon={IdCard} title="Scan your passport first"
+      body="We need a fresh scan to set up your digital ID." primary={{ label: 'Back to home', onPress: exitFlow }} />;
   }
 
   if (checkHistory) {
     return (
-      <Screen>
-        <Title>Have you had a digital ID before?</Title>
-        <Body>There’s no digital ID on this phone. We can’t tell if you had one before. A new ID won’t bring it back.</Body>
-        <Body tone="muted">Had an ID or aren’t sure? Stop here. Check your old phone or ask your issuer first.</Body>
-        <Button label="Back to home" onPress={exitFlow} />
-        <TextButton label="This is my first digital ID" onPress={() => { setCheckHistory(false); setFirstId(true); }} />
-      </Screen>
+      <OnboardingStep back={false} icon={IdCard} art={<Illustration scene="cards" compact />}
+        title="Have you had a digital ID before?"
+        body="There’s no digital ID on this phone. If you’re unsure, check your old phone or ask your issuer. Making a new ID won’t bring an old one back."
+        primary={{ label: 'I’ve had one or I’m unsure', onPress: exitFlow }}
+        secondary={{ label: 'This is my first digital ID', onPress: () => { setCheckHistory(false); setFirstId(true); } }}
+      />
     );
   }
 
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Your digital ID</Title>
-      {did === null && error === null && (
-        <StatusCard status="working" title="Creating your digital ID" text="Your wallet is sending your ID to the network. This can take a minute." />
-      )}
-      {error !== null && (
-        <>
-          <StatusCard status="fail" title="Digital ID setup paused" text={error.title} />
-          {error.retry && (
-            <Button
-              label="Try again"
-              onPress={() => {
-                setError(null);
-                setAttempt(a => a + 1);
-              }}
-            />
-          )}
-        </>
-      )}
-      {did !== null && (
-        <>
-          <StatusCard status="pass" title="Digital ID sent" text="The network may still be confirming your ID. Next, the service checks your passport certificate request." />
+      <OnboardingStep back={false} icon={IdCard} art={<Illustration scene={error ? 'paused' : did ? 'cards' : 'check'} compact />}
+        title={did ? 'Digital ID sent' : error ? 'Digital ID setup paused' : 'Creating your digital ID'}
+        body={did ? 'The network may still be confirming your ID. Next, the service checks your passport request.'
+          : error?.title ?? 'Your wallet is sending your ID to the network. This can take a minute.'}
+        primary={did ? { label: 'Get my passport certificate', onPress: () => router.push('/flow/certificate') }
+          : error?.retry ? { label: 'Try again', onPress: () => { setError(null); setAttempt(a => a + 1); } } : undefined}
+        secondary={{ label: did || error ? 'Back to home' : 'Cancel', onPress: exitFlow }}
+      >
+        {did && <Details title="Digital ID details" icon={IdCard}>
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} />
-          <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />
-        </>
-      )}
-      <TextButton label="Cancel" onPress={exitFlow} />
-    </Screen>
+        </Details>}
+      </OnboardingStep>
+    </>
   );
 }

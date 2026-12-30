@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
+import { Details } from '@/components/Section';
 import { Sheet } from '@/components/Sheet';
 import { StatusCard } from '@/components/StatusCard';
 import { copiedToast } from '@/components/Toast';
@@ -45,6 +46,8 @@ export default function SettingsScreen() {
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [helper, setHelper] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>('unknown');
@@ -123,6 +126,8 @@ export default function SettingsScreen() {
         });
 
   const deleteEverything = async () => {
+    if (!reviewed || deleting) return;
+    setDeleting(true);
     setDeleteError(null);
     try {
       await deleteWalletFromDevice();
@@ -131,6 +136,8 @@ export default function SettingsScreen() {
     } catch (e) {
       const pending = await deletionPending().catch(() => true);
       setDeleteError(pending ? 'Deletion is incomplete. Keep Assert installed and retry to finish removing the remaining data.' : unlockMessage(e));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -161,14 +168,15 @@ export default function SettingsScreen() {
           ) : (
             held !== null && (
               <Pressable accessibilityRole="button" onPress={() => router.navigate('/')} hitSlop={8} className="rounded-full bg-bolt/10 px-3.5 py-1.5 active:bg-bolt/20">
-                <Text className="text-footnote font-semibold text-bolt">Verify</Text>
+                <Text className="text-footnote font-semibold text-bolt">Identity</Text>
               </Pressable>
             )
           )}
         </View>
 
-        <Group footer="Manage your recovery phrase, ID backup, contacts and emergency options.">
+        <Group title="Backup and restore">
           <Row icon={LifeBuoy} title="Recovery" onPress={() => router.push('/recovery-progress')} />
+          <Row icon={RotateCcw} title="Restore a wallet" onPress={() => router.push('/(onboarding)/recover')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
@@ -227,76 +235,82 @@ export default function SettingsScreen() {
         </Group>
 
         {/* Testing and dev phase only: who issues the passport certificate. */}
-        <Group title="Testing">
-          <Row
-            icon={ShieldQuestion}
-            title="Certifier"
-            onPress={() => router.push('/certifier')}
-            value={
-              <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
-                {certifier === undefined ? '…' : certifierLabel(certifier)}
-              </Text>
-            }
-          />
-          <View className="gap-3.5 px-4 py-3.5">
-            <View className="flex-row items-center gap-4">
-              <RowIcon icon={BadgeCheck} />
-              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
-              {toggle.hint !== null && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
-                  <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
-                </Pressable>
-              )}
-            </View>
-            <Segmented
-              options={[
-                { value: 'self', label: 'Self-signed' },
-                { value: 'certifier', label: 'Certifier' },
-              ]}
-              value={shownIssuer}
-              disabled={!toggle.enabled}
-              onChange={(v) => {
-                if (!toggle.enabled) {
-                  Alert.alert('Certificate issuer', toggle.hint ?? '');
-                  return;
-                }
-                setIssuer(v);
-                void saveIssuerMode(v);
-              }}
+        <Details icon={ShieldQuestion} title="Testing and issuer settings">
+          <Group>
+            <Row
+              icon={ShieldQuestion}
+              title="Certifier"
+              onPress={() => router.push('/certifier')}
+              value={
+                <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
+                  {certifier === undefined ? '…' : certifierLabel(certifier)}
+                </Text>
+              }
             />
-          </View>
-        </Group>
-
-        {/* Last, together: both replace or remove the wallet on this phone. */}
+            <View className="gap-3.5 px-4 py-3.5">
+              <View className="flex-row items-center gap-4">
+                <RowIcon icon={BadgeCheck} />
+                <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
+                {toggle.hint !== null && (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
+                    <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
+                  </Pressable>
+                )}
+              </View>
+              <Segmented
+                options={[
+                  { value: 'self', label: 'Self-signed' },
+                  { value: 'certifier', label: 'Certifier' },
+                ]}
+                value={shownIssuer}
+                disabled={!toggle.enabled}
+                onChange={(v) => {
+                  if (!toggle.enabled) {
+                    Alert.alert('Certificate issuer', toggle.hint ?? '');
+                    return;
+                  }
+                  setIssuer(v);
+                  void saveIssuerMode(v);
+                }}
+              />
+            </View>
+          </Group>
+        </Details>
         <Group title="Wallet on this phone" footer={settingsFooter()}>
-          <Row icon={RotateCcw} title="Restore a wallet" onPress={() => router.push('/(onboarding)/recover')} />
           <Row icon={Trash2} title="Delete wallet from this phone" destructive onPress={async () => {
+            setReviewed(false);
+            setDeleteError(null);
             setHelper(await getState(TRIAL_HELPER).then(value => !!value, () => true));
             setConfirming(true);
           }} />
         </Group>
 
       <Sheet
+        key={reviewed ? 'delete' : 'prepare'}
         open={confirming}
-        onClose={() => setConfirming(false)}
-        icon={
+        onClose={() => { if (!deleting) setConfirming(false); }}
+        icon={!reviewed && (
           <View className="size-12 items-center justify-center rounded-2xl bg-destructive/10">
             <Trash2 className="text-destructive" size={22} />
           </View>
-        }
-        title={DELETE_COPY.title}
-        body={DELETE_COPY.body}
+        )}
+        title={reviewed ? DELETE_COPY.title : 'Before you delete'}
+        body={reviewed ? DELETE_COPY.body : 'Save your 24 words for the wallet key and a recent identity file for your ID and cards.'}
       >
-        {backup === 'restored' && <Body tone="muted">Check your written words before you delete. Restoring didn’t check your paper copy.</Body>}
+        {backedUp === null && <Body tone="muted">Checking your backup…</Body>}
+        {!reviewed && backup === 'restored' && <Body tone="muted">Check your written words before you delete. Restoring didn’t check your paper copy.</Body>}
         {backedUp === false && (
           <StatusCard status="warning" title="This wallet isn't backed up" text="Save your 24 words first. Without them, you might lose this wallet for good." />
         )}
         {helper && <Body tone="error">This also removes any trial helper key. Tell the person you help before deleting it.</Body>}
-        <TextButton label="Check my backup" onPress={() => { setConfirming(false); router.push('/check-backup'); }} />
-        <TextButton label="Save identity records" onPress={() => { setConfirming(false); router.push('/identity-file'); }} />
+        {!reviewed && <>
+          <TextButton label="Check my backup" onPress={() => { setConfirming(false); router.push('/check-backup'); }} />
+          <TextButton label="Save identity records" onPress={() => { setConfirming(false); router.push('/identity-file'); }} />
+          <Button size="lg" variant="secondary" label="Review deletion" disabled={backedUp === null} onPress={() => setReviewed(true)} />
+        </>}
         {deleteError !== null && <Body tone="error">{deleteError}</Body>}
-        <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
-        <TextButton tone="quiet" label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
+        <TextButton tone="quiet" disabled={deleting} label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
+        {reviewed && <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" busy={deleting} onPress={deleteEverything} />}
       </Sheet>
     </Page>
   );
@@ -323,7 +337,7 @@ function Row({
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-4 rounded-3xl px-4 py-3.5 active:bg-secondary/60">
       <RowIcon icon={icon} destructive={destructive} />
-      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'} numberOfLines={1}>
+      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'}>
         {title}
       </Text>
       {value}

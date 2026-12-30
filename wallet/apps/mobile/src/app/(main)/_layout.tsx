@@ -1,9 +1,10 @@
 import { Redirect, Stack, router, useSegments } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Modal, StatusBar, useColorScheme, View } from 'react-native';
+import { Modal, StatusBar, Text, useColorScheme, View } from 'react-native';
 import { OfflineBar } from '@/components/OfflineBar';
 import { PrivacyCover } from '@/components/PrivacyCover';
-import { LifeBuoy } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { Trash2 } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { TextButton } from '@/components/ui';
 import { ReviewSetupScreen, SetupPausedScreen, UnlockScreen } from '@/components/WalletAccess';
@@ -28,6 +29,7 @@ export default function MainLayout() {
   const [present, setPresent] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -57,21 +59,38 @@ export default function MainLayout() {
     };
   }, [attempt]);
 
+  async function finishDeletion() {
+    if (busy) return;
+    setBusy(true);
+    setDeleteFailed(false);
+    try {
+      // Only resume the deletion we already know about. Never initiate a new one here.
+      if (await deletionPending()) await deleteWalletFromDevice();
+      setConfirm(false);
+      setDeleting(false);
+      retry();
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (failed && deleting) return (
-    <OnboardingStep icon={LifeBuoy} back={false} title={confirm ? 'Finish deleting this wallet?' : 'Deletion is incomplete'}
-      body="Some wallet data may still be here. Finishing deletes the keys and records left on this phone. You’ll need your 24 words to get your key back."
-      primary={{ label: 'Retry saved operation', disabled: busy, onPress: () => {
-        setConfirm(false);
-        setFailed(false);
-        setAttempt(n => n + 1);
-      } }}
-      secondary={{ label: confirm ? 'Delete remaining data' : 'Review deletion', tone: 'destructive', disabled: busy,
-        onPress: () => {
-          if (!confirm) return setConfirm(true);
-          setBusy(true);
-          void deleteWalletFromDevice().then(() => setPresent(false), () => setConfirm(false))
-            .then(() => deletionPending()).then(setFailed, () => setFailed(true)).finally(() => setBusy(false));
-        } }} />
+    <OnboardingStep icon={Trash2} back={false} art={<Illustration scene="paused" compact />}
+      title={confirm ? 'Finish deleting this wallet?' : 'Deletion paused'}
+      body={confirm
+        ? 'This erases the remaining wallet keys and records from this phone. You’ll need your 24 words for the key and a saved file for your ID and cards.'
+        : 'You asked to delete this wallet. Some data may still be on this phone. Review what will be removed before continuing.'}
+      inlineActions={confirm}
+      primary={confirm
+        ? { label: 'Delete remaining data', variant: 'destructive', busy, onPress: () => void finishDeletion() }
+        : { label: 'Review deletion', onPress: () => setConfirm(true) }}
+      secondary={confirm ? { label: 'Back to review', disabled: busy, onPress: () => setConfirm(false) } : undefined}>
+      {deleteFailed && <Text accessibilityRole="alert" className="text-center text-body text-destructive">
+        Couldn’t finish deleting. Keep Assert installed and try again.
+      </Text>}
+    </OnboardingStep>
   );
   function retry() {
     setConfirm(false);

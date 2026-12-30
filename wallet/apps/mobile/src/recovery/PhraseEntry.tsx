@@ -7,6 +7,8 @@ import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { LifeBuoy, ShieldAlert, ShieldCheck } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { SetupPausedScreen } from '@/components/WalletAccess';
+import { Illustration } from '@/components/welcome/slides';
+import { RecoveryArt } from './RecoveryArt';
 import { PhraseWarning } from '@/components/PhraseWarning';
 import { Body, Field, Button, TextButton } from '@/components/ui';
 import { maskKey } from '@/settings/content';
@@ -43,9 +45,10 @@ function Identity({ label, identity }: { label: string; identity: string }) {
 
 // Mode comes exclusively from the screen component. URL parameters cannot
 // turn a backup check into a request to provision a wallet.
-export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; identityFile?: string }) {
+export function PhraseEntry({ checkOnly, identityFile, onChangeFile }: { checkOnly: boolean; identityFile?: string; onChangeFile?: () => void }) {
   const [reference, setReference] = useState<string>();
   const [phrase, setPhrase] = useState('');
+  const [cursor, setCursor] = useState(0);
   const [preview, setPreview] = useState<Preview>();
   const [comparison, setComparison] = useState<ReturnType<typeof compareCode>>();
   const [scanning, setScanning] = useState(false);
@@ -78,6 +81,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     setBusy(publishing.current);
     if (publishing.current) setPending(true);
     setPhrase('');
+    setCursor(0);
     setPreview(undefined);
     setConfirm(false);
     setComparison(undefined);
@@ -186,7 +190,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     </>}
   </>;
   if (consent && preview) return (
-    <OnboardingStep icon={ShieldAlert} back={false} title="Screen lock protection only"
+    <OnboardingStep icon={ShieldAlert} back={false} inlineActions title="Screen lock protection only"
       body={DEGRADED_COPY}
       primary={{ label: 'Use screen lock', busy, onPress: () => restore(true) }}
       secondary={{ label: 'Cancel', disabled: busy, onPress: clear }}>
@@ -210,7 +214,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (finished) return (
-    <OnboardingStep icon={ShieldCheck} back={false} title="Your wallet opens here"
+    <OnboardingStep icon={ShieldCheck} back={false} art={<RecoveryArt scene="ready" />} title="Your wallet opens here"
       info={backupInfo}
       body="Keep your old phone until you finish these checks. Other copies of your key still work. Lock a lost phone remotely."
       primary={{ label: identityFile ? 'Review identity file' : 'Check recovery progress', onPress: async () => {
@@ -232,7 +236,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (checkOnly && !reference) return (
-    <OnboardingStep icon={ShieldCheck} back={!busy} title="Check my backup"
+    <OnboardingStep icon={ShieldCheck} back={!busy} art={<Illustration scene="key" compact />} title="Check my backup"
       body="Unlock your wallet and enter your 24 words. Assert checks them here and remembers the date."
       primary={{ label: 'Unlock to check', busy, onPress: () => void attempt(async active => {
         const key = await backupReference();
@@ -247,7 +251,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   if (preview && checkOnly) {
     const match = result === 'match';
     return (
-      <OnboardingStep icon={match ? ShieldCheck : ShieldAlert} back={false}
+      <OnboardingStep icon={match ? ShieldCheck : ShieldAlert} back={false} art={match ? <RecoveryArt scene="ready" /> : <Illustration scene="key" compact />}
         title={match ? 'All 24 words match' : 'These words open a different wallet'}
         body={match ? 'These words open this wallet. Keep them private and offline. Save your ID and certificates separately.'
           : 'These are valid words, but they don’t recover this wallet. Keep both backups and check which one belongs to this phone.'}
@@ -262,7 +266,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
     const current = preview.expected.identity;
     const canSwitch = result === 'different' && !preview.expected.repair && replacementEnabled();
     return (
-      <OnboardingStep icon={ShieldAlert} back={false}
+      <OnboardingStep icon={ShieldAlert} back={false} inlineActions={confirm}
         title={confirm ? 'Replace this wallet?' : result === 'unknown' ? 'Can’t verify this phone’s wallet' : 'These words open a different wallet'}
         body={confirm ? 'You’ll lose access here to the current wallet. Its photo, digital ID record and pending payment details will be removed. Its encrypted database stays here. You’ll need its own words to open it again.'
           : 'Keep this wallet here. Check your backup or try these words on another trusted phone.'}
@@ -302,7 +306,7 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (preview && result === 'unverified' && (!preview.file || !!comparison) && !review && comparison !== 'match') return (
-    <OnboardingStep icon={ShieldAlert} back={false} title="Check your wallet"
+    <OnboardingStep icon={ShieldAlert} back={false} art={!manual && <RecoveryArt scene="phones" />} title="Check your wallet"
       body="These words work, but they might open a different wallet. Compare with your old phone if you can."
       primary={{ label: 'Scan old phone', onPress: () => setScanning(true) }}
       secondary={{ label: 'Continue without scanning', onPress: () => setReview(true) }}>
@@ -327,13 +331,14 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (preview) {
+    const incomplete = !!preview.file?.pending;
     const repair = preview.expected.repair;
     const unverified = result === 'unverified' && !preview.file && comparison !== 'match';
     return (
-      <OnboardingStep icon={unverified ? ShieldAlert : ShieldCheck} back={false}
-        title={preview.file ? 'Your file and words match' : unverified ? 'Use this unverified wallet?' : comparison === 'match' ? 'Both phones match'
+      <OnboardingStep icon={unverified || incomplete ? ShieldAlert : ShieldCheck} back={false} inlineActions
+        title={incomplete ? 'Some records are missing' : preview.file ? 'Your file and words match' : unverified ? 'Use this unverified wallet?' : comparison === 'match' ? 'Both phones match'
           : repair === 'files' || repair === 'marker' ? 'Saved records match' : repair ? 'Finish setup' : 'These words match'}
-        body={preview.file ? 'File from ' + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. Check this is your wallet. To switch later, you’ll have to remove it from this phone. Review the records next.'
+        body={preview.file ? (incomplete ? 'Your words match this file. ' : '') + new Date(preview.file.created).toLocaleDateString() + ' · ' + preview.file.count + (preview.file.count === 1 ? ' certificate' : ' certificates') + '. You’ll review these next.'
           : unverified ? 'The wrong backup can open a different wallet. To switch later, you’ll have to remove this wallet. Check your written words first.'
           : repair === 'files' || repair === 'marker' ? 'Your words opened the saved wallet on this phone. Unlock to use it again. Ask each issuer which cards still work.'
           : repair ? 'Your words match the wallet selected during setup. Unlock your device to finish the repair.'
@@ -342,31 +347,49 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
         primary={{ label: repair ? 'Repair wallet' : result === 'match' ? 'Open this wallet' : 'Restore wallet key', onPress: () => restore(), busy }}
         secondary={{ label: 'Try other words', disabled: busy, onPress: clear }}>
         <Identity label="Identity key" identity={preview.key} />
-        {!!preview.file?.removed && <Body>This file lists removed cards. You’ll review any that are still on this phone.</Body>}
-        {!!preview.file?.pending && <Body tone="error">This file is incomplete. Keep the original phone and any newer copies.</Body>}
+        {!!preview.file?.removed && <Body>You’ll also review cards marked as removed.</Body>}
         {preview.file && result === 'unverified' && (comparison === 'match'
           ? <Body>Both phones match.</Body>
           : <>
-            <Body>You haven’t checked your old phone. A matching file and words could still open a different wallet.</Body>
+            <Body>These could still be the wrong words and file. Check your old phone if you can.</Body>
             <TextButton label="Compare with old phone" disabled={busy} onPress={() => setScanning(true)} />
           </>)}
+        {preview.file && <Body tone="muted">Check this is your wallet. To switch later, you’ll need to remove it from this phone.</Body>}
         {unverified && <TextButton label="Compare with old phone" disabled={busy} onPress={() => setReview(false)} />}
         {!preview.file && <Body tone="muted">Your words bring back the key. Use an identity file for your ID and certificates.</Body>}
         {timeout}
         {failure}
+        {incomplete && <View className="gap-2 rounded-2xl bg-warning/15 p-4">
+          <Body>This file can’t restore the missing records. Keep your old phone and any newer backups.</Body>
+          {onChangeFile && <Button variant="secondary" label="Choose another file" disabled={busy}
+            onPress={() => { clear(); onChangeFile(); }} />}
+        </View>}
       </OnboardingStep>
     );
   }
 
+  const beforeCursor = phrase.slice(0, cursor);
+  const entered = normalizePhrase(beforeCursor);
+  const position = entered ? entered.split(' ').length + (/\s$/.test(beforeCursor) ? 1 : 0) : 1;
   return (
     <OnboardingStep icon={LifeBuoy} back={!busy} title={checkOnly ? 'Check my backup' : 'Restore your wallet'}
-      body="Enter your 24 words in order, with a space between each one. Use a phone and keyboard you trust, in private."
+      body="In private, type your 24 words in order with spaces. Use a phone and keyboard you trust."
       info={{ title: 'What happens to my words?', body: 'Assert holds your words and key in memory during the check. The timer clears your entry. You can ask for more time before it runs out.' }}
       primary={{ label: 'Check my words', onPress: check, busy, disabled: count !== 24 }}>
-      <Field label={'Recovery phrase · ' + count + ' of 24 words'} accessibilityLabel={'Recovery phrase, ' + count + ' of 24 words'}
-        value={busy ? '' : phrase} editable={!busy} onChangeText={v => { if (busy) return; extend(); setPhrase(v); setError(undefined); }}
-        multiline numberOfLines={5} textAlignVertical="top" autoCapitalize="none" autoComplete="off"
-        autoCorrect={false} spellCheck={false} importantForAutofill="no" contextMenuHidden style={{ minHeight: 120 }} />
+      <View className="gap-2">
+        <View className="flex-row gap-1" aria-hidden>
+          {[0, 6, 12, 18].map(start => (
+            <View key={start} className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+              <View className="h-1 rounded-full bg-bolt" style={{ width: `${Math.min(6, Math.max(0, count - start)) / 6 * 100}%` }} />
+            </View>
+          ))}
+        </View>
+        <Field label={count && position <= 24 ? 'Word ' + position + ' · ' + count + ' of 24 entered' : 'Recovery phrase · ' + count + ' of 24 words'} accessibilityLabel={'Recovery phrase, ' + count + ' of 24 words'}
+          onSelectionChange={e => setCursor(e.nativeEvent.selection.start)}
+          value={busy ? '' : phrase} editable={!busy} onChangeText={v => { if (busy) return; extend(); setPhrase(v); setError(undefined); }}
+          multiline numberOfLines={5} textAlignVertical="top" autoCapitalize="none" autoComplete="off"
+          autoCorrect={false} spellCheck={false} importantForAutofill="no" contextMenuHidden style={{ minHeight: 120 }} />
+      </View>
       {count > 24 && <Body tone="error">{phraseErrorCopy(normalized)}</Body>}
       {timeout}
       {failure}

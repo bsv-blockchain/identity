@@ -105,8 +105,8 @@ export default function Check() {
     <OnboardingStep
       icon={ListChecks}
       back="close"
-      title="Check your words"
-      body="Pick the right word from what you wrote down."
+      title={`Which is word ${q.index + 1}?`}
+      body={`Check ${step + 1} of ${quiz.length} · Choose the word on your paper.`}
       primary={failed ? { label: 'Try a new check', busy, onPress: () => void retry() }
         : state.status === 'passed' ? { label: 'Save quiz result', busy, onPress: () => void save() } : undefined}
       secondary={{ label: 'Show my words again', onPress: () => router.back() }}
@@ -117,11 +117,7 @@ export default function Check() {
         ))}
       </View>
       {error && <Text accessibilityRole="alert" className="text-body text-destructive">{error}</Text>}
-      <WordTimeout key={step} hide={expire} />
       <Animated.View key={`${step}-${q.index}`} entering={still ? undefined : FadeIn.duration(220)} className="gap-3">
-        <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-title text-foreground">
-          Which is word #{q.index + 1}?
-        </Text>
         <View className="gap-2">
           {q.choices.map((c) => {
             const isWrong = wrong === c;
@@ -135,10 +131,10 @@ export default function Check() {
                 onPress={() => void pick(c)}
                 className={
                   isWrong
-                    ? 'h-14 items-center justify-center rounded-2xl border border-destructive bg-destructive/10'
+                    ? 'min-h-12 py-2 items-center justify-center rounded-2xl border border-destructive bg-destructive/10'
                     : failed
-                      ? 'h-14 items-center justify-center rounded-2xl border border-border bg-card opacity-50'
-                      : 'h-14 items-center justify-center rounded-2xl border border-border bg-card active:bg-secondary'
+                      ? 'min-h-12 py-2 items-center justify-center rounded-2xl border border-border bg-card opacity-50'
+                      : 'min-h-12 py-2 items-center justify-center rounded-2xl border border-border bg-card active:bg-secondary'
                 }
               >
                 <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} className={isWrong ? 'text-headline font-semibold text-destructive' : 'text-headline font-semibold text-foreground'}>
@@ -154,6 +150,7 @@ export default function Check() {
           </Text>
         )}
       </Animated.View>
+      <WordTimeout key={step} hide={expire} />
     </OnboardingStep>
   );
 }
