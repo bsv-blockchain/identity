@@ -39,7 +39,7 @@ describe('settings copy', () => {
 
   it('says where the data lives', () => {
     expect(settingsFooter()).toMatch(/certificates are on this phone/);
-    expect(settingsFooter()).toMatch(/blockchain/);
+    expect(settingsFooter()).toMatch(/public record/);
   });
 
   it('explains the separate certificate backup', () => {
@@ -53,7 +53,7 @@ describe('settings copy', () => {
     expect(DELETE_COPY.body).toMatch(/matching identity file/);
     expect(DELETE_COPY.body).toMatch(/Other phones, saved files/);
     expect(DELETE_COPY.body).toMatch(/Anyone with your words/);
-    expect(DELETE_COPY.body).toMatch(/blockchain/);
+    expect(DELETE_COPY.body).toMatch(/public record/);
     expect(DELETE_COPY.body).toMatch(/certificates/);
   });
 });

@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, useReducedMotion, withTiming, type EntryAnimationsValues } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ export function Sheet({
   title,
   body,
   icon,
+  centered = false,
   children,
 }: {
   open: boolean;
@@ -31,6 +32,7 @@ export function Sheet({
   title: string;
   body?: ReactNode;
   icon?: ReactNode;
+  centered?: boolean;
   /** The actions, main one first. */
   children: ReactNode;
 }) {
@@ -45,6 +47,16 @@ export function Sheet({
   const screen = { height: Math.max(win.height, win.width > win.height ? short : long) };
   const still = useReducedMotion();
   const heading = useRef<Text>(null);
+  const scroll = useRef<ScrollView>(null);
+  const lastTitle = useRef(title);
+  // A new decision in the same modal should start at its heading.
+  useEffect(() => {
+    const changed = lastTitle.current !== title;
+    lastTitle.current = title;
+    if (!centered || !open || !changed) return;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  }, [centered, open, title]);
   return (
     <Modal
       visible={open}
@@ -72,6 +84,7 @@ export function Sheet({
           style={[column(SHEET_MAX), { maxHeight: win.height - insets.top - 12 }]}
         >
           <ScrollView
+            ref={scroll}
             className="rounded-t-[28px] bg-background"
             style={{ flexGrow: 0 }}
             contentContainerClassName="gap-5 px-5 pt-3"
@@ -80,12 +93,12 @@ export function Sheet({
             bounces={false}
           >
             <View className="h-1 w-10 self-center rounded-full bg-border" />
-            <View className="gap-3">
+            <View className={centered ? 'items-center gap-3' : 'gap-3'}>
               {icon}
-              <Text ref={heading} accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-title text-foreground">
+              <Text ref={heading} accessibilityRole="header" textBreakStrategy="balanced" className={`font-heading text-title text-foreground ${centered ? 'text-center' : ''}`}>
                 {title}
               </Text>
-              {body !== undefined && <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">{body}</Text>}
+              {body !== undefined && <Text textBreakStrategy="balanced" className={`text-body text-muted-foreground ${centered ? 'text-center' : ''}`}>{body}</Text>}
             </View>
             <View className="gap-1">{children}</View>
           </ScrollView>

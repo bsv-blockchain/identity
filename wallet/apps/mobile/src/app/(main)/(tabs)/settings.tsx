@@ -2,15 +2,14 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
+import { InfoButton } from '@/components/InfoButton';
+import { costInfo } from '@/flow/setupCopy';
 import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
 import { Details } from '@/components/Section';
-import { Sheet } from '@/components/Sheet';
-import { StatusCard } from '@/components/StatusCard';
+import { DeleteWalletSheet } from '@/settings/DeleteWalletSheet';
 import { copiedToast } from '@/components/Toast';
-import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
-import { getState, TRIAL_HELPER } from '@/platform/secureStore';
-import { useBackupStatus } from '@/platform/backupGate';
+import { Segmented, Title } from '@/components/ui';
 import { haptic } from '@/platform/haptics';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
 import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER } from '@/identity/card';
@@ -22,9 +21,9 @@ import { loadAppearance, saveAppearance } from '@/platform/appearance';
 import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
-import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
-import { deleteWalletFromDevice, deletionPending, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { DEGRADED_COPY } from '@/onboarding/restore';
+import { loadWallet } from '@/platform/wallet';
+import { APPEARANCES, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -41,14 +40,8 @@ export default function SettingsScreen() {
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
-  const backup = useBackupStatus();
-  const backedUp = backup === null ? null : backup !== 'unchecked';
   const [appearance, setAppearance] = useState<Appearance>('system');
-  const [helper, setHelper] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>('unknown');
   const [policy, setPolicy] = useState<VaultPolicy | null>(null);
@@ -124,22 +117,6 @@ export default function SettingsScreen() {
           setPhotoChoice('keep');
           Alert.alert(PHOTO_ON_COPY.title, PHOTO_ON_COPY.body);
         });
-
-  const deleteEverything = async () => {
-    if (!reviewed || deleting) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await deleteWalletFromDevice();
-      setConfirming(false);
-      router.replace('/(onboarding)/welcome');
-    } catch (e) {
-      const pending = await deletionPending().catch(() => true);
-      setDeleteError(pending ? 'Deletion is incomplete. Keep Assert installed and retry to finish removing the remaining data.' : unlockMessage(e));
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <Page edges={['top']} contentContainerClassName="gap-8 px-5 pb-14 pt-4">
@@ -273,45 +250,15 @@ export default function SettingsScreen() {
                   void saveIssuerMode(v);
                 }}
               />
+              {shownIssuer === 'certifier' && <InfoButton showTitle title="Who pays for my digital ID?" body={costInfo.body} />}
             </View>
           </Group>
         </Details>
         <Group title="Wallet on this phone" footer={settingsFooter()}>
-          <Row icon={Trash2} title="Delete wallet from this phone" destructive onPress={async () => {
-            setReviewed(false);
-            setDeleteError(null);
-            setHelper(await getState(TRIAL_HELPER).then(value => !!value, () => true));
-            setConfirming(true);
-          }} />
+          <Row icon={Trash2} title="Delete wallet from this phone" destructive onPress={() => setConfirming(true)} />
         </Group>
 
-      <Sheet
-        key={reviewed ? 'delete' : 'prepare'}
-        open={confirming}
-        onClose={() => { if (!deleting) setConfirming(false); }}
-        icon={!reviewed && (
-          <View className="size-12 items-center justify-center rounded-2xl bg-destructive/10">
-            <Trash2 className="text-destructive" size={22} />
-          </View>
-        )}
-        title={reviewed ? DELETE_COPY.title : 'Before you delete'}
-        body={reviewed ? DELETE_COPY.body : 'Save your 24 words for the wallet key and a recent identity file for your ID and cards.'}
-      >
-        {backedUp === null && <Body tone="muted">Checking your backup…</Body>}
-        {!reviewed && backup === 'restored' && <Body tone="muted">Check your written words before you delete. Restoring didn’t check your paper copy.</Body>}
-        {backedUp === false && (
-          <StatusCard status="warning" title="This wallet isn't backed up" text="Save your 24 words first. Without them, you might lose this wallet for good." />
-        )}
-        {helper && <Body tone="error">This also removes any trial helper key. Tell the person you help before deleting it.</Body>}
-        {!reviewed && <>
-          <TextButton label="Check my backup" onPress={() => { setConfirming(false); router.push('/check-backup'); }} />
-          <TextButton label="Save identity records" onPress={() => { setConfirming(false); router.push('/identity-file'); }} />
-          <Button size="lg" variant="secondary" label="Review deletion" disabled={backedUp === null} onPress={() => setReviewed(true)} />
-        </>}
-        {deleteError !== null && <Body tone="error">{deleteError}</Body>}
-        <TextButton tone="quiet" disabled={deleting} label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
-        {reviewed && <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" busy={deleting} onPress={deleteEverything} />}
-      </Sheet>
+      {confirming && <DeleteWalletSheet onClose={() => setConfirming(false)} />}
     </Page>
   );
 }
