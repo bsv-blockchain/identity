@@ -1,30 +1,21 @@
-/**
- * What the home screen's identity card shows, ported from the prototype's
- * components/identity/identity-card.tsx and lib/assurance.ts. Pure data, no wallet access.
- *
- * The prototype's four-level meter stays, but 0.1 reaches one level only: a passport chip
- * checked with Passive Authentication. Its wording is narrower than the prototype's level 3,
- * because without Active Authentication the chip could be a copy (see certificate/detail.ts).
- */
-
 import { country } from '../certificate/country';
 
 export const CHIP_LEVEL = {
   level: 3,
-  name: 'Chip verified',
+  name: 'Passport chip checked',
   meaning:
     "The country that issued your passport signed the data on its chip, and that data hasn't been changed. It can't yet prove the chip is the original, or that the passport is yours.",
 } as const;
 
 /** A certificate the wallet signed itself (testing and dev phase): no level, no checks by anyone else. */
 export const SELF_SIGNED = {
-  name: 'Self-signed',
+  name: 'Signed on this phone',
   meaning:
     "You signed this certificate yourself from your passport's chip data. No verification service has checked it.",
 } as const;
 
 export const UNCHECKED_ISSUER = {
-  name: 'Issuer unchecked',
+  name: 'Issuer not confirmed',
   meaning: 'This phone can’t confirm the issuer’s passport check. Ask the issuer whether this certificate is still accepted.',
 } as const;
 
@@ -92,7 +83,7 @@ function titleCase(s: string): string {
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .map((w) => w.replace(/^./u, first => first.toUpperCase()))
     .join(' ');
 }
 
@@ -108,7 +99,7 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
   const name = [given, surname].filter(Boolean).join(' ');
   const initials = [given, surname]
     .filter(Boolean)
-    .map((p) => p[0])
+    .map((p) => Array.from(p)[0])
     .join('');
   return {
     name: name || 'Passport holder',

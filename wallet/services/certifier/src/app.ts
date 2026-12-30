@@ -1,3 +1,4 @@
+import { presentationRoute } from './routes/presentation'
 import { certificateStatusRoute } from './routes/certificateStatus'
 import { createAuthMiddleware } from '@bsv/auth-express-middleware'
 import { KeyDeriver, PrivateKey } from '@bsv/sdk'
@@ -43,6 +44,7 @@ export function buildApp({ wallet, sponsor, claims, cscas, chain, issuedPath }: 
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
   app.post('/certificateStatus', certificateStatusRoute({ wallet, issuedPath, chain }))
+  app.post('/presentation', presentationRoute({ wallet, issuedPath, chain }))
   app.post('/setupStatus', setupStatusRoute({ sponsor, claims }))
   app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))
   app.post('/signCertificate', signCertificateRoute({ wallet, claims, chain, issuedPath }))

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
+import { I18nManager, ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
 import { haptic } from '@/platform/haptics';
@@ -36,13 +36,13 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
       onPress={onPress ?? (() => router.back())}
       className="size-9 items-center justify-center rounded-full bg-secondary/80"
     >
-      <ChevronLeft className="text-foreground" size={18} />
+      <ChevronLeft style={{ transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }] }} className="text-foreground" size={18} />
     </Pressable>
   );
 }
 
 export function Title({ children }: { children: ReactNode }) {
-  return <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{children}</Text>;
+  return <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{children}</Text>;
 }
 
 export type Tone = 'default' | 'muted' | 'error';
@@ -82,7 +82,7 @@ export function Link({ children, onPress }: { children: ReactNode; onPress: () =
 }
 
 const BUTTON: Record<'primary' | 'secondary' | 'destructive', { box: string; text: string }> = {
-  primary: { box: 'bg-bolt', text: 'text-white' },
+  primary: { box: 'bg-[#0644ff]', text: 'text-white' },
   secondary: { box: 'bg-secondary', text: 'text-foreground' },
   destructive: { box: 'bg-destructive', text: 'text-white' },
 };

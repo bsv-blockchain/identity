@@ -1,3 +1,4 @@
+import Animated, { useReducedMotion, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { File } from 'expo-file-system';
@@ -55,13 +56,16 @@ export default function Scan() {
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [pictureSize, setPictureSize] = useState<string | undefined>();
-  const [message, setMessage] = useState('Fit the photo page in the frame');
+  const [message, setMessage] = useState('Fit the whole photo page in the frame');
   // The intro comes first each time: what to have ready, before the camera opens.
   const [started, setStarted] = useState(false);
   const [torch, setTorch] = useState(false);
   // After a while without a lock: offer tips and manual entry ("Having trouble?").
   const [struggling, setStruggling] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [detected, setDetected] = useState(false);
+  const still = useReducedMotion();
+  const corners = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(detected ? 0.96 : 1, { duration: still ? 0 : 180 }) }] }));
   const [locked, setLocked] = useState(false);
   const { positive } = usePalette();
 
@@ -83,6 +87,7 @@ export default function Scan() {
   useEffect(() => {
     if (!started || !ready || !permission?.granted) return;
     let cancelled = false;
+    let advance: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       while (!cancelled) {
         let uri: string | undefined;
@@ -94,6 +99,7 @@ export default function Scan() {
             const { text } = await TextRecognition.recognize(uri);
             const mrz = findMrz(text);
             if (cancelled) return;
+            setDetected(mrz !== null);
             if (mrz !== null && mrz.valid && mrz.format === 'TD3') {
               cancelled = true;
               setFlow({ bacKey: mrz.bacKey, read: null, sponsored: null, did: null });
@@ -101,13 +107,13 @@ export default function Scan() {
               setLocked(true);
               setMessage('Got it');
               void haptic.success();
-              setTimeout(() => router.replace('/flow/chip'), 450);
+              advance = setTimeout(() => router.replace('/flow/chip'), 550);
               return;
             }
             setMessage(
               mrz === null
                 ? 'Looking for the code lines at the bottom'
-                : 'Almost there. Hold still, avoid glare'
+                : 'Hold still and avoid glare'
             );
           }
         } catch {
@@ -120,6 +126,7 @@ export default function Scan() {
     })();
     return () => {
       cancelled = true;
+      clearTimeout(advance);
     };
   }, [started, ready, permission?.granted]);
 
@@ -219,10 +226,12 @@ export default function Scan() {
                     backgroundColor: locked ? 'rgba(66,203,128,0.18)' : 'rgba(255,255,255,0.06)',
                   }}
                 />
+                <Animated.View style={[StyleSheet.absoluteFill, corners]}>
                 <Corner at="top-left" color={locked ? positive : '#ffffff'} />
                 <Corner at="top-right" color={locked ? positive : '#ffffff'} />
                 <Corner at="bottom-left" color={locked ? positive : '#ffffff'} />
                 <Corner at="bottom-right" color={locked ? positive : '#ffffff'} />
+                </Animated.View>
               </View>
             </View>
           )}

@@ -89,7 +89,7 @@ export default function FaceCheck() {
         info={{ title: 'What happens during the check?', body: 'You’ll blink, smile or turn your head. Your phone compares a picture from the last step with the photo from your passport chip. The test can make mistakes.' }}
         primary={{ label: 'Start face check', onPress: () => setPhase({ kind: 'live' }) }}
         secondary={{ label: 'Not now', onPress: () => router.back() }}>
-        <StatusCard status="warning" title="Test only" text="This comparison hasn’t been calibrated. It won’t change your certificate level." />
+        <StatusCard status="warning" title="Test only" text="This comparison hasn’t been calibrated. It won’t change your card." />
       </OnboardingStep>
     );
   }
@@ -110,7 +110,7 @@ export default function FaceCheck() {
   return (
     <OnboardingStep back={false} icon={ScanFace}
       title={phase.match === 'inconclusive' ? 'No clear result' : FACE_OUTCOME[phase.match].title}
-      body={matched ? 'Your face matched the passport photo in this test. Your certificate level stays the same.'
+      body={matched ? 'Your face matched the passport photo in this test. This result stays separate from your card.'
         : 'Try again in even light with your whole face in view. This test doesn’t affect your certificate.'}
       info={{ title: 'Test details', body: `You completed the camera prompts. That alone doesn’t confirm a match. Your comparison score was ${phase.score.toFixed(2)}. This test hasn’t been calibrated.` }}
       primary={{ label: fromDocument ? 'Done' : 'Back to your passport', onPress: () => router.back() }}

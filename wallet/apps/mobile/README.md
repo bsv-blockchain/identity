@@ -30,13 +30,17 @@ New and ported screens use NativeWind 4.2.7 (Tailwind v3.4; community-maintained
 
 ## Wallet patterns from national eID apps
 
-After itsme, Singpass, NL Wallet, IT-Wallet and the EUDI wallet design guide, kept on the phone: the identity card and the certificate show the passport's expiry, a pill from 90 days before it and a notice on the certificate saying to scan the renewed passport (`expiryState` in `src/identity/card.ts`); the recovery phrase, its reveal and restore carry the rule that stops the common scam (`PhraseWarning.tsx`: Assert never asks for the words); Settings says what a lost phone means without a server (restore on a new phone, the old one stays behind its screen lock); "Share with a business" draws a sample request as the consent screen will look (who asks, why, required and optional answers, whether it is kept); the scan intro gives a time estimate and the certificate screens say what is next.
+Home gives priority to interrupted restores and pending setup. Otherwise a new wallet shows an example, then a single next action. When there are cards, select one in the stack to inspect it. The badge explains the check. Home and Settings honour the device’s privacy preference. It masks identifying details on those two screens only. A failed read has a retry path, and unreadable cards never turn into examples.
 
 ## Try first, back up later
 
-The recovery phrase is not part of first run, so people can look around before the hard part. The `(main)` group opens once this phone has a wallet (`walletPresent()`), backed up or not. Home shows a sample identity card (the specimen passport, marked Sample) until there is a certificate, and "Finish setting up" (save your recovery phrase, scan your passport) until both are done. Settings > Recovery phrase shows Not checked, Quiz passed or Key restored. Settings also has Restore a wallet.
+The app opens as soon as the phone has a wallet. A passed quiz or restored key enables scanning. Recovery distinguishes that gate from a full check of the written words. File creation and a later successful open have separate dates. Practice compares the file with the installed wallet in preview mode without installing cards, recording a recovery intent or registering new request guards. A matching copy updates the check date. This is a local rehearsal, not a transfer to a second device. Keep the old phone until the new one works.
 
-Scanning a passport waits for the backup: "Scan a document" opens a sheet asking for it first, and once it is done home carries on with the scan (`src/backup/session.ts`, `takeAfterBackup`). The gate accepts a passed quiz or a restored key. Neither proves an independent backup is still available.
+## Use a card
+
+The age example uses fictional answers and makes no presentation request. With the same configured issuer on both devices, one wallet can request a one-time status check. See [the issuer protocol and limitations](../../services/certifier/README.md#one-time-card-status-checks). Review the requesting phone’s code in person. Confirming requires a fresh unlock. Each request is independent and there are no standing permissions.
+
+The last 20 decisions saved in this wallet include the time, outcome and first eight characters of the live request ID. Clearing local history does not retract a result. An interrupted or unacknowledged operation may have reached the service even if no receipt was saved.
 
 The backup flow is `src/app/(main)/backup/`, presented as a modal: what to have ready, the words six at a time behind press-and-hold (grey bars until then, a fresh device check first), then three questions, each the right word and two BIP-39 decoys (`src/backup/quiz.ts`). The words are held in memory for the flow only and dropped when it closes. `useBackedUp()` and `useBackupStatus()` in `src/platform/backupGate.ts` keep home and Settings current.
 

@@ -72,7 +72,7 @@ describe('levelSummary', () => {
     const card = heldCard(CERTIFIED, cert, []);
     expect(card.issuerUnchecked).toBe(true);
     expect(card.name).toBeTruthy();
-    expect(levelSummary(CERTIFIED, card.issuerUnchecked)).toMatchObject({ title: 'Issuer unchecked', level: null });
+    expect(levelSummary(CERTIFIED, card.issuerUnchecked)).toMatchObject({ title: 'Issuer not confirmed', level: null });
     expect(heldCard(CERTIFIED, cert, ['issuer']).issuerUnchecked).toBeFalsy();
     expect(heldCard({}, cert, ['issuer']).issuerUnchecked).toBe(true);
     expect(heldCard(SELF, { certifier: 'wallet', subject: 'wallet' }, []).selfSigned).toBe(true);
@@ -81,7 +81,7 @@ describe('levelSummary', () => {
 
   it('a certified passport is level 3, with its evidence and how long it holds', () => {
     expect(levelSummary(CERTIFIED)).toEqual({
-      title: 'Level 3, chip verified',
+      title: 'Passport chip checked',
       level: 3,
       meaning: expect.stringContaining('The country that issued your passport signed the data on its chip'),
       evidence: 'Evidence: Netherlands passport.',
@@ -91,7 +91,7 @@ describe('levelSummary', () => {
 
   it('self-signed has no level', () => {
     const s = levelSummary(SELF);
-    expect(s.title).toBe('Self-signed');
+    expect(s.title).toBe('Signed on this phone');
     expect(s.level).toBeNull();
     expect(s.meaning).toMatch(/signed this certificate yourself/);
   });

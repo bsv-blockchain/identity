@@ -146,3 +146,15 @@ Both read `SERVER_PRIVATE_KEY`, `CHAIN` and `WALLET_STORAGE_URL` from `.env`. Ea
 ## Live testnet end-to-end (`scripts/e2e-testnet.ts`)
 
 A manual check, not a package script: see the header of `scripts/e2e-testnet.ts` for the steps (local storage, funded `CHAIN=test` wallet, and an HTTPS tunnel, since `@bsv/sdk` only issues from an HTTPS public hostname). It runs the app's identity-core client against an in-process certifier that trusts a synthetic CSCA generated for the run, prints txids and the certificate serial, never claim values, and records issued certificates in a temp directory, not `data/issued.jsonl`.
+
+## One-time card status checks
+
+Deploy the updated certifier on HTTPS before testing live checks. Both phones must use this issuer key and network. The authenticated `POST /presentation` route uses the same registry as the card controls.
+
+1. The requester sends `create` and the network. The service replaces any outstanding request from that wallet. The phone displays the issuer key, network and random request ID as a QR code. There is no URL in the code.
+2. The holder compares the eight-character code in person and approves with a fresh device unlock. The phone sends `confirm`, the ID, network and selected serial to its own pinned issuer. The issuer accepts a single response from a different authenticated wallet with a matching issued record.
+3. Only the original requester can `redeem` or `cancel`. An unanswered request returns `waiting`. Redemption rechecks the registry and consumes the answer. The response includes the issuer, network, request ID and result. It omits the holder key, serial and passport fields.
+
+The issuer can correlate the two wallet keys with a serial. Exclude request bodies from infrastructure logs. Pending requests expire after two minutes. They live in one process with a cap of 1,000. A restart loses outstanding codes. Route all steps to that process and rate-limit creation before any public rollout.
+
+This confirms only a registry entry for the responding wallet. Anyone with the QR and an eligible wallet may respond first. A forwarded request can mislead participants. It does not authenticate the person in front of you, prove age, check passport expiry at the server or provide portable evidence. Do not use the result for identity or age-gated access. The recipient can retain a screenshot.

@@ -1,3 +1,4 @@
+import { localDay } from '@/i18n';
 import { IssuerPanel } from '@/recovery/IssuerPanel';
 import { issuerWarnings } from '@/platform/identityIntent';
 import { digest } from '@/recovery/identityFile';
@@ -8,7 +9,7 @@ import { CheckRow } from '@/components/CheckRow';
 import { DidDetails } from '@/components/DidDetails';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { Group } from '@/components/Group';
-import { LevelMeter } from '@/components/home/IdentityCard';
+import { waitForCards } from '@/identity/home';
 import { BadgeCheck, IdCard, ScanFace } from '@/components/icons';
 import { Illustration } from '@/components/welcome/slides';
 import { OnboardingStep } from '@/components/OnboardingStep';
@@ -76,10 +77,11 @@ function CertificateDetails({ serial }: { serial: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    withWalletSession(async wallet => {
+    void waitForCards(withWalletSession(async wallet => {
       const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
       if (cert === undefined) throw new Error('missing');
       const fields = await decryptOwnFields(wallet, cert);
+      if (!fields.givenNames && !fields.surname) throw new Error('Missing passport details');
       const card = heldCard(fields, cert, await knownCertifierKeys().catch(() => []));
       const { selfSigned } = card;
       const state = selfSigned ? null : await (await didStoreForWallet(wallet)).load();
@@ -97,11 +99,11 @@ function CertificateDetails({ serial }: { serial: string }) {
           cells: documentCells(fields),
           checks: card.issuerUnchecked ? null : documentChecks(fields, new Date()),
           expires: card.expires,
-          goodUntil: card.goodUntil,
+          goodUntil: card.expires ? localDay(card.expires, card.goodUntil) : card.goodUntil,
         });
       }
-    }).catch(() => {
-      if (!cancelled) setError("We couldn't open this certificate.");
+    })).catch(() => {
+      if (!cancelled) { cancelled = true; setError("We couldn't open this card."); }
     });
     return () => {
       cancelled = true;
@@ -120,7 +122,7 @@ function CertificateDetails({ serial }: { serial: string }) {
     <Screen back>
       <Stack.Screen options={{ headerShown: false }} />
       <Title>{data?.title ?? 'Passport certificate'}</Title>
-      {data === null && <StatusCard status="working" title="Opening your certificate" />}
+      {data === null && <StatusCard status="working" title="Opening your card" />}
       {data !== null && (
         <View className="gap-3">
           <ExpiryNotice expires={data.expires} goodUntil={data.goodUntil} />
@@ -134,12 +136,12 @@ function CertificateDetails({ serial }: { serial: string }) {
           </Details>
 
           {data.checks && <Details icon={IdCard} title="Document and chip checks">
-            <Group title="Optical">
+            <Group title="Printed details">
               {data.checks.optical.map((c) => (
                 <CheckRow key={c.label} check={c} />
               ))}
             </Group>
-            <Group title="RFID chip">
+            <Group title="Passport chip">
               <ChipSummary checks={data.checks.chip} />
               {data.checks.chip.map((c) => (
                 <CheckRow key={c.label} check={c} />
@@ -149,7 +151,7 @@ function CertificateDetails({ serial }: { serial: string }) {
 
           {(faceCheckEnabled() || face.record !== null) && (
             <Details icon={ScanFace} title="Face check">
-              <Group footer="Checked on this phone and kept as your own result. It doesn't change the level above.">
+              <Group footer="Checked on this phone and kept as your own result. It doesn’t change your card.">
                 {faceChecks(face.record).map((c) => (
                   <CheckRow key={c.label} check={c} />
                 ))}
@@ -179,12 +181,11 @@ function CertificateDetails({ serial }: { serial: string }) {
   );
 }
 
-/** What the certificate is worth and what it rests on. A self-signed one has no level, so no meter, and a dashed edge as on Home. */
+/** Keep the source of the check visible before disclosing detailed fields. */
 function Summary({ summary: s }: { summary: LevelSummary }) {
   return (
-    <Card dashed={s.level === null}>
+    <Card>
       <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{s.title}</Text>
-      {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
       <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.meaning}</Text>
       <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.evidence}</Text>
       {s.goodUntil !== null && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.goodUntil}</Text>}

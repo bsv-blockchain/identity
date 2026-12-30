@@ -62,6 +62,16 @@ export function previewAfterRestore(raw: string) {
   });
 }
 
+// Practice can update the check date, but never installs records or registers restore intent.
+export function rehearseIdentity(raw: string, live: () => boolean) {
+  return withIdentityRecords('Test your saved file', live, async (wallet, db, active) => {
+    const { summary, fileSerials } = await importRecords(wallet, db, chain(), raw, await hints(wallet), active, 'rehearse');
+    if (!active()) throw new IdentityFileError('changed');
+    if (summary.review.matchesCurrent && !summary.pending) await rememberInspection(summary, true);
+    return { ...summary, fileSerials: fileSerials ?? [] };
+  });
+}
+
 export function inspectIdentity(raw: string, live: () => boolean) {
   return withIdentityRecords('Check this identity file', live, async (wallet, db, active) => {
     const { summary } = await importRecords(wallet, db, chain(), raw, await hints(wallet), active, 'preview', async file => {

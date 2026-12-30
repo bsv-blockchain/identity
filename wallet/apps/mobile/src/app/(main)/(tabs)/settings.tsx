@@ -12,7 +12,8 @@ import { copiedToast } from '@/components/Toast';
 import { Segmented, Title } from '@/components/ui';
 import { haptic } from '@/platform/haptics';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
-import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER } from '@/identity/card';
+import { cardStatus } from '@/components/home/IdentityCard';
+import { useDiscreet } from '@/identity/discreet';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
@@ -33,7 +34,9 @@ import { APPEARANCES, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, ty
 export default function SettingsScreen() {
   // Bumped after the photo is removed, so the card here updates without leaving the screen.
   const [photoRemoved, setPhotoRemoved] = useState(0);
-  const held = useHeldCertificates(photoRemoved);
+  const hidden = useDiscreet();
+  const listing = useHeldCertificates(photoRemoved);
+  const held = listing && listing !== 'failed' ? listing.cards : null;
   // Whether the photo is read and kept for the card (asked before the first chip read).
   const [photoChoice, setPhotoChoice] = useState<PhotoChoice | null>(null);
   const current = currentOf(held);
@@ -86,7 +89,7 @@ export default function SettingsScreen() {
         setIdentityKey(null);
         setShowKey(false);
       };
-    }, [])
+    }, [setIssuer, setShowKey])
   );
 
   useEffect(() => {
@@ -125,22 +128,19 @@ export default function SettingsScreen() {
         {/* who: an open header, not another card */}
         <View className="flex-row items-center gap-4 px-1">
           <View className="size-14 items-center justify-center rounded-full bg-secondary">
-            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
+            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{hidden ? '••' : current?.card.initials ?? '?'}</Text>
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-headline font-semibold text-foreground" numberOfLines={1}>
-              {current?.card.name ?? 'No passport yet'}
+              {hidden ? 'Details hidden' : current?.card.name ?? (!listing ? 'Checking cards…' : listing === 'failed' || (listing && listing.unreadable.length) ? 'Cards need a check' : 'No passport yet')}
             </Text>
             <Text className="text-footnote text-muted-foreground" numberOfLines={current !== null ? 1 : 2}>
-              {current !== null ? current.card.document : 'Scan your passport to add it here.'}
+              {hidden ? 'Change this in Privacy' : current !== null ? current.card.document : 'View your cards in Identity.'}
             </Text>
           </View>
           {current !== null ? (
-            <View
-              className="rounded-full bg-secondary px-2 py-0.5"
-              accessibilityLabel={current.card.issuerUnchecked ? UNCHECKED_ISSUER.name : current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
-            >
-              <Text className="text-caption font-semibold text-muted-foreground">{current.card.issuerUnchecked ? '?' : current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
+            !hidden && <View className="max-w-[42%] rounded-2xl bg-secondary px-3 py-2">
+              <Text className="text-center text-caption font-semibold text-muted-foreground">{cardStatus(current.card).name}</Text>
             </View>
           ) : (
             held !== null && (
@@ -157,6 +157,8 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
+          <Row icon={ShieldQuestion} title="Privacy and sharing" onPress={() => router.push('/privacy')} />
+          <Row icon={LifeBuoy} title="Help centre" onPress={() => router.push('/help')} />
           <Row
             icon={ImageOff}
             title="Passport photo"
@@ -166,10 +168,10 @@ export default function SettingsScreen() {
           <Row
             icon={KeyRound}
             title="Identity key"
-            onPress={() => setShowKey((v) => !v)}
-            value={<Text className="text-caption text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
+            onPress={() => hidden ? router.push('/privacy') : setShowKey((v) => !v)}
+            value={<Text className="text-caption text-muted-foreground">{hidden ? 'Hidden' : identityKey === null ? '…' : maskKey(identityKey)}</Text>}
           />
-          {showKey && identityKey !== null && (
+          {!hidden && showKey && identityKey !== null && (
             // Never truncated once shown: a key you cannot read in full is a key you cannot check.
             <View className="flex-row items-start gap-2 px-4 pb-3.5">
               <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-caption text-foreground">

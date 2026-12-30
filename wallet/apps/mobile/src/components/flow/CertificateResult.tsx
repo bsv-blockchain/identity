@@ -25,8 +25,8 @@ export function CertificateResult({ card, photo, children }: {
           : 'The issuer checked the signature on your passport chip before issuing this card.'}</Body>
       </View>
       <IdentityCard card={card} photo={photo} />
-      <Details icon={BadgeCheck} title="Certificate details">{children}</Details>
-      <Body tone="muted">Open this card in Identity to see the checks. Sharing isn’t available yet.</Body>
+      <Details icon={BadgeCheck} title="Card details">{children}</Details>
+      <Body tone="muted">Tap this card’s badge to see what was checked.</Body>
     </Page>
   );
 }

@@ -5,7 +5,7 @@ import { backupName, writeIdentityFile } from '../recovery/filePicker';
 import { chain } from '../config';
 import { makeIdentityFile, recordDigest } from '../recovery/identityFile';
 import { currentRecords } from './identityBackup';
-import { identityIntent, lastCopy, lastQuiz, lastWords, rememberCopy, savedFolder, setFolder } from './identityIntent';
+import { identityIntent, lastCopy, lastInspection, lastWords, rememberCopy, savedFolder, setFolder } from './identityIntent';
 import { backupStatus } from './backupGate';
 import { activeGeneration } from './keyVault';
 import { sessionLocked, withIdentityRecords, withWalletJob } from './wallet';
@@ -76,8 +76,9 @@ export async function homeCheck(owner: string, live: () => boolean) {
         } catch { folderFailed = true; }
       }
       const copy = await lastCopy(subject);
-      return nextStep({ resume: false, status: await backupStatus(), words: await lastWords(subject) || await lastQuiz(subject),
-        hasRecords, complete: complete(snapshot), matches: copy?.digest === expected, fileCheck: copy?.checked, folderFailed });
+      const opened = await lastInspection(subject);
+      return nextStep({ resume: false, status: await backupStatus(), words: await lastWords(subject),
+        hasRecords, complete: complete(snapshot), matches: copy?.digest === expected, fileCheck: opened?.digest === expected ? opened.checked : undefined, folderFailed });
     });
     run = job;
     return await job;

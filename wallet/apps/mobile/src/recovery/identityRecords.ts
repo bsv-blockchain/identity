@@ -101,16 +101,16 @@ async function checkReceipt(wallet: WalletInterface, existing: string, cert: Sav
 // Preview and commit use the same plan. Binding the prior request to the
 // plan prevents resolving a different retry after the holder confirms.
 export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLite, network: Chain, raw: string,
-  hints: HistoryHints | null, active: () => boolean, mode?: 'preview' | Review,
+  hints: HistoryHints | null, active: () => boolean, mode?: 'preview' | 'rehearse' | Review,
   rememberHistory?: (file: FileSummary) => Promise<void>) {
   const { subject, records, did, summary } = await readIdentityFile(wallet, network, raw);
   const history = await resolveHistory(wallet, db, network, hints ?? {}, { ...records, did });
   const { state, proof, unfinished, expectedDid } = history;
-  const preview = mode === 'preview';
+  const preview = mode === 'preview' || mode === 'rehearse';
   const addsId = !!did && !history.saved && !history.local && !history.imported;
   // A verified ID is evidence even if the holder closes review or a later
   // certificate conflict prevents import. Never install records at this point.
-  if (preview && rememberHistory && (addsId || (summary.unfinishedDid && !state &&
+  if (mode === 'preview' && rememberHistory && (addsId || (summary.unfinishedDid && !state &&
       (summary.expectedDid || !history.marker?.startsWith('pending:'))))) {
     if (!active()) throw new IdentityFileError('changed');
     await rememberHistory(summary);
@@ -182,13 +182,13 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
     // Authenticated inspection remembers only opaque per-request guards.
     // The local provider returns pending for a guard with no request row.
     const guards = new Set(hints?.intent?.requestKeys ?? []);
-    if (preview && rememberHistory) {
+    if (mode === 'preview' && rememberHistory) {
       for (const key of summary.requestKeys ?? []) guards.add(key);
     }
     for (const key of guards) {
       if (rows.has(key)) continue;
       rows.set(key, JSON.stringify({ pending: true }));
-      await db.setKeyValue('guard.' + key, '1', trx);
+      if (mode !== 'rehearse') await db.setKeyValue('guard.' + key, '1', trx);
     }
     // A verified, previously issued card may be intentionally absent. Keep
     // just the link between its request guard and the exclusion. Never drop
@@ -281,5 +281,5 @@ export async function importRecords(wallet: WalletInterface, db: StorageExpoSQLi
     if (!active()) throw new IdentityFileError('changed');
     return { summary: { ...summary, review }, did: checked.did, checked: checked.records, skippedCards };
   }
-  return { summary: { ...summary, review }, did };
+  return { summary: { ...summary, review }, did, fileSerials: records.certificates.map(c => c.serialNumber) };
 }

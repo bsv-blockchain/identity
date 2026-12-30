@@ -68,6 +68,13 @@ export default function Chip() {
   const [nfc, setNfc] = useState<'on' | 'off' | 'unsupported' | 'unknown'>('unknown');
   const [checkingNfc, setCheckingNfc] = useState(Platform.OS === 'android');
   const [found, setFound] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [failures, setFailures] = useState(0);
+  useEffect(() => {
+    if (!reading || found || Platform.OS !== 'android') return;
+    const hint = setTimeout(() => setSearching(true), 6500);
+    return () => clearTimeout(hint);
+  }, [reading, found]);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [choiceError, setChoiceError] = useState(false);
 
@@ -113,6 +120,7 @@ export default function Chip() {
 
   async function start() {
     if (bacKey === null || reading) return;
+    setSearching(false);
     setReading(true);
     setFound(false);
     setError(null);
@@ -131,6 +139,7 @@ export default function Chip() {
       // Cancelling is not a failure: back to the start, without an error.
       if (err.code === 'USER_CANCELED') return;
       void haptic.error();
+      setFailures(n => n + 1);
       setError(err);
     } finally {
       setReading(false);
@@ -182,6 +191,7 @@ export default function Chip() {
                 {read.originalFacePhoto !== undefined && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_NOTE}</Text>}
                 {issuer === 'certifier' && <>
                   <Text className="text-footnote text-foreground">The service must cover the cost of a new ID. You won’t be asked to pay.</Text>
+                  <InfoButton showTitle title="What stays on my phone?" body="Your photo and recovery words stay here. The service keeps your wallet ID, card number and request status. Your digital ID is public. Your passport details aren’t published with it." />
                   <InfoButton showTitle {...costInfo} />
                 </>}
               </Card>
@@ -240,9 +250,9 @@ export default function Chip() {
     : 'Lay the back of your phone flat on the middle of the front cover.';
   return (
     <OnboardingStep icon={IdCard} progress={<FlowSteps current={1} />} back={false}
-      art={<HoldPhoneArt reading={reading} />}
-      title={reading ? (found ? 'Reading the chip' : 'Hold your phone still') : error?.title ?? 'Read the passport chip'}
-      body={reading ? found ? 'Keep still for a few seconds.' : placement : help ?? 'Close your passport. ' + placement}
+      art={<HoldPhoneArt reading={reading} searching={reading && searching && !found} />}
+      title={reading ? (found ? 'Chip found' : os === 'ios' ? 'Reading your passport' : 'Looking for the chip') : error?.title ?? 'Read the passport chip'}
+      body={reading ? found ? 'Keep still while we read your passport.' : searching ? 'Slide your phone slowly across the cover. Stop as soon as you feel a vibration.' : placement : help ?? 'Close your passport. ' + placement}
       info={{ title: 'How to hold your phone', body: holdTips(os).join('\n\n') }}
       primary={error === null || error.retry === 'chip'
           ? { label: reading ? 'Reading…' : error ? 'Try again' : 'Start reading', onPress: () => void start(), disabled: reading }
@@ -251,6 +261,7 @@ export default function Chip() {
             : undefined}
       secondary={{ label: 'Cancel', onPress: () => (reading ? stopReading() : exitFlow()) }}
     >
+      {!!error && failures >= 2 && <Button variant="secondary" label="Get scanning help" onPress={() => router.push('/help')} />}
       {!reading && !error && <Text className="text-center text-footnote text-muted-foreground">Remove the phone case and keep both still until the read finishes.</Text>}
     </OnboardingStep>
   );

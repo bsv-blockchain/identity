@@ -13,6 +13,12 @@ const arrive = css.keyframes({
   from: { opacity: 0, transform: [{ translateX: 24 }] },
   to: { opacity: 1, transform: [{ translateX: 0 }] },
 });
+const transfer = css.keyframes({
+  '0%': { opacity: 0, transform: [{ translateX: -48 }, { scale: 0.78 }] },
+  '25%': { opacity: 1 },
+  '75%': { opacity: 1 },
+  '100%': { opacity: 0, transform: [{ translateX: 48 }, { scale: 0.78 }] },
+});
 const pop = css.keyframes({
   '0%': { opacity: 0, transform: [{ scale: 0.6 }] },
   '65%': { opacity: 1, transform: [{ scale: 1.08 }] },
@@ -108,7 +114,14 @@ export function RecoveryArt({ scene }: { scene: Scene }) {
           <Path d="M71 75H103" stroke="#B6DAFF" strokeWidth={4} strokeLinecap="round" />
         </Svg>
       </View>}
-      <Animated.View style={[StyleSheet.absoluteFill, motion(pop, 390)]}>
+      {scene === 'phones' && !still && <Animated.View style={[StyleSheet.absoluteFill, motion(transfer, 290)]}>
+        <Svg viewBox="0 0 264 136">
+          <Rect x={108} y={51} width={48} height={34} rx={6} fill="#1748ED" stroke="white" strokeWidth={2} />
+          <Circle cx={121} cy={68} r={5} fill="white" />
+          <Path d="M132 65h15M132 71h10" stroke="#C6DFFF" strokeWidth={3} strokeLinecap="round" />
+        </Svg>
+      </Animated.View>}
+      <Animated.View style={[StyleSheet.absoluteFill, motion(pop, scene === 'phones' ? 940 : 390)]}>
         <Svg viewBox="0 0 264 136">
           <Path d="M26 34l3 8 8 3-8 3-3 8-3-8-8-3 8-3ZM231 12l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill="#FFB833" />
           <G transform={file ? 'translate(184 101)' : phones ? 'translate(132 68)' : 'translate(132 97)'}>

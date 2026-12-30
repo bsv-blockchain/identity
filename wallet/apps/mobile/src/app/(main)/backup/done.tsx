@@ -43,7 +43,7 @@ export default function Done() {
         </Animated.View>
         <Animated.View style={enter(still, 320)}>
           <Text textBreakStrategy="balanced" className="max-w-sm text-center text-body text-muted-foreground">
-            Keep the paper away from your phone. You can check all 24 words in Settings → Recovery → Check my recovery options.
+            Keep the paper away from your phone. You can check all 24 words in Recovery at any time.
           </Text>
         </Animated.View>
       </View>

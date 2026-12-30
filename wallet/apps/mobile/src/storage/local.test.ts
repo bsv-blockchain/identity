@@ -227,6 +227,14 @@ describe('openLocalStorage', () => {
     const freshDb = nodeSqliteDatabase();
     const next = await walletOn(freshDb, key);
     const nextStore = await openLocalStorage('test', subject, new Services('test'), DB_KEY, onDatabase(freshDb));
+    const remember = vi.fn();
+    const before = await freshDb.getAllAsync('SELECT * FROM key_value_store ORDER BY key');
+    const rehearsal = await importRecords(next, nextStore, 'test', raw, null, () => true, 'rehearse', remember);
+    expect(rehearsal.fileSerials).toEqual([serial]);
+    expect(rehearsal.summary.review.added).toBe(1);
+    expect(remember).not.toHaveBeenCalled();
+    expect(await listPassportCertificates(next)).toEqual([]);
+    expect(await freshDb.getAllAsync('SELECT * FROM key_value_store ORDER BY key')).toEqual(before);
     const result = await importRecords(next, nextStore, 'test', raw, null, () => true);
     expect(result.did).toEqual(state);
     expect(await decryptOwnFields(next, (await listPassportCertificates(next))[0]!)).toEqual(claims);
@@ -895,7 +903,7 @@ describe('offline identity files', () => {
     expect(current.review.matchesCurrent).toBe(true);
     const old = await inspectIdentity(src.raw, () => true);
     expect(old.review.matchesCurrent).toBe(false);
-    expect(await lastInspection(current.subject)).toEqual({ digest: old.digest, created: old.created });
+    expect(await lastInspection(current.subject)).toEqual({ digest: old.digest, created: old.created, checked: expect.any(Number) });
     await restoreIdentity(src.raw, old.review, () => true);
     await rememberCopy({ ...current, created: current.created - 1000 });
     const partial = await makeIdentityFile(src.wallet, 'test', { ...records, unfinishedDid: true });

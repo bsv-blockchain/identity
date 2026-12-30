@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback } from 'react';
-import { BackHandler, Pressable, Text, View } from 'react-native';
+import { BackHandler, I18nManager, Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { InfoButton, type InfoTopic } from '@/components/InfoButton';
 import { Page } from '@/components/Page';
@@ -128,7 +128,7 @@ export function Choice({
         {detail && <Text className="text-footnote text-muted-foreground">{detail}</Text>}
       </View>
       {value && <Text className="text-footnote font-medium text-bolt">{value}</Text>}
-      <ChevronRight className="text-muted-foreground/60" size={17} style={expanded ? { transform: [{ rotate: '90deg' }] } : undefined} />
+      <ChevronRight className="text-muted-foreground/60" size={17} style={{ transform: [{ rotate: expanded ? '90deg' : I18nManager.isRTL ? '180deg' : '0deg' }] }} />
     </Pressable>
   );
 }

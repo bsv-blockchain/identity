@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { I18nManager, Pressable, Text, View } from 'react-native';
 import { ChevronRight, type ShieldCheck } from './icons';
 
 /** A titled section of a screen: a muted icon and a heading, then its cards. After the prototype's result screen. */
@@ -25,7 +25,7 @@ export function Details({ title, icon: Icon, children }: { title: string; icon: 
         className="min-h-[56px] flex-row items-center gap-3 rounded-2xl bg-card px-4 py-3 active:bg-secondary">
         <Icon size={20} className="text-bolt" />
         <Text className="flex-1 text-body font-medium text-foreground">{title}</Text>
-        <ChevronRight className="text-muted-foreground" size={18} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+        <ChevronRight className="text-muted-foreground" size={18} style={{ transform: [{ rotate: open ? '90deg' : I18nManager.isRTL ? '180deg' : '0deg' }] }} />
       </Pressable>
       {open && children}
     </View>

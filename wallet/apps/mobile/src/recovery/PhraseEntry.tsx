@@ -237,7 +237,7 @@ export function PhraseEntry({ checkOnly, identityFile, onChangeFile }: { checkOn
 
   if (checkOnly && !reference) return (
     <OnboardingStep icon={ShieldCheck} back={!busy} art={<Illustration scene="key" compact />} title="Check my backup"
-      body="Unlock your wallet and enter your 24 words. Assert checks them here and remembers the date."
+      body="Find your written words. First check all 24 here, then try your saved file. Only the check date is saved."
       primary={{ label: 'Unlock to check', busy, onPress: () => void attempt(async active => {
         const key = await backupReference();
         if (active()) setReference(key);
@@ -253,9 +253,9 @@ export function PhraseEntry({ checkOnly, identityFile, onChangeFile }: { checkOn
     return (
       <OnboardingStep icon={match ? ShieldCheck : ShieldAlert} back={false} art={match ? <RecoveryArt scene="ready" /> : <Illustration scene="key" compact />}
         title={match ? 'All 24 words match' : 'These words open a different wallet'}
-        body={match ? 'These words open this wallet. Keep them private and offline. Save your ID and certificates separately.'
+        body={match ? 'Next, try opening your saved file. No cards will change. If you have no file yet, you can finish here.'
           : 'These are valid words, but they don’t recover this wallet. Keep both backups and check which one belongs to this phone.'}
-        primary={{ label: match ? 'Check my identity file' : 'Check another backup', onPress: match ? () => router.replace('/identity-file') : clear }}
+        primary={{ label: match ? 'Check my identity file' : 'Check another backup', onPress: match ? () => router.replace('/test-backup') : clear }}
         secondary={{ label: 'Done', onPress: () => router.back() }}>
         <Body tone="muted">This check doesn’t change your wallet or save your words.</Body>
       </OnboardingStep>

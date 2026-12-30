@@ -1,20 +1,23 @@
 import { homeCheck } from '@/platform/automaticBackup';
 import { advice } from '@/recovery/readiness';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
-import { IdentityCard, SampleIdentityCard } from '@/components/home/IdentityCard';
+import { SampleIdentityCard } from '@/components/home/IdentityCard';
 import { SetupPausedScreen } from '@/components/WalletAccess';
 import { RecoveryPending } from '@/platform/recoveryJournal';
 import { HomeSkeleton } from '@/components/home/HomeSkeleton';
-import { SetupChecklist } from '@/components/home/SetupChecklist';
+import { CardStack } from '@/components/home/CardStack';
+import { homeStep, waitForCards } from '@/identity/home';
+import { setDiscreet, useDiscreet } from '@/identity/discreet';
+import { Choice } from '@/recovery/RecoveryUI';
+import { Group } from '@/components/Group';
 import { InfoButton } from '@/components/InfoButton';
 import { costInfo } from '@/flow/setupCopy';
-import { Sheet } from '@/components/Sheet';
 import { Page } from '@/components/Page';
-import { Button, TextButton } from '@/components/ui';
-import { ChevronRight, IdCard, LifeBuoy, ScanLine } from '@/components/icons';
+import { Button, TextButton, Title } from '@/components/ui';
+import { Eye, EyeOff, LifeBuoy, ScanLine, ShieldQuestion, KeyRound, IdCard, RotateCcw } from '@/components/icons';
 import { setAfterBackup, takeAfterBackup } from '@/backup/session';
 import { identityIntent } from '@/platform/identityIntent';
 import { useBackedUp } from '@/platform/backupGate';
@@ -28,7 +31,6 @@ import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { ConsentRequired } from '@/platform/keyVault';
 import { DEGRADED_COPY, unlockMessage } from '@/onboarding/restore';
 import { withWalletSession, MarkerMissing, repairMarker } from '@/platform/wallet';
-import { PREVIEWS } from '@/previews/content';
 
 // Dev only. Required behind __DEV__ so release bundles drop the sheet and the test passports.
 const TestPassportSheet: ((p: { open: boolean; onClose: () => void }) => React.JSX.Element) | null = __DEV__
@@ -61,27 +63,38 @@ export default function Home() {
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const backedUp = useBackedUp();
   // Scanning puts an identity in this wallet: its recovery phrase is saved first.
-  const [askBackup, setAskBackup] = useState(false);
+  const hidden = useDiscreet();
+  const generation = useRef(0);
+  const [dismissed, dismiss] = useState<string>();
 
   // Bumped by "Try again": a cancelled or failed unlock is not cached, so loading again asks again.
   const [attempt, setAttempt] = useState(0);
-  const held = useHeldCertificates(attempt);
+  const listing = useHeldCertificates(attempt);
+  const held = listing && listing !== 'failed' ? listing.cards : null;
+  const unreadable = listing && listing !== 'failed' ? listing.unreadable : [];
 
   const open = useCallback((allowDegraded = false) => {
     setConsent(false);
     setMissing(false);
-    withWalletSession(async wallet => {
+    const id = ++generation.current;
+    void waitForCards(withWalletSession(async wallet => {
       // A late settlement must finish under the wallet that started it.
       await settlePendingQuietly(wallet);
-      setNotice(await hasPendingSponsorPayment().catch(paymentNotice));
-      return wallet.getPublicKey({ identityKey: true });
-    }, allowDegraded)
-      .then(({ publicKey }) => {
+      const pending = await hasPendingSponsorPayment().catch(paymentNotice);
+      const { publicKey } = await wallet.getPublicKey({ identityKey: true });
+      const restoring = await identityIntent(publicKey).then(Boolean, () => true);
+      return { publicKey, pending, restoring };
+    }, allowDegraded))
+      .then(({ publicKey, pending, restoring }) => {
+        if (generation.current !== id) return;
+        setNotice(pending);
         setPaused(false);
+        setResume(restoring);
         setIdentityKey(publicKey);
         setError(null);
       })
       .catch((e: unknown) => {
+        if (generation.current !== id) return;
         setIdentityKey(null);
         setPaused(e instanceof RecoveryPending && !(e instanceof MarkerMissing));
         setMissing(e instanceof MarkerMissing);
@@ -90,15 +103,6 @@ export default function Home() {
           e instanceof ConsentRequired ? DEGRADED_COPY : unlockMessage(e));
       });
   }, []);
-
-  useFocusEffect(useCallback(() => {
-    let live = true;
-    setResume(false);
-    if (identityKey) {
-      identityIntent(identityKey).then(intent => { if (live) setResume(!!intent); }, () => { if (live) setResume(true); });
-    }
-    return () => { live = false; };
-  }, [identityKey]));
 
   useFocusEffect(useCallback(() => {
     let live = true;
@@ -116,11 +120,13 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       clearFlow();
+      dismiss(undefined);
       setNotice(false);
       // The Settings > Testing choices may have changed while away.
       currentIssuer().then(setIssuer, () => setIssuer('self'));
       // On focus too, not only at mount: a restore can replace the wallet.
       open();
+      return () => { generation.current++; setIdentityKey(null); };
     }, [open])
   );
 
@@ -132,20 +138,19 @@ export default function Home() {
   };
 
   const ready = identityKey !== null && held !== null && backedUp !== null;
-  // With more than one certificate (dev reruns) the card shows one and Documents lists them all.
   const current = currentOf(held);
   const startScan = useCallback(() => (TestPassportSheet !== null ? setPicking(true) : router.push('/flow/scan')), []);
   const scan = () => {
     void haptic.tap();
     if (backedUp === true) startScan();
-    else setAskBackup(true);
+    else { setAfterBackup('scan'); router.push('/backup'); }
   };
-  const backUp = (after: 'scan' | null) => {
-    setAskBackup(false);
-    setAfterBackup(after);
-    router.push('/backup');
-  };
-
+  const step = homeStep({ resume: resume || prompt === 'finish', pending: !!notice, backedUp: !!backedUp,
+    cards: held?.length ?? 0, unreadable: unreadable.length });
+  const interrupted = step === 'restore' || step === 'pending';
+  const openCard = (serial: string) => router.push({ pathname: '/certificate/[serial]', params: { serial: encodeURIComponent(serial) } });
+  const reminder = identityKey + '/' + prompt;
+  const needsBackup = (current || prompt !== 'checkWords') && prompt && prompt !== 'current' && prompt !== 'finish' && prompt !== 'saveWords';
   // Back from a backup that "Scan a document" asked for: carry on with the scan.
   useFocusEffect(
     useCallback(() => {
@@ -166,18 +171,27 @@ export default function Home() {
             {missing && <TextButton label="Check and repair saved key" onPress={() => {
               void repairMarker().then(retry, e => setError(unlockMessage(e)));
             }} />}
-            <TextButton label={consent ? 'Continue with screen lock' : 'Try again'} onPress={consent ? () => open(true) : retry} />
+            <TextButton label={consent ? 'Continue with screen lock' : 'Try again'} onPress={consent ? () => { setAttempt(n => n + 1); open(true); } : retry} />
             <TextButton label="I can’t unlock my wallet" onPress={() => router.push('/(onboarding)/unlock-help')} />
           </View>
         )}
-        {resume && ready && <Button variant="secondary" label="Finish restoring your ID" onPress={() => router.push('/identity-file')} />}
-        {notice && <View className="gap-1 rounded-3xl bg-card px-4 pb-3 pt-2">
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1"><Title>{held && held.length > 1 ? 'My cards' : 'My ID'}</Title></View>
+          {!!held?.length && <Pressable accessibilityRole="button" accessibilityLabel={hidden ? 'Show card details' : 'Hide card details'}
+            className="size-11 items-center justify-center rounded-full bg-card active:opacity-70" onPress={() => void setDiscreet(!hidden)}>
+            {hidden ? <EyeOff size={20} className="text-bolt" /> : <Eye size={20} className="text-bolt" />}
+          </Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel="Help" className="size-11 items-center justify-center rounded-full bg-card active:opacity-70"
+            onPress={() => router.push('/help')}><LifeBuoy size={20} className="text-bolt" /></Pressable>
+        </View>
+        {ready && step === 'restore' && <Button size="lg" label="Finish restoring your ID" onPress={() => router.push('/identity-file')} />}
+        {ready && step === 'pending' && <View className="gap-1 rounded-3xl bg-card px-4 pb-3 pt-2">
           <View className="flex-row items-center">
             <Text className="flex-1 text-body font-semibold text-foreground">Check your ID setup</Text>
             <InfoButton {...costInfo} />
           </View>
           <Text className="text-callout text-muted-foreground">{typeof notice === 'string' ? notice : 'We’re still checking if the service covered setup. You can check again without scanning your passport.'}</Text>
-          <TextButton disabled={retrying} label={retrying ? 'Checking…' : 'Check again'} onPress={async () => {
+          <Button size="lg" busy={retrying} disabled={retrying} label={retrying ? 'Checking…' : 'Check again'} onPress={async () => {
             if (retrying) return;
             setRetrying(true);
             try {
@@ -189,109 +203,59 @@ export default function Home() {
           }} />
         </View>}
 
-        {/* Listing decrypts each certificate through the wallet's storage. The skeleton has the
-            page's shape, so nothing jumps when it fills in. */}
-        {!ready && error === null && <HomeSkeleton />}
+        {!ready && !error && (listing === 'failed' ? <View className="gap-3 rounded-3xl bg-card p-5">
+          <Text accessibilityRole="alert" className="text-body font-semibold text-foreground">We couldn’t load your cards</Text>
+          <Text className="text-callout text-muted-foreground">Try again on this phone. If it keeps happening, check your backup.</Text>
+          <Button label="Try again" onPress={retry} />
+          <TextButton label="Recovery options" onPress={() => router.push('/recovery-progress')} />
+        </View> : <HomeSkeleton />)}
 
-        {ready && (current === null ? <SampleIdentityCard /> : <IdentityCard card={current.card} photo={current.photo} />)}
-
-        {ready && !resume && prompt && prompt !== 'current' && <Button variant="secondary" label={advice[prompt]}
-          onPress={() => router.push(prompt === 'folder' ? '/automatic-copies' : '/recovery-progress')} />}
-        {ready && <SetupChecklist backedUp={backedUp === true} scanned={current !== null} onBackUp={() => backUp(null)} onScan={scan} />}
-
-        {ready && (
-          <View className="gap-2">
-            <Pressable
-              accessibilityRole="button"
-              onPress={scan}
-              className={
-                current === null
-                  ? 'h-[52px] flex-row items-center justify-center gap-2 rounded-full bg-bolt active:opacity-90'
-                  : 'h-[52px] flex-row items-center justify-center gap-2 rounded-full border border-border bg-card active:bg-secondary'
-              }
-            >
-              <ScanLine className={current === null ? 'text-bolt-foreground' : 'text-foreground'} size={18} />
-              <Text textBreakStrategy="balanced" className={current === null ? 'text-body font-semibold text-bolt-foreground' : 'text-body font-semibold text-foreground'}>
-                {current === null ? 'Scan a document' : 'Scan another document'}
-              </Text>
-            </Pressable>
-            {current === null && (
-              <Text textBreakStrategy="balanced" className="px-4 pt-1 text-center text-footnote text-muted-foreground">{issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF}</Text>
-            )}
+        {ready && !interrupted && !current && !unreadable.length && <>
+          <SampleIdentityCard />
+          <View className="gap-3">
+            <View className="flex-row items-center gap-2">
+              {[true, !!backedUp].map((active, i) => <View key={i} className={`h-1 flex-1 rounded-full ${active ? 'bg-bolt' : 'bg-border'}`} />)}
+            </View>
+            <Text className="text-caption font-semibold uppercase tracking-widest text-bolt">Step {backedUp ? 2 : 1} of 2</Text>
+            <Text className="font-heading text-title text-foreground">{backedUp ? 'Add your passport' : 'Protect your wallet'}</Text>
+            <Text className="text-body text-muted-foreground">{backedUp ? issuer === 'certifier' ? SCAN_NOTE : SCAN_NOTE_SELF :
+              'Write down your 24 words so you can open this wallet on another phone. Next, add your passport.'}</Text>
+            <Button size="lg" label={backedUp ? 'Scan my passport' : 'Save my 24 words'} onPress={() => {
+              if (backedUp) scan();
+              else { setAfterBackup(null); router.push('/backup'); }
+            }} />
           </View>
-        )}
+        </>}
 
-        {held !== null && held.length > 0 && (
-          <View className="gap-2">
-            <SectionHeader title="Documents" />
-            {[...held].reverse().map(({ serial, card }) => (
-              <Pressable
-                key={serial}
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/certificate/[serial]', params: { serial: encodeURIComponent(serial) } })}
-                className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:bg-secondary"
-              >
-                <View className="size-8 items-center justify-center rounded-lg bg-secondary">
-                  <IdCard className="text-foreground" size={16} />
-                </View>
-                <View className="min-w-0 flex-1">
-                  <Text className="text-callout font-medium text-foreground" numberOfLines={1}>
-                    {card.document} certificate{card.warning ? ', ' + card.warning : card.issuerUnchecked ? ', issuer unchecked' : card.selfSigned ? ', self-signed' : ''}
-                  </Text>
-                  <Text className="text-caption text-muted-foreground" numberOfLines={1}>
-                    {shortSerial(serial)}
-                  </Text>
-                </View>
-                <ChevronRight className="text-muted-foreground" size={16} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-
-        <View className="gap-2">
-          <SectionHeader title="Coming later" />
-          {PREVIEWS.map((p) => (
-            <Pressable
-              key={p.key}
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/previews/[key]', params: { key: p.key } })}
-              className="flex-row items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-3 active:bg-secondary/40"
-            >
-              <Text textBreakStrategy="balanced" className="min-w-0 flex-1 text-footnote font-medium text-muted-foreground">{p.title}</Text>
-              <ChevronRight className="text-muted-foreground" size={16} />
-            </Pressable>
-          ))}
-        </View>
+        {ready && held && current && <>
+          <CardStack cards={held} open={openCard} hidden={hidden} />
+          {hidden && <TextButton label="Show card details" onPress={() => void setDiscreet(false)} />}
+          {!interrupted && !hidden && <Text className="-mt-3 text-center text-footnote text-muted-foreground">Tap a card for details or its badge to see what was checked.</Text>}
+        </>}
+        {ready && unreadable.map(serial => <View key={serial} className="gap-2 rounded-3xl bg-card p-4">
+          <Text accessibilityRole="alert" className="text-body font-semibold text-foreground">Couldn’t open this card{hidden ? '' : ' · ' + shortSerial(serial)}</Text>
+          <Text className="text-callout text-muted-foreground">The card is still here. Try again or check your saved ID file.</Text>
+          <Button variant="secondary" label="Try again" onPress={retry} />
+          <TextButton label="Check ID file" onPress={() => router.push('/identity-file')} />
+        </View>)}
+        {ready && !interrupted && needsBackup && prompt && dismissed !== reminder && <View className="gap-1 rounded-3xl bg-card">
+          <Choice icon={KeyRound} title={advice[prompt]} onPress={() => router.push(prompt === 'folder' ? '/automatic-copies' : '/recovery-progress')} />
+          {prompt !== 'incomplete' && <TextButton tone="quiet" label="Remind me later" onPress={() => dismiss(reminder)} />}
+        </View>}
+        {ready && <Group>
+          {current && !interrupted && <Choice icon={ScanLine} title="Add another passport" onPress={scan} />}
+          <Choice icon={RotateCcw} title="Recovery" onPress={() => router.push('/recovery-progress')} />
+          <Choice icon={IdCard} title="Use a card" detail="Live checks and examples" onPress={() => router.push('/share')} />
+          <Choice icon={ShieldQuestion} title="Privacy" onPress={() => router.push('/privacy')} />
+        </Group>}
 
         {/* Dev builds show the identity key on screen (never logged) for the relaunch check in docs/release-0.1-checklist.md. */}
-        {__DEV__ && identityKey !== null && (
+        {__DEV__ && !hidden && identityKey !== null && (
           <Text selectable className="px-1 text-caption text-muted-foreground">
             Identity key: {identityKey}
           </Text>
         )}
       {TestPassportSheet !== null && <TestPassportSheet open={picking} onClose={() => setPicking(false)} />}
-      <Sheet
-        open={askBackup}
-        onClose={() => setAskBackup(false)}
-        icon={
-          <View className="size-12 items-center justify-center rounded-2xl bg-secondary">
-            <LifeBuoy className="text-foreground" size={22} />
-          </View>
-        }
-        title="Save your recovery phrase first"
-        body="Scanning a passport puts your identity in this wallet. Save its recovery phrase first, so you can get it back if you lose this phone."
-      >
-        <Button size="lg" label="Save recovery phrase" onPress={() => backUp('scan')} />
-        <TextButton tone="quiet" label="Not now" onPress={() => setAskBackup(false)} />
-      </Sheet>
     </Page>
-  );
-}
-
-function SectionHeader({ title }: { title: string }) {
-  return (
-    <View className="px-1">
-      <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{title}</Text>
-    </View>
   );
 }

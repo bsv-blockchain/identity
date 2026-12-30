@@ -101,13 +101,13 @@ export function documentChecks(f: Fields, today: Date): { optical: DocCheck[]; c
     },
     self
       ? {
-          label: 'Passive authentication',
+          label: 'Passport data checked',
           code: 'PA',
           status: 'notChecked',
           detail: "No verification service checked the chip's signature. You signed this certificate yourself from what the chip returned.",
         }
       : {
-          label: 'Passive authentication',
+          label: 'Passport data checked',
           code: 'PA',
           status: 'pass',
           detail:
@@ -138,7 +138,7 @@ export function levelSummary(f: Fields, issuerUnchecked = false): LevelSummary {
   };
   return card.selfSigned
     ? { title: SELF_SIGNED.name, level: null, meaning: SELF_SIGNED.meaning, ...common }
-    : { title: `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name.toLowerCase()}`, level: CHIP_LEVEL.level, meaning: CHIP_LEVEL.meaning, ...common };
+    : { title: CHIP_LEVEL.name, level: CHIP_LEVEL.level, meaning: CHIP_LEVEL.meaning, ...common };
 }
 
 export type DocCell = { label: string; value: string; flag?: string };

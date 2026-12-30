@@ -94,7 +94,7 @@ export async function lastCopy(subject: string): Promise<Copy | null> {
 export async function rememberInspection(file: FileSummary, matchesCurrent: boolean) {
   if (file.network !== chain()) throw new IdentityFileError('changed');
   if (matchesCurrent) await rememberCopy(file);
-  await write(key('inspected', file.subject), { digest: file.digest, created: file.created });
+  await write(key('inspected', file.subject), { digest: file.digest, created: file.created, checked: Date.now() });
 }
 
 export async function lastInspection(subject: string): Promise<Copy | null> {

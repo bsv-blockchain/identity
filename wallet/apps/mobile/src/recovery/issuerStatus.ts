@@ -3,7 +3,7 @@ import type { Chain } from '../config';
 import type { Certifier } from '../issuer/certifierChoice';
 
 export const issuerLabels = {
-  issued: 'No pause reported',
+  issued: 'No pause reported by issuer',
   paused: 'Paused by issuer',
   'replacement-requested': 'Paused · Replacement requested',
   revoked: 'Cancelled by issuer',
