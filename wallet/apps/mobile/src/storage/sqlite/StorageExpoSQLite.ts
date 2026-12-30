@@ -1735,6 +1735,25 @@ export class StorageExpoSQLite extends StorageProvider {
     return this.validateEntities(rows, undefined, ['isDeleted'])
   }
 
+  // The toolbox normally chooses from the entire default basket. During ID
+  // creation restrict both its funding planner and its legacy allocator.
+  private setupInput?: (output: TableOutput) => boolean
+
+  async withSetupFunding<T>(allows: (output: TableOutput) => boolean, work: () => Promise<T>): Promise<T> {
+    if (this.setupInput) throw new Error('ID setup is already in progress.')
+    this.setupInput = allows
+    try {
+      return await work()
+    } finally {
+      this.setupInput = undefined
+    }
+  }
+
+  override async findAvailableManagedChangeInputs(userId: number, basketId: number, excludeSending: boolean, trx?: TrxToken) {
+    const outputs = await super.findAvailableManagedChangeInputs(userId, basketId, excludeSending, trx)
+    return this.setupInput ? outputs.filter(this.setupInput) : outputs
+  }
+
   // Change input allocation
   async allocateChangeInput(
     userId: number,
@@ -1756,6 +1775,7 @@ export class StorageExpoSQLite extends StorageProvider {
     let output: TableOutput | undefined
     let scores: { output: TableOutput; score: number }[] = []
     for (const o of outputs) {
+      if (this.setupInput && !this.setupInput(o)) continue
       if (exactSatoshis && o.satoshis === exactSatoshis) {
         output = o
         break
@@ -1778,6 +1798,7 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async countChangeInputs(userId: number, basketId: number, excludeSending: boolean): Promise<number> {
+    if (this.setupInput) return (await this.findAvailableManagedChangeInputs(userId, basketId, excludeSending)).length
     const txStatus: string[] = ['completed', 'unproven']
     if (!excludeSending) txStatus.push('sending')
     return await this.countOutputs({

@@ -268,7 +268,7 @@ export function PhraseEntry({ checkOnly, identityFile, onChangeFile }: { checkOn
     return (
       <OnboardingStep icon={ShieldAlert} back={false} inlineActions={confirm}
         title={confirm ? 'Replace this wallet?' : result === 'unknown' ? 'Can’t verify this phone’s wallet' : 'These words open a different wallet'}
-        body={confirm ? 'You’ll lose access here to the current wallet. Its photo, digital ID record and pending payment details will be removed. Its encrypted database stays here. You’ll need its own words to open it again.'
+        body={confirm ? 'You’ll lose access here to the current wallet. Its photo, digital ID record and unfinished ID setup details will be removed. Its encrypted database stays here. You’ll need its own words to open it again.'
           : 'Keep this wallet here. Check your backup or try these words on another trusted phone.'}
         primary={{ label: confirm ? 'Keep current wallet' : 'Try other words', onPress: clear, disabled: busy }}
         secondary={canSwitch ? { label: confirm ? 'I saved the old words. Replace wallet' : 'Review replacement',

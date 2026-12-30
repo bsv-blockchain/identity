@@ -1,156 +1,127 @@
-import { AuthFetch } from '@bsv/sdk';
-import { Stack, router } from 'expo-router';
-import { CertifierUnreachable, verifyFailureMessage, verifyPassport, type VerifyRetry } from 'identity-core';
-import { useEffect, useState } from 'react';
-import { CreditCard, ShieldCheck } from '@/components/icons';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { setupStatus, verifyPassport } from 'identity-core';
+import { useCallback, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { ShieldCheck, Timer } from '@/components/icons';
 import { Illustration } from '@/components/welcome/slides';
 import { OnboardingStep } from '@/components/OnboardingStep';
-import { Body, Button, Card, Label } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
-import { verifyStep } from '@/flow/steps';
+import { checkSetup, retryDelays, serviceAuth, type SetupResult } from '@/flow/setupCheck';
+import { costInfo, delayInfo, setupCopy } from '@/flow/setupCopy';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { requireCertifier } from '@/platform/certifierStore';
 import { didStoreForWallet } from '@/platform/didStore';
 import { withWalletJob } from '@/platform/wallet';
 
-type Failure = {
-  title: string;
-  retry: VerifyRetry;
-  verified?: boolean;
-  option?: 'existing' | 'funds';
-  existing?: ReturnType<typeof getFlow>['did'];
-  read?: ReturnType<typeof getFlow>['read'];
-};
+type Read = NonNullable<ReturnType<typeof getFlow>['read']>;
+type ScreenState = Exclude<SetupResult, { kind: 'covered' }>;
+let running: { read: Read; result: Promise<SetupResult> } | undefined;
 
-/**
- * Sends the read to the certifier (`/verify`) once, keeps any sponsor payment in
- * the keychain before internalizing it, then internalizes (flow/steps.ts). After a
- * successful verify, "Try again" only retries the internalize.
- */
-async function verifyAndAccept(): Promise<Failure | null> {
-  const { read } = getFlow();
-  if (read === null) return { title: 'Read your passport chip first', retry: 'chip' };
-  try {
-    return await withWalletJob(async wallet => {
-      const { url } = await requireCertifier();
-      const r = await verifyStep(wallet, {
-        sponsored: getFlow().sponsored,
-        paymentKey: getFlow().paymentKey,
-        onPayment: paymentKey => { if (getFlow().read === read) setFlow({ paymentKey }); },
-        verify: () => verifyPassport(new AuthFetch(wallet), url, read),
-        onVerified: sponsored => { if (getFlow().read === read) setFlow({ sponsored }); },
-      });
-      return r.ok ? null : verifyFailureMessage(r.reason);
+function runOnce(read: Read, requestId?: string, resend = false): Promise<SetupResult> {
+  if (running) return running.read === read ? running.result : Promise.resolve({ kind: 'interrupted' });
+  const result = withWalletJob<SetupResult>(async wallet => {
+    const flow = getFlow();
+    const service = flow.service;
+    if (flow.read !== read || !service) return { kind: 'interrupted' };
+    const auth = serviceAuth(wallet, service);
+    return checkSetup(wallet, {
+      issuerKey: service.identityKey,
+      paymentKey: flow.paymentKey, resend: resend || !!requestId,
+      onPayment: paymentKey => { if (getFlow().read === read) setFlow({ paymentKey }); },
+      load: async () => (await didStoreForWallet(wallet)).load(),
+      verify: () => {
+        if (getFlow().read !== read || AppState.currentState !== 'active') throw new Error('Verification paused');
+        return requestId ? setupStatus(auth, service.url, requestId) : verifyPassport(auth, service.url, read);
+      },
     });
-  } catch (e) {
-    if (e instanceof CertifierUnreachable) return verifyFailureMessage('unreachable');
-    if (e instanceof Error && e.name === 'SponsorPending' && 'verifiedPending' in e) {
-      const failure: Failure = { title: 'Try again later or contact your issuer about the payment. Never send your recovery words.', verified: true, retry: 'verify', read };
-      try {
-        return await withWalletJob(async wallet => {
-          const state = await (await didStoreForWallet(wallet)).load();
-          if (state?.stage === 'done') return { ...failure, option: 'existing' as const, existing: state };
-          const { outputs } = await wallet.listOutputs({ basket: 'default', limit: 100 });
-          if (outputs.some(output => output.spendable && output.satoshis > 0) || state?.stage === 'document-signed') {
-            return { ...failure, option: 'funds' as const };
-          }
-          return failure;
-        });
-      } catch {
-        return { ...failure, title: 'Keep this phone. We couldn’t check your digital ID history or balance. Retry or contact your issuer.' };
-      }
-    }
-    if (e instanceof Error && (e.name === 'SponsorStoragePending' || e.name === 'SponsorSettlementPending')) {
-      return { title: e.message, verified: !!getFlow().paymentKey || 'verified' in e, retry: 'verify' };
-    }
-    if (e instanceof Error && (e.name === 'SponsorSaveFailed' || e.name === 'SponsorPending')) return { title: e.message, verified: true, retry: 'verify' };
-    if (getFlow().paymentKey || getFlow().sponsored !== null) return { verified: true, title: "We couldn't add the sponsorship to your wallet", retry: 'verify' };
-    return { title: e instanceof Error ? e.message : "We couldn't verify this passport", retry: 'verify' };
-  }
-}
-
-let running: { read: ReturnType<typeof getFlow>['read']; result: Promise<Failure | null> } | null = null;
-
-/** One run at a time, so a remount or a double effect run cannot verify or internalize twice. */
-function runOnce(): Promise<Failure | null> {
-  const read = getFlow().read;
-  if (running) {
-    if (running.read === read) return running.result;
-    return Promise.resolve({ title: 'The previous check is still finishing. Try again shortly.', retry: 'verify' });
-  }
-  const result = verifyAndAccept().finally(() => { running = null; });
+  }).catch((): SetupResult => ({ kind: 'interrupted' })).finally(() => { running = undefined; });
   running = { read, result };
   return result;
 }
 
 export default function Verifying() {
-  const { read } = useFlowStore();
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [review, setReview] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { read, service, paymentKey } = useFlowStore();
+  const [failure, setFailure] = useState<ScreenState>();
+  const [attempt, setAttempt] = useState<{ requestId?: string; resend?: boolean }>({});
+  const [ticket, setTicket] = useState<string>();
+  const [retries, setRetries] = useState(0);
+  const last = useRef<{ read: Read; attempt: typeof attempt; result: Promise<SetupResult> } | null>(null);
 
-  useEffect(() => {
-    if (getFlow().read === null) return;
-    let cancelled = false;
-    const current = getFlow().read;
-    runOnce().then(f => {
-      if (cancelled || getFlow().read !== current) return;
-      if (f === null) router.replace('/flow/did');
-      else setFailure(f);
+  useFocusEffect(useCallback(() => {
+    if (!read || !service) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Refocusing the screen can reattach to this request, never upload again.
+    if (last.current?.read !== read || last.current.attempt !== attempt) {
+      last.current = { read, attempt, result: runOnce(read, attempt.requestId, attempt.resend) };
+    }
+    void last.current.result.then(result => {
+      if (!live || getFlow().read !== read) return;
+      if (result.kind === 'covered') {
+        setFlow({ sponsored: true, paymentKey: result.paymentKey });
+        router.replace('/flow/did');
+        return;
+      }
+      setTicket(result.kind === 'pending' ? result.requestId :
+        result.kind === 'failed' || result.kind === 'interrupted' ? attempt.requestId : undefined);
+      setFailure(result);
+      if (result.kind !== 'pending' || !result.requestId) return;
+      const delay = retryDelays[retries];
+      if (!delay) return;
+      timer = setTimeout(() => {
+        if (!live || getFlow().read !== read || AppState.currentState !== 'active') return;
+        setRetries(value => value + 1);
+        setAttempt({ requestId: result.requestId });
+      }, delay);
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
+    return () => { live = false; clearTimeout(timer); };
+  }, [read, service, attempt, retries]));
 
-  // Only after "Read the chip again" (or a stray deep link): nothing to verify here.
-  if (read === null) return null;
+  if (!read || !service) return (
+    <OnboardingStep back={false} icon={ShieldCheck} title="Scan your passport first"
+      body="Choose a verification service and check the details before you send them."
+      primary={{ label: 'Back to Identity', onPress: exitFlow }} />
+  );
 
-  const option = failure?.read === read ? failure.option : undefined;
-  const paying = option === 'funds' && review;
+  const canCheck = failure?.kind !== 'missing' && !!(ticket || paymentKey);
   const retry = () => {
-    setReview(false);
-    setFailure(null);
-    setAttempt(a => a + 1);
+    if (getFlow().read !== read) return;
+    setFailure(undefined);
+    setAttempt({ requestId: ticket, resend: !canCheck });
   };
+  const existing = failure?.kind === 'existing' ? failure.did : null;
+  const pending = failure?.kind === 'pending';
+  const interrupted = failure?.kind === 'interrupted';
+  const copy = failure?.kind === 'failed' ? { title: 'Passport check paused', body: failure.title }
+    : pending && !ticket ? setupCopy.manual
+    : pending && retries >= retryDelays.length ? setupCopy.delayed
+    : setupCopy[failure?.kind ?? (canCheck ? 'rechecking' : 'checking')];
+  const primary = !failure ? undefined
+    : existing ? { label: 'Use my existing ID', onPress: () => {
+      if (getFlow().read !== read) return;
+      setFlow({ sponsored: false, did: existing });
+      router.replace('/flow/certificate');
+    } }
+    : failure.kind === 'history' || failure.kind === 'unavailable' || (failure.kind === 'failed' && failure.retry === 'none')
+      ? { label: 'Back to Identity', onPress: exitFlow }
+    : failure.kind === 'failed' && failure.retry === 'chip'
+      ? { label: 'Read the chip again', onPress: () => {
+          router.replace('/flow/chip');
+          setFlow({ read: null });
+        } }
+    : { label: canCheck ? 'Check again' : 'Send details again', onPress: retry };
 
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <OnboardingStep back={false} icon={option ? CreditCard : ShieldCheck}
-        art={<Illustration scene={option ? 'cards' : 'check'} compact />}
-        title={!failure ? 'Checking your passport' : paying ? 'Pay from your wallet?'
-          : option === 'existing' ? 'Use your existing ID?' : failure.verified ? 'Waiting for payment' : 'Passport check paused'}
-        body={!failure ? 'The service is checking the signature on your passport chip.'
-          : paying ? 'You can pay to create your digital ID instead of waiting for a sponsor.'
-            : option === 'existing' ? 'Your passport passed the check. This phone already has a digital ID. Using it avoids paying to create another one.'
-              : option === 'funds' ? 'Your passport passed the check. The sponsor payment hasn’t arrived. You can try again later, but payment isn’t guaranteed.'
-                : failure.title}
-        info={option ? { title: 'What if payment doesn’t arrive?', body: 'You can try again later or contact your issuer about the payment. Never send anyone your recovery words.' } : undefined}
-        inlineActions={paying}
-        primary={option ? {
-          label: option === 'existing' ? 'Use existing ID' : paying ? 'Use my balance and continue' : 'Review payment',
-          onPress: () => {
-            if (getFlow().read !== read || failure?.read !== read) return;
-            if (option === 'funds' && !review) return setReview(true);
-            setFlow({ sponsored: false, did: failure.existing ?? null });
-            router.replace('/flow/did');
-          },
-        } : failure?.retry === 'verify' ? { label: 'Try again', onPress: retry }
-          : failure?.retry === 'chip' ? { label: 'Read the chip again', onPress: () => {
-            router.replace('/flow/chip');
-            setFlow({ read: null, sponsored: null });
-          } } : undefined}
-        secondary={failure ? { label: paying ? 'Go back without paying' : option ? 'Wait and return home' : 'Cancel',
-          onPress: paying ? () => setReview(false) : exitFlow } : undefined}>
-        {paying && <Card>
-          <Label>Network fees</Label>
-          <Body>Fees vary. Assert can’t show the total before you agree.</Body>
-          <Label>Amount that may be locked</Label>
-          <Body>1 satoshi may stay in your digital ID. You won’t be able to spend it.</Body>
-        </Card>}
-        {option && !paying && failure?.retry === 'verify' && <Button variant="secondary" label="Check payment again" onPress={retry} />}
-      </OnboardingStep>
+      <OnboardingStep back={false} icon={pending ? Timer : ShieldCheck}
+        art={<Illustration scene={pending ? 'waiting' : !failure ? 'check' : existing ? 'cards' : 'paused'} compact />}
+        {...copy}
+        info={pending && ticket ? delayInfo : costInfo}
+        primary={primary}
+        secondary={primary?.onPress === exitFlow ? undefined : {
+          label: pending || interrupted ? 'Come back later' : 'Cancel', onPress: exitFlow,
+        }}
+      />
     </>
   );
 }

@@ -7,6 +7,7 @@ import {
   certifierClaims,
   verifyFailureMessage,
   verifyPassport,
+  setupStatus,
   type AuthFetchLike,
   type SponsorPayment,
   type VerifyFailureReason
@@ -74,6 +75,29 @@ describe('certifierClaims', () => {
   })
 })
 
+describe('setupStatus', () => {
+  const requestId = 'c3b7324a-0f47-4fd8-af10-ada849bbfcf2'
+  it('only posts the ticket and refuses automatic charges', async () => {
+    const pending = { ok: true, payment: null, paymentPending: true, requestId }
+    const af = fakeFetch(async () => jsonResponse(200, pending))
+    await expect(setupStatus(af, URL_ + '/', requestId)).resolves.toEqual(pending)
+    expect(af.fetch).toHaveBeenCalledWith(URL_ + '/setupStatus', expect.objectContaining({
+      method: 'POST', allowPayments: false, body: JSON.stringify({ requestId })
+    }))
+  })
+
+  it('requires a new verification on expiry and never falls back to uploading a passport', async () => {
+    const af = fakeFetch(async () => jsonResponse(409, { ok: false }))
+    await expect(setupStatus(af, URL_, requestId)).resolves.toEqual({ ok: false, reason: 'setup-expired' })
+    expect(af.fetch).toHaveBeenCalledOnce()
+  })
+
+  it('keeps malformed tickets out of automatic retries', async () => {
+    const af = fakeFetch(async () => jsonResponse(200, { ok: true, paymentPending: true, requestId: 'invalid' }))
+    await expect(verifyPassport(af, URL_, READ)).resolves.toEqual({ ok: true, paymentPending: true, payment: null })
+  })
+})
+
 describe('verifyPassport', () => {
   it('surfaces network error as CertifierUnreachable', async () => {
     const af = fakeFetch(async () => { throw new TypeError('Network request failed') })
@@ -92,6 +116,7 @@ describe('verifyPassport', () => {
     expect(af.fetch).toHaveBeenCalledTimes(1)
     const [url, init] = af.fetch.mock.calls[0]!
     expect(url).toBe(`${URL_}/verify`)
+    expect(init.allowPayments).toBe(false)
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({ 'content-type': 'application/json' })
     expect(JSON.parse(init.body)).toEqual({ sodB64: 'U09E', mrz: MRZ, claims: certifierClaims(READ) })

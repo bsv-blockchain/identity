@@ -8,7 +8,13 @@ import { sealedDelete, sealedGet, sealedSet } from '../platform/keyVault';
 const MAX_ATTEMPTS = 3;
 
 const countedThisSession = new Set<string>();
-const accepted = new Set<string>();
+// An acknowledgement is scoped to the current wallet session. A positive
+// balance (or an unrelated older receipt) is never permission to spend.
+const accepted = new Map<string, { txid: string; vout: number; sender: string }>();
+
+export function acceptedFunding(key: string | undefined) {
+  return key ? accepted.get(key) : undefined;
+}
 const settling = new Map<string, Promise<void>>();
 let updates = Promise.resolve();
 let active = 0;
@@ -19,8 +25,8 @@ async function bounded<T>(pending: Promise<T>, storage = true): Promise<T> {
   try {
     return await Promise.race([pending, new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(Object.assign(new Error(storage
-        ? 'Payment storage is taking longer than usual. Keep Assert installed and try again shortly.'
-        : 'Payment confirmation is taking longer than usual. Try again shortly.'),
+        ? 'We’re still saving your setup details. Keep Assert installed and try again shortly.'
+        : 'We’re still checking the setup cost. Try again shortly.'),
       { name: storage ? 'SponsorStoragePending' : 'SponsorSettlementPending' })), storage ? 5000 : 15000);
     })]);
   } finally { clearTimeout(timer); }
@@ -97,12 +103,6 @@ export function holdSponsorPayment(p: SponsorPayment): Promise<string> {
   });
 }
 
-/** wallet-toolbox 2.18 merges a repeat internalize without error; this covers storages that refuse it instead. */
-function isAlreadyInternalized(e: unknown): boolean {
-  const msg = e instanceof Error ? e.message : String(e);
-  return /already (been )?internali[sz]ed/i.test(msg);
-}
-
 export function isInsufficientFunds(e: unknown): boolean {
   if (!(e instanceof Error)) return false;
   return e.name === 'WERR_INSUFFICIENT_FUNDS' || /WERR_INSUFFICIENT_FUNDS|insufficient funds/i.test(e.message);
@@ -117,7 +117,10 @@ async function acknowledge(key: string, failed: boolean) {
   return update(async () => {
     const queue = await readQueue();
     const index = queue.findIndex(p => paymentKey(p) === key);
-    if (!failed) accepted.add(key);
+    if (!failed && index >= 0) {
+      const payment = queue[index]!;
+      accepted.set(key, { txid: Transaction.fromAtomicBEEF(payment.tx).id('hex'), vout: payment.outputIndex, sender: payment.senderIdentityKey });
+    }
     if (index < 0 || (failed && countedThisSession.has(key))) return;
     if (failed) queue[index]!.attempts++;
     else queue.splice(index, 1);
@@ -131,10 +134,10 @@ async function settleOne(wallet: WalletInterface, rec: PendingRecord, key: strin
   try {
     await acceptSponsorPayment(wallet, rec);
   } catch (e) {
-    if (!isAlreadyInternalized(e)) {
-      await acknowledge(key, true);
-      throw e;
-    }
+    // The toolbox acknowledges a duplicate through its normal merge result.
+    // Error text is never proof that this wallet accepted this output.
+    await acknowledge(key, true);
+    throw e;
   }
   await acknowledge(key, false);
 }
@@ -177,7 +180,7 @@ export async function settlePendingQuietly(wallet: WalletInterface): Promise<voi
 
 // A late payment completion must never write under the next wallet’s key.
 export function resetSponsorSession(): void {
-  if (active || settling.size) throw new Error('A wallet payment is still in progress. Try again.');
+  if (active || settling.size) throw new Error('We’re still checking your ID setup. Try again shortly.');
   accepted.clear();
   countedThisSession.clear();
 }

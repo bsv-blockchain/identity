@@ -28,7 +28,7 @@ export type VerifyReason =
 /** Everything the verify step can end with: a `/verify` reason, or `unreachable` for {@link CertifierUnreachable}. */
 export type VerifyFailureReason = VerifyReason | 'unreachable'
 
-export type VerifyResult = { ok: true; payment: SponsorPayment | null; paymentPending?: true } | { ok: false; reason: string }
+export type VerifyResult = { ok: true; payment: SponsorPayment | null; paymentPending?: true; requestId?: string } | { ok: false; reason: string }
 
 /** The certifier could not be reached (network failure, timeout, or the authenticated session failed). */
 export class CertifierUnreachable extends Error {
@@ -73,9 +73,19 @@ export async function verifyPassport(authFetch: AuthFetchLike, url: string, read
   if (sodB64 === undefined || sodB64 === '') return { ok: false, reason: 'sod-unparseable' }
   const body = { sodB64, mrz: read.mrz.replace(/\s+/g, ''), claims: certifierClaims(read) }
 
+  return checkSetup(authFetch, url, 'verify', body)
+}
+
+/** Recheck only an existing verified request. Never resend passport data on a timer. */
+export async function setupStatus(authFetch: AuthFetchLike, url: string, requestId: string) {
+  return checkSetup(authFetch, url, 'setupStatus', { requestId })
+}
+
+async function checkSetup(authFetch: AuthFetchLike, url: string, path: 'verify' | 'setupStatus', body: unknown): Promise<VerifyResult> {
   let res: Response
   try {
-    res = await authFetch.fetch(`${url.replace(/\/+$/, '')}/verify`, {
+    res = await authFetch.fetch(`${url.replace(/\/+$/, '')}/${path}`, {
+      allowPayments: false,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
@@ -84,11 +94,15 @@ export async function verifyPassport(authFetch: AuthFetchLike, url: string, read
     throw new CertifierUnreachable({ cause })
   }
 
-  const json = (await res.json().catch(() => null)) as { ok?: unknown; reason?: unknown; payment?: unknown; paymentPending?: unknown } | null
+  const json = (await res.json().catch(() => null)) as { ok?: unknown; reason?: unknown; payment?: unknown; paymentPending?: unknown; requestId?: unknown } | null
   if (res.status === 200 && json?.ok === true) {
-    if (json.paymentPending === true) return { ok: true, payment: null, paymentPending: true }
+    if (json.paymentPending === true) {
+      const requestId = typeof json.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(json.requestId) ? json.requestId : undefined
+      return { ok: true, payment: null, paymentPending: true, ...(requestId ? { requestId } : {}) }
+    }
     return { ok: true, payment: (json.payment ?? null) as SponsorPayment | null }
   }
+  if (path === 'setupStatus' && res.status === 409) return { ok: false, reason: 'setup-expired' }
   if (res.status === 422 && json?.ok === false && typeof json.reason === 'string') {
     return { ok: false, reason: json.reason }
   }

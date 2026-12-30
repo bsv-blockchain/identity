@@ -18,7 +18,10 @@ dependencies and target an older Expo SDK.
 - The contacts table, the disk-space gate in `transaction()`, and the reclaim report.
 - `dbImage`/`encryptedDbImage` (database export and import).
 
-Everything else, including the `noSendExpiry` columns and `reviewStatus`, is as upstream. Their
+During digital ID creation, Assert restricts the toolbox funding planner and legacy change
+allocator to the verified service receipt, then to change from the issuance transaction.
+Preserve the `withSetupFunding` scope and run `setupFunding.test.ts` when updating the toolbox.
+The `noSendExpiry` columns and `reviewStatus` follow upstream. Their
 logger became `./log.ts` (development builds only); `BindValue` moved to `./bindValue.ts`.
 
 ## Tests

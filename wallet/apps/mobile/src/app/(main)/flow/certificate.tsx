@@ -1,4 +1,4 @@
-import { AuthFetch } from '@bsv/sdk';
+import { serviceAuth } from '@/flow/setupCheck';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { resumePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
@@ -10,7 +10,6 @@ import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { requireCertifier } from '@/platform/certifierStore';
 import { activeDidStorage, withWalletJob } from '@/platform/wallet';
 import { haptic } from '@/platform/haptics';
 
@@ -33,17 +32,19 @@ export default function Certificate() {
 
   useEffect(() => {
     // Captured once: Android back can clear the flow while issuance is still running.
-    const { read, did, faceCheck } = getFlow();
+    const { read, did, faceCheck, service } = getFlow();
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
     void withWalletJob(async wallet => {
-      const { url, identityKey } = await requireCertifier();
+      if (!service) throw new Error('Scan again to confirm the service.');
+      const { url, identityKey } = service;
+      const auth = serviceAuth(wallet, service);
       const r = await certificateStep(wallet, {
         retry,
-        verify: () => verifyPassport(new AuthFetch(wallet), url, read),
+        verify: () => verifyPassport(auth, url, read),
         acquire: async () => resumePassportCertificate({
-          wallet, url, certifier: identityKey, auth: new AuthFetch(wallet), storage: await activeDidStorage(),
+          wallet, url, certifier: identityKey, auth, storage: await activeDidStorage(),
           claims: withDid(certifierClaims(read), did.did), sod: read.verification.securityObject?.sod ?? '',
         }),
       });

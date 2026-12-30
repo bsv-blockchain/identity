@@ -9,7 +9,7 @@ import { EASE_SWEEP, enter, loop, usePalette, useStill } from './motion';
 const PASSPORT = require('../../../assets/images/welcome/passport-specimen.jpg');
 const ARM = require('../../../assets/images/welcome/arm.png');
 const STAGE = '0 0 340 260';
-export type Scene = SlideKey | 'lost' | 'cards' | 'key' | 'unlock' | 'paused' | 'setup' | 'creating';
+export type Scene = SlideKey | 'waiting' | 'lost' | 'cards' | 'key' | 'unlock' | 'paused' | 'setup' | 'creating';
 
 const sway = css.keyframes({
   from: { transform: [{ translateY: 2 }, { rotate: '-0.7deg' }] },
@@ -213,7 +213,7 @@ function PauseBadge() {
 
 function Wallet({ scene }: { scene: Scene }) {
   const still = useStill();
-  const cards = scene === 'cards';
+  const cards = scene === 'cards' || scene === 'waiting';
   const paused = scene === 'paused';
   return (
     <>
@@ -299,6 +299,13 @@ export function Illustration({ scene, compact = false }: { scene: Scene; compact
                 <Svg viewBox={STAGE}><Paint />{scene === 'check' ? <Passport /> : <Phone setup={scene === 'setup'} />}</Svg>
               ) : <Wallet scene={scene} />}
               {scene === 'setup' && <SetupKey />}
+              {scene === 'waiting' && <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2000, { alternate: true, easing: 'ease-in-out' })]}>
+                <Svg viewBox={STAGE}>
+                  <Paint />
+                  <Circle cx={236} cy={175} r={39} fill="url(#ink)" stroke="white" strokeWidth={5} />
+                  <Path d="M236 153V175L251 183" stroke="white" strokeLinecap="round" strokeLinejoin="round" strokeWidth={6} fill="none" />
+                </Svg>
+              </Animated.View>}
               {(scene === 'check' || scene === 'lost' || scene === 'key') && <Seal scene={scene} />}
             </Animated.View>
           </Animated.View>

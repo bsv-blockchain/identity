@@ -9,6 +9,8 @@ import { SetupPausedScreen } from '@/components/WalletAccess';
 import { RecoveryPending } from '@/platform/recoveryJournal';
 import { HomeSkeleton } from '@/components/home/HomeSkeleton';
 import { SetupChecklist } from '@/components/home/SetupChecklist';
+import { InfoButton } from '@/components/InfoButton';
+import { costInfo } from '@/flow/setupCopy';
 import { Sheet } from '@/components/Sheet';
 import { Page } from '@/components/Page';
 import { Button, TextButton } from '@/components/ui';
@@ -52,9 +54,8 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState<boolean | string>(false);
-  function paymentNotice(error: unknown) {
-    return error instanceof Error && ['SponsorStoragePending', 'SponsorSettlementPending'].includes(error.name)
-      ? error.message : 'Couldn’t check your payment. Keep Assert installed and try again.';
+  function paymentNotice() {
+    return 'We couldn’t confirm the setup cost. Keep Assert installed and try again on this phone.';
   }
   const [picking, setPicking] = useState(false);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
@@ -170,9 +171,13 @@ export default function Home() {
           </View>
         )}
         {resume && ready && <Button variant="secondary" label="Finish restoring your ID" onPress={() => router.push('/identity-file')} />}
-        {notice && <View>
-          <Text className="text-footnote text-muted-foreground">{typeof notice === 'string' ? notice : 'A sponsorship payment is still pending. You can try again without scanning your passport.'}</Text>
-          <TextButton disabled={retrying} label={retrying ? 'Checking payment…' : 'Retry payment'} onPress={async () => {
+        {notice && <View className="gap-1 rounded-3xl bg-card px-4 pb-3 pt-2">
+          <View className="flex-row items-center">
+            <Text className="flex-1 text-body font-semibold text-foreground">Check your ID setup</Text>
+            <InfoButton {...costInfo} />
+          </View>
+          <Text className="text-callout text-muted-foreground">{typeof notice === 'string' ? notice : 'We’re still checking if the service covered setup. You can check again without scanning your passport.'}</Text>
+          <TextButton disabled={retrying} label={retrying ? 'Checking…' : 'Check again'} onPress={async () => {
             if (retrying) return;
             setRetrying(true);
             try {
@@ -180,7 +185,7 @@ export default function Home() {
                 await settleSponsorPayment(wallet);
                 setNotice(await hasPendingSponsorPayment());
               });
-            } catch (e) { setNotice(paymentNotice(e)); } finally { setRetrying(false); }
+            } catch { setNotice(paymentNotice()); } finally { setRetrying(false); }
           }} />
         </View>}
 

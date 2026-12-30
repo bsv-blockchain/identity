@@ -29,6 +29,21 @@ describe('ClaimsStore', () => {
     expect(s.take('b')).toBeNull()
   })
 
+  it('binds setup status to the latest verification without extending its lifetime', () => {
+    let now = 0
+    const store = new ClaimsStore(() => now)
+    const old = store.put('a', CLAIMS, 'one')
+    const id = store.put('a', CLAIMS, 'two')
+    expect(store.setupDocument('a', old)).toBeUndefined()
+    now = CLAIMS_TTL_MS - 1
+    expect(store.setupDocument('a', id)).toBe('two')
+    now++
+    expect(store.setupDocument('a', id)).toBeUndefined()
+    const consumed = store.put('a', CLAIMS, 'three')
+    store.take('a')
+    expect(store.setupDocument('a', consumed)).toBeUndefined()
+  })
+
   it('unknown key returns null', () => {
     expect(new ClaimsStore().take('nope')).toBeNull()
   })

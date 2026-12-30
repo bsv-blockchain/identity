@@ -32,7 +32,9 @@ import { setFlow, useFlowStore, type FlowState } from '@/flow/useFlowStore';
 import { PHOTO_NOTE, PHOTO_QUESTION, cardFromFields } from '@/identity/card';
 import { loadPhotoChoice, savePhotoChoice, type PhotoChoice } from '@/identity/photoChoice';
 import { faceCheckEnabled } from '@/config';
-import { certifierLabel } from '@/issuer/certifierChoice';
+import { InfoButton } from '@/components/InfoButton';
+import { costInfo } from '@/flow/setupCopy';
+import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
 import type { IssuerMode } from '@/issuer/mode';
 import { loadCertifier } from '@/platform/certifierStore';
 import { currentIssuer } from '@/platform/issuerStore';
@@ -41,7 +43,7 @@ import { readerToCore } from '@/platform/readerErrorCode.check';
 /** What Continue does with the read. `host` names the certifier set in Settings. */
 function disclosure(issuer: IssuerMode, host: string | null): string {
   return issuer === 'certifier'
-    ? `We’ll send your name, date of birth, nationality, passport expiry and the chip’s signed data to ${host ?? 'the address set in Settings'}.`
+    ? `We’ll send the code lines on your passport, including your name, passport number and date of birth, plus the chip’s signed data to ${host ?? 'the address set in Settings'}.`
     : 'Your wallet signs and encrypts the certificate here. Your passport details stay on this phone.';
 }
 
@@ -59,7 +61,7 @@ export default function Chip() {
   const [error, setError] = useState<{ title: string; retry: ReaderRetry; code: ReaderCode } | null>(null);
   // Settings > Testing decides who issues the certificate; read once when the screen opens.
   const [issuer, setIssuer] = useState<IssuerMode | null>(null);
-  const [host, setHost] = useState<string | null>(null);
+  const [service, setService] = useState<Certifier | null>(null);
   // Whether to read the photo for the card (asked once; undefined while loading, null if not asked yet).
   const [photo, setPhoto] = useState<PhotoChoice | null | undefined>(undefined);
   // Android: whether NFC is on (iOS has no switch), and whether the chip has been found during a read.
@@ -104,7 +106,7 @@ export default function Chip() {
   useEffect(() => {
     loadPhotoChoice().then(setPhoto, () => setPhoto(null));
     currentIssuer().then(setIssuer, () => setIssuer('self'));
-    loadCertifier().then((c) => setHost(c === null ? null : certifierLabel(c)));
+    loadCertifier().then(setService, () => setService(null));
   }, []);
 
   if (bacKey === null) return <Redirect href="/flow/scan" />;
@@ -176,11 +178,21 @@ export default function Chip() {
             <>
               <Card>
                 <Label>When you continue</Label>
-                <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{disclosure(issuer, host)}</Text>
+                <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{disclosure(issuer, service && certifierLabel(service))}</Text>
                 {read.originalFacePhoto !== undefined && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{PHOTO_NOTE}</Text>}
+                {issuer === 'certifier' && <>
+                  <Text className="text-footnote text-foreground">The service must cover the cost of a new ID. You won’t be asked to pay.</Text>
+                  <InfoButton showTitle {...costInfo} />
+                </>}
               </Card>
               {faceCheckEnabled() && read.originalFacePhoto !== undefined && <FaceCheckEntry result={faceCheck} />}
-              <Button label={issuer === 'certifier' ? 'Send for verification' : 'Sign on this phone'} onPress={() => router.push(issuer === 'certifier' ? '/flow/verifying' : '/flow/self-signed')} />
+              {issuer === 'certifier' ? service ? (
+                <Button label="Send for verification" onPress={() => {
+                  setFlow({ service, paymentKey: undefined, sponsored: null, did: null });
+                  router.push('/flow/verifying');
+                }} />
+              ) : <Body tone="error">We can’t find the verification service. Check your settings and try again.</Body>
+                : <Button label="Sign on this phone" onPress={() => router.push('/flow/self-signed')} />}
             </>
           )
         ) : (

@@ -92,6 +92,7 @@ async function acquire(args: Issuance, key: string, subject: string) {
   const decrypted = await MasterCertificate.decryptFields(wallet, masterKeyring, fields, certifier)
   if (!claimsEqual(decrypted as PassportClaims, claims)) return paused()
   const response = await auth.fetch(url.replace(/\/+$/, '') + '/signCertificate', {
+    allowPayments: false, expectedIdentityKey: certifier, requireMutualAuth: true,
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request)
   })
   if (response.headers.get('x-bsv-auth-identity-key') !== certifier) return paused()

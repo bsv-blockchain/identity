@@ -40,7 +40,7 @@ export function CertificateProgress({ local = false, error, retry }: {
     <OnboardingStep back={false} icon={BadgeCheck} art={<Illustration scene={error ? 'cards' : 'check'} compact />}
       title={error ? 'Certificate setup paused' : local ? 'Signing your card' : 'Requesting your card'}
       body={error ?? (local ? 'Your wallet is signing the certificate on this phone.' : 'Waiting for the verification service to issue your passport certificate.')}
-      primary={error ? { label: 'Try again', onPress: retry } : undefined}
+      primary={error ? { label: local ? 'Try again' : 'Send details again', onPress: retry } : undefined}
       secondary={error || local ? { label: 'Cancel', onPress: exitFlow } : undefined}
     />
   );

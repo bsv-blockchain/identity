@@ -6,7 +6,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type * as pkijs from 'pkijs'
 import type { ClaimsStore } from './claims'
 import { signCertificateRoute } from './routes/signCertificate'
-import { verifyRoute } from './routes/verify'
+import { setupStatusRoute, verifyRoute } from './routes/verify'
 import type { Sponsor } from './sponsor'
 
 export async function makeWallet(chain: 'test' | 'main', storageUrl: string, keyHex: string): Promise<Wallet> {
@@ -43,6 +43,7 @@ export function buildApp({ wallet, sponsor, claims, cscas, chain, issuedPath }: 
   // No request-logging middleware anywhere: bodies carry PII.
   app.use(createAuthMiddleware({ wallet }))
   app.post('/certificateStatus', certificateStatusRoute({ wallet, issuedPath, chain }))
+  app.post('/setupStatus', setupStatusRoute({ sponsor, claims }))
   app.post('/verify', verifyRoute({ sponsor, claims, cscas, now: Date.now }))
   app.post('/signCertificate', signCertificateRoute({ wallet, claims, chain, issuedPath }))
   // Replaces Express's default handler, which prints the error (and body-parser snippets) to stderr.

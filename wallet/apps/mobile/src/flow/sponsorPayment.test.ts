@@ -1,4 +1,4 @@
-import { LockingScript, Transaction, type InternalizeActionArgs, type WalletInterface } from '@bsv/sdk';
+import { LockingScript, PrivateKey, Transaction, UnlockingScript, type InternalizeActionArgs, type WalletInterface } from '@bsv/sdk';
 import type { SponsorPayment } from 'identity-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,9 +37,11 @@ const {
   settlePendingQuietly,
   settleSponsorPayment,
 } = await import('./sponsorPayment');
-const { certificateStep, createDidAfterSettle, didFailure, verifyStep } = await import('./steps');
+const { certificateStep, didFailure, verifyStep } = await import('./steps');
 const { CERT_CONNECTION, CERT_REFUSED, NO_FUNDS } = await import('./steps');
 const { CertifierUnreachable } = await import('identity-core');
+const { checkSetup } = await import('./setupCheck');
+const { createCoveredDid } = await import('./setupFunding');
 const KEY = 'assert.pendingSponsorPayment';
 
 function fixtureTx(satoshis: number) {
@@ -110,12 +112,12 @@ describe('sponsor payment hand-off', () => {
     expect(h.store.has(KEY)).toBe(false);
   });
 
-  it('treats an already-internalized output as success', async () => {
-    await holdSponsorPayment(PAYMENT);
-    const { w } = wallet(async () => {
-      throw new Error('output 0 has already been internalized');
-    });
-    await settleSponsorPayment(w);
+  it('requires an acknowledged merge even if an error mentions a duplicate', async () => {
+    const key = await holdSponsorPayment(PAYMENT);
+    const { w } = wallet(async () => { throw new Error('output 0 has already been internalized'); });
+    await expect(settleSponsorPayment(w, key)).rejects.toThrow('already been internalized');
+    expect(h.store.has(KEY)).toBe(true);
+    await settleSponsorPayment(wallet(async () => ({ accepted: true, isMerge: true })).w, key);
     expect(h.store.has(KEY)).toBe(false);
   });
 
@@ -223,23 +225,6 @@ describe('poisoned pending records', () => {
   it('settlePendingQuietly never throws', async () => {
     await holdSponsorPayment(PAYMENT);
     await expect(settlePendingQuietly(failing().w)).resolves.toBeUndefined();
-  });
-});
-
-describe('createDidAfterSettle (did screen)', () => {
-  it('still calls createDid when settling the pending payment fails', async () => {
-    await holdSponsorPayment(PAYMENT);
-    const create = vi.fn(async () => 'did');
-    await expect(createDidAfterSettle(failing().w, create)).resolves.toBe('did');
-    expect(create).toHaveBeenCalledTimes(1);
-  });
-
-  it('still calls createDid after deleting a corrupt record', async () => {
-    h.store.set(KEY, '{oops');
-    const create = vi.fn(async () => 'did');
-    await createDidAfterSettle(wallet().w, create);
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(h.store.has(KEY)).toBe(false);
   });
 });
 
@@ -526,5 +511,129 @@ describe('didFailure (did screen)', () => {
 
   it('the no-funds copy does not claim the sponsorship was used', () => {
     expect(NO_FUNDS).not.toMatch(/already used/i);
+  });
+});
+
+describe('digital ID setup', () => {
+  const options = {
+    issuerKey: PAYMENT.senderIdentityKey,
+    verify: async () => ({ ok: true as const, payment: PAYMENT }),
+    load: async () => null,
+    onPayment: vi.fn(),
+  };
+  const existing = { stage: 'done' as const, did: 'did:bsv:existing', issuanceTxid: 'first', documentTxid: 'second' };
+
+  it('distinguishes no coverage from a delay and never uses an unrelated balance', async () => {
+    const { w } = wallet();
+    await holdSponsorPayment({ ...PAYMENT, tx: fixtureTx(2000) });
+    await expect(checkSetup(w, { ...options, verify: async () => ({ ok: true, payment: null }) }))
+      .resolves.toEqual({ kind: 'unavailable' });
+    await expect(checkSetup(w, { ...options, verify: async () => ({
+      ok: true, payment: null, paymentPending: true, requestId: 'ticket',
+    }) })).resolves.toEqual({ kind: 'pending', requestId: 'ticket' });
+  });
+
+  it('only offers a saved ID after successful verification', async () => {
+    const opts = { ...options, load: async () => existing };
+    await expect(checkSetup(wallet().w, { ...opts, verify: async () => ({ ok: true, payment: null, paymentPending: true }) }))
+      .resolves.toEqual({ kind: 'existing', did: existing });
+    await expect(checkSetup(wallet().w, { ...opts, verify: async () => ({ ok: false, reason: 'signature-invalid' }) }))
+      .resolves.toMatchObject({ kind: 'failed' });
+    await expect(checkSetup(wallet().w, { ...opts, verify: async () => ({ ok: false, reason: 'setup-expired' }) }))
+      .resolves.toEqual({ kind: 'expired' });
+  });
+
+  it('stops on an unexpected sender or uncertain local history', async () => {
+    const { w, internalizeAction } = wallet();
+    await expect(checkSetup(w, { ...options, issuerKey: 'other' })).resolves.toEqual({ kind: 'interrupted' });
+    expect(internalizeAction).not.toHaveBeenCalled();
+    await expect(checkSetup(w, { ...options, load: async () => { throw Error(); } })).resolves.toEqual({ kind: 'history' });
+  });
+
+  it('retries local acceptance without uploading again and requires consent if the receipt disappears', async () => {
+    const verify = vi.fn(options.verify);
+    const onPayment = vi.fn();
+    await expect(checkSetup(failing().w, { ...options, verify, onPayment })).resolves.toEqual({ kind: 'interrupted' });
+    const paymentKey = onPayment.mock.calls[0]![0];
+    const retry = { ...options, paymentKey, verify };
+    await expect(checkSetup(wallet().w, retry)).resolves.toEqual({ kind: 'covered', paymentKey });
+    newSession();
+    await expect(checkSetup(wallet().w, retry)).resolves.toEqual({ kind: 'missing' });
+    expect(verify).toHaveBeenCalledOnce();
+    await expect(checkSetup(wallet().w, { ...retry, resend: true })).resolves.toEqual({ kind: 'covered', paymentKey });
+    expect(verify).toHaveBeenCalledTimes(2);
+  });
+
+  it('never sends a second passport automatically if the new receipt vanishes before acceptance', async () => {
+    const verify = vi.fn(options.verify);
+    const result = await checkSetup(wallet().w, { ...options, verify, onPayment: () => h.store.clear() });
+    expect(result.kind).toBe('missing');
+    expect(verify).toHaveBeenCalledOnce();
+  });
+
+  it('does not apply an accepted receipt at a different service', async () => {
+    const { w } = wallet();
+    const paymentKey = await holdSponsorPayment(PAYMENT);
+    await settleSponsorPayment(w, paymentKey);
+    await expect(checkSetup(w, { ...options, paymentKey, issuerKey: 'other' })).resolves.toEqual({ kind: 'unavailable' });
+  });
+
+  it('will not start creation with an unaccepted or previous-session receipt', async () => {
+    const { w } = wallet();
+    const paymentKey = await holdSponsorPayment(PAYMENT);
+    const storage = { withSetupFunding: vi.fn(), getRawTxOfKnownValidTransaction: vi.fn() };
+    const attempt = () => createCoveredDid(w, { load: options.load, save: vi.fn() }, storage, { sponsored: true, paymentKey });
+    await expect(attempt()).rejects.toMatchObject({ name: 'SetupNotCovered' });
+    await settleSponsorPayment(w, paymentKey);
+    newSession();
+    await expect(attempt()).rejects.toMatchObject({ name: 'SetupNotCovered' });
+    expect(storage.withSetupFunding).not.toHaveBeenCalled();
+  });
+
+  it.each(['first', 'second', 'neither'])('checks both signed actions before resuming with personal funds in %s', async mixed => {
+    const { w } = wallet();
+    const paymentKey = await holdSponsorPayment(PAYMENT);
+    await settleSponsorPayment(w, paymentKey);
+    const receipt = Transaction.fromAtomicBEEF(PAYMENT.tx);
+    const personal = Transaction.fromAtomicBEEF(fixtureTx(4000));
+    const issuance = new Transaction();
+    const document = new Transaction();
+    const add = (tx: Transaction, sourceTransaction: Transaction, sourceOutputIndex = 0) =>
+      tx.addInput({ sourceTransaction, sourceOutputIndex, unlockingScript: new UnlockingScript() });
+    add(issuance, receipt);
+    if (mixed === 'first') add(issuance, personal);
+    for (const satoshis of [1, 900]) issuance.addOutput({ lockingScript: LockingScript.fromHex('51'), satoshis });
+    add(document, issuance);
+    add(document, mixed === 'second' ? personal : issuance, mixed === 'second' ? 0 : 1);
+    document.addOutput({ lockingScript: LockingScript.fromHex('51'), satoshis: 1 });
+    const issuanceTxid = issuance.id('hex');
+    const documentTxid = document.id('hex');
+    const send = vi.fn(async () => ({ sendWithResults: [{ txid: documentTxid, status: 'unproven' }] }));
+    const store = { load: async () => ({ stage: 'document-signed' as const, issuanceTxid, documentTxid }), save: vi.fn() };
+    const storage: Parameters<typeof createCoveredDid>[2] = {
+      async getRawTxOfKnownValidTransaction(id) { return (id === issuanceTxid ? issuance : document).toBinary(); },
+      async withSetupFunding(allows, work) {
+        const eligible = (tx: Transaction, vout: number) => allows({ txid: tx.id('hex'), vout } as Parameters<typeof allows>[0]);
+        expect(eligible(receipt, 0)).toBe(true);
+        expect(eligible(receipt, 1)).toBe(false);
+        expect(eligible(personal, 0)).toBe(false);
+        const result = await work();
+        expect(eligible(receipt, 0)).toBe(false);
+        expect(eligible(issuance, 0)).toBe(false);
+        expect(eligible(issuance, 1)).toBe(true);
+        expect(eligible(personal, 0)).toBe(false);
+        return result;
+      },
+    };
+    const pending = createCoveredDid({
+      ...w, createAction: send, getPublicKey: async () => ({ publicKey: PrivateKey.fromRandom().toPublicKey().toString() }),
+    } as WalletInterface, store, storage, { sponsored: true, paymentKey });
+    if (mixed === 'neither') {
+      await expect(pending).resolves.toMatchObject({ issuanceTxid, documentTxid });
+      expect(send).toHaveBeenCalledOnce();
+    } else {
+      await expect(pending).rejects.toMatchObject({ name: 'SetupNotCovered' });
+      expect(send).not.toHaveBeenCalled();
+    }
   });
 });

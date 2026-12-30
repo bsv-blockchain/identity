@@ -107,7 +107,7 @@ export default function CertifierScreen() {
             inputMode="url"
           />
           <Body tone="muted">
-            This service receives your passport details. Only use your own testnet service. Keep the connection encrypted all the way to your computer.
+            This service receives your passport details. Only use your own service on the test network. Keep the connection encrypted all the way to your computer.
           </Body>
           <InfoButton showTitle title="How to connect safely" body="Use a public HTTPS address. If you use a tunnel, make sure HTTPS ends on your own machine. Anyone who decrypts traffic along the way could read your passport details. Check the identity key against your server’s startup log before saving." />
         </View>

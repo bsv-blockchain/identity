@@ -19,6 +19,7 @@ Issues the tier-1 passport certificate (`assert/passport-tier1/v0`) after re-ver
     authenticated holder for the same verified SOD returns the saved remittance. A different
     holder or SOD sharing a reservation receives no payment. The daily limit is 50,000 sats UTC.
     If no receipt is available or the limit has been reached, `payment` is null.
+    An unresolved reservation also returns `paymentPending: true` and an opaque `requestId`.
   - failure: HTTP 422 `{ ok: false, reason }`, reason one of `sod-unparseable`, `signature-invalid`,
     `algorithm-unsupported`, `issuer-not-established`, `dg1-mismatch`, `document-expired`,
     `claims-mismatch`.
@@ -64,6 +65,19 @@ Each request is scoped to the network, issuer, authenticated subject, verified d
 - Repeat verification is required. The exact client request can resume submission of the recorded transaction or retrieve the same signature. A renewed document with a new verified digest is a different operation.
 - HTTP 409 means the original request needs attention. Retry from the original installation. If the draft exists, reconcile its transaction ID with the operator wallet. If only the reservation exists, check for an unsent or submitted action before any intervention. Never delete a reservation based on its age.
 - A lost client request, replacement phone or intentional reissue for the same document may need issuer assistance. Preserve the records and review the original credential’s status before reissue. There is no automatic override. Replaying a signed response does not establish current revocation status or chain finality.
+
+### Checking a delayed setup
+
+Deploy the updated certifier first. After a pending verification, the app can call authenticated
+`POST /setupStatus` with only `{ requestId }` twice in the foreground or on manual retry.
+The same holder and document use the same sponsorship ledger and receipt. The random request ID
+lives only in the current in-memory claims entry. Checking it never refreshes the 10-minute
+lifetime. Expiry, replacement, consumption, a restart or a different caller returns HTTP 409.
+Older services provide no ticket, so the app asks before resending passport details.
+
+The app can use an existing completed digital ID after verification. A new ID requires an accepted
+receipt from the chosen service. The wallet only uses that receipt and its change for setup.
+Without coverage the holder can leave and try later.
 
 ### Sponsorship storage
 

@@ -65,7 +65,7 @@ Use disposable wallets on dedicated devices. Keep words and codes out of recordi
 29. Remove the active database during an idle session. Verify the next wallet job stops and matching-word repair closes the old connection. Repeat with a running job and check that switching waits.
 30. Lose both digital ID progress copies with a complete transaction pair, then with only one action. Verify the first recovers the same ID and the second pauses. Remove the progress table itself and confirm no new table is created.
 31. Drop a certificate response and restart the issuer with its request files. Retry on the original phone. Check one serial, one revocation output and one audit entry. Repeat after interruption before draft persistence and after local import. Check that a different request for the same credential pauses.
-32. Stall sealed payment storage and confirm retry guidance appears while the original wallet stays pinned. Simulate pending sponsorship after passport verification. Test an existing ID, no funds, unresolved history and explicit wallet fee consent.
+32. Stall sealed payment storage and confirm retry guidance appears while the original wallet stays pinned. Simulate pending sponsorship after passport verification. Test a completed ID, missing coverage, unresolved history and a mixed balance. Only the matching receipt and its change may fund setup. Check that the two foreground retries send only a request ID. Test expired tickets, an older server without tickets and an interrupted signed request with unrelated inputs.
 33. Pair two practice helpers and rehearse with one. Verify only that helper gets a date. Remove that contact and check that the other person’s history is unchanged.
 
 ### Release gate for switching wallets
