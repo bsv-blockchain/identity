@@ -25,7 +25,7 @@ export function SetupChecklist({
   return (
     <View className="gap-1 rounded-3xl border border-border bg-card p-2">
       <View className="flex-row items-center justify-between px-3 pb-1 pt-2">
-        <Text textBreakStrategy="balanced" accessibilityRole="header" className="font-heading text-headline text-foreground">
+        <Text textBreakStrategy="balanced" accessibilityRole="header" className="mr-2 min-w-0 flex-1 font-heading text-headline text-foreground">
           Finish setting up
         </Text>
         <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.3} className="text-footnote font-medium text-muted-foreground">

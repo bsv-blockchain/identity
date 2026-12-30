@@ -2,12 +2,16 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, Pressable, Text, View } from 'react-native';
 import { Info } from './icons';
 import { Sheet } from './Sheet';
-import { Button } from './ui';
+import { Button, TextButton } from './ui';
 
 export type InfoTopic = { title: string; body: string };
 
 /** Optional context only. Keep the decision and any consequences on the page. */
-export function InfoButton({ title, body, showTitle = false, rowIcon: Icon }: InfoTopic & { showTitle?: boolean; rowIcon?: typeof Info }) {
+export function InfoButton({ title, body, showTitle = false, rowIcon: Icon, action }: InfoTopic & {
+  showTitle?: boolean;
+  rowIcon?: typeof Info;
+  action?: { label: string; onPress: () => void };
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<View>(null);
   function close() {
@@ -41,6 +45,10 @@ export function InfoButton({ title, body, showTitle = false, rowIcon: Icon }: In
       {open && (
         <Sheet open title={title} body={body} onClose={close}>
           <Button size="lg" label="Got it" onPress={close} />
+          {action && <TextButton tone="quiet" label={action.label} onPress={() => {
+            setOpen(false);
+            action.onPress();
+          }} />}
         </Sheet>
       )}
     </>

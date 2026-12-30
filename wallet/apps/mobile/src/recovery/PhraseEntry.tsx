@@ -6,6 +6,7 @@ import { BackHandler, Keyboard, Text, View } from 'react-native';
 import { usePrivateScreen } from '@/backup/usePrivateScreen';
 import { LifeBuoy, ShieldAlert, ShieldCheck } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
+import { SetupPausedScreen } from '@/components/WalletAccess';
 import { PhraseWarning } from '@/components/PhraseWarning';
 import { Body, Field, Button, TextButton } from '@/components/ui';
 import { maskKey } from '@/settings/content';
@@ -196,16 +197,16 @@ export function PhraseEntry({ checkOnly, identityFile }: { checkOnly: boolean; i
   );
 
   if (pending) return (
-    <OnboardingStep icon={LifeBuoy} back={false} title={busy ? 'Finishing your wallet check' : 'Check interrupted setup'}
-      body={busy ? 'Your entry has been cleared. The phone is still checking saved progress.' : 'We’ll check which wallet is ready. Keep Assert installed and your backup safe.'}
-      primary={{ label: 'Check saved wallet', busy, onPress: () => void attempt(async () => {
+    <SetupPausedScreen busy={busy}
+      onCheck={() => void attempt(async () => {
         await resumeRecovery();
         home();
-      }) }}
-      secondary={{ label: 'Repair with matching words', disabled: busy, onPress: () => setPending(false) }}>
+      })}
+      secondary={{ label: 'Repair with matching words', onPress: () => setPending(false) }}>
+      {busy && <Body tone="muted">Your entry has been cleared.</Body>}
       {!busy && <TextButton label="Review setup options" onPress={home} />}
       {failure}
-    </OnboardingStep>
+    </SetupPausedScreen>
   );
 
   if (finished) return (

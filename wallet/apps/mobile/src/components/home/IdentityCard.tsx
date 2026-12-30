@@ -1,5 +1,5 @@
-import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Image, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
+import Svg, { ClipPath, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
 import { haptic } from '@/platform/haptics';
 import { ChipSymbol } from '../flow/ChipSymbol';
@@ -8,22 +8,95 @@ import { toast } from '../Toast';
 
 const SAMPLE_PHOTO = require('../../../assets/images/welcome/document-photo.jpg');
 
-const SAMPLE_CARD: IdentityCardData = { name: 'Vzorka Specimen', initials: 'VS', document: 'Passport', goodUntil: '18 Sep 2034', expires: '2034-09-18', selfSigned: false };
+const SAMPLE_CARD = { name: 'Vzorka Specimen', document: 'Passport', goodUntil: '18 Sep 2034' };
 
-/**
- * Home before any certificate: the card as it looks once a passport is checked, filled with the
- * specimen passport from the introduction and marked Sample, so the first screen shows what the
- * app is for instead of an empty box. The line under it says plainly that nothing is proved yet.
- */
+/** The specimen has its own white finish so it stays distinct from a checked passport. */
 export function SampleIdentityCard() {
+  const { width, fontScale } = useWindowDimensions();
+  // Reserve space for the page and card insets, portrait and gap before fitting the surname.
+  const stacked = width - 160 < 116 * fontScale;
   return (
     <View className="gap-2.5">
-      <View style={{ opacity: 0.94 }}>
-        <IdentityCard card={SAMPLE_CARD} sample />
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Sample passport. ${SAMPLE_CARD.name}, level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
+        accessibilityHint="Shows what this level means"
+        onPress={explainLevel}
+        style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
+      >
+        <View
+          className="gap-5 rounded-3xl bg-white p-5"
+          style={{ boxShadow: '0px 1px 3px rgba(27,38,64,0.07), 0px 12px 24px -12px rgba(27,38,64,0.16)' }}
+        >
+          <SpecimenPaper />
+          <View className="flex-row items-center gap-2.5">
+            <ChipSymbol size={24} color="#596784" />
+            <Text maxFontSizeMultiplier={1.3} className="flex-1 text-caption font-semibold uppercase tracking-widest text-[#485572]">
+              {SAMPLE_CARD.document}
+            </Text>
+            <View className="rounded-full border border-[#D4DAE5] bg-white/80 px-2.5 py-0.5">
+              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold uppercase tracking-widest text-[#52617D]">
+                Sample
+              </Text>
+            </View>
+          </View>
+          <View className={stacked ? 'items-start gap-3' : 'flex-row items-center gap-4'}>
+            <Image source={SAMPLE_PHOTO} style={{ width: 68, height: 91 }} className="rounded-xl border border-black/10" resizeMode="cover" />
+            <View className={stacked ? 'w-full gap-1.5' : 'min-w-0 flex-1 gap-1.5'}>
+              <Text textBreakStrategy="balanced" className="font-heading text-title font-semibold text-[#1C2538]">{SAMPLE_CARD.name}</Text>
+              <View className="flex-row items-center gap-1.5">
+                <BadgeCheck color="#325EDA" size={16} />
+                <Text maxFontSizeMultiplier={1.3} className="text-footnote font-medium text-[#425374]">{CHIP_LEVEL.name}</Text>
+              </View>
+            </View>
+          </View>
+          <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#263C64]/10 pt-3">
+            <Text maxFontSizeMultiplier={1.3} className="text-caption text-[#536079]">
+              Good until <Text className="font-semibold text-[#303E56]">{SAMPLE_CARD.goodUntil}</Text>
+            </Text>
+            <View className="flex-row items-center gap-1.5">
+              <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-[#425374]">Level {CHIP_LEVEL.level}</Text>
+              <Info color="#536789" size={14} />
+            </View>
+          </View>
+        </View>
+      </Pressable>
       <Text textBreakStrategy="balanced" className="px-1 text-footnote text-muted-foreground">
-        {UNPROVED.title}. This is a sample: scan your passport to get your own card.
+        {UNPROVED.title}. Scan your passport to get your own card.
       </Text>
+    </View>
+  );
+}
+
+/** Assert2's white titanium finish with a fine rosette printed into the right edge. */
+function SpecimenPaper() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} className="overflow-hidden rounded-3xl">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="paper" x1="0%" y1="0%" x2="45%" y2="100%">
+            <Stop offset="0" stopColor="#FFFFFF" />
+            <Stop offset="0.5" stopColor="#FDFEFF" />
+            <Stop offset="1" stopColor="#F0F3F8" />
+          </LinearGradient>
+          <RadialGradient id="pearl" cx="98%" cy="48%" rx="50%" ry="62%">
+            <Stop offset="0" stopColor="#C6EEE9" stopOpacity={0.65} />
+            <Stop offset="0.5" stopColor="#CED9FF" stopOpacity={0.42} />
+            <Stop offset="1" stopColor="#F0E7FF" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#paper)" />
+        <Rect width="100%" height="100%" fill="url(#pearl)" />
+      </Svg>
+      <View className="absolute -right-[104px] top-1/2 -mt-24">
+        <Svg width={192} height={192} viewBox="0 0 192 192">
+          <G fill="none" stroke="#607BAC" strokeWidth={0.55} strokeOpacity={0.2}>
+            {Array.from({ length: 36 }, (_, i) => (
+              <Ellipse key={i} cx={96} cy={96} rx={93} ry={45} transform={`rotate(${i * 5} 96 96)`} />
+            ))}
+          </G>
+        </Svg>
+      </View>
     </View>
   );
 }
@@ -38,19 +111,15 @@ function explainLevel() {
  * The home screen's identity card, laid out like the document cards of the national wallets
  * (Singpass, NL Wallet): the document and its level along the top, the holder's photo and name in
  * the middle, the expiry and the chip mark along the foot. What the level means is one tap away,
- * as a toast, rather than a paragraph on the card. The checked card is the one gradient surface
- * in the app; a self-signed one stays plain (SelfSignedCard). The passport photo kept on this
- * phone (identity/portrait.ts) shows when there is one; initials stand in for it otherwise.
+ * as a toast. The checked card is blue and a self-signed one stays plain (UnratedCard).
+ * The passport photo kept on this phone (identity/portrait.ts) shows when there is one; initials stand in for it otherwise.
  */
 export function IdentityCard({
   card,
   photo = null,
-  sample = false,
 }: {
   card: IdentityCardData | null;
   photo?: string | null;
-  /** A specimen card before any certificate, labelled Sample (see SampleIdentityCard). */
-  sample?: boolean;
 }) {
   if (card === null) {
     return (
@@ -72,7 +141,7 @@ export function IdentityCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${sample ? 'Sample card. ' : ''}${card.name}, ${card.document}, level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
+      accessibilityLabel={`${card.name}, ${card.document}, level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
       accessibilityHint="Shows what this level means"
       onPress={explainLevel}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}
@@ -87,13 +156,6 @@ export function IdentityCard({
           <Text maxFontSizeMultiplier={1.3} className="min-w-0 flex-1 text-caption font-semibold uppercase tracking-widest text-white/75" numberOfLines={1}>
             {card.document}
           </Text>
-          {sample && (
-            <View className="rounded-full bg-white px-2 py-0.5">
-              <Text maxFontSizeMultiplier={1.3} className="text-caption font-bold uppercase tracking-widest text-bolt">
-                Sample
-              </Text>
-            </View>
-          )}
           <View className="flex-row items-center gap-1 rounded-full bg-white/20 py-0.5 pl-2 pr-1.5">
             <Text maxFontSizeMultiplier={1.3} className="text-caption font-semibold text-white">
               Level {CHIP_LEVEL.level}
@@ -104,9 +166,7 @@ export function IdentityCard({
 
         {/* who */}
         <View className="flex-row items-center gap-4">
-          {sample ? (
-            <Image source={SAMPLE_PHOTO} className="aspect-[3/4] w-[68px] rounded-xl border border-white/30" resizeMode="cover" />
-          ) : photo !== null ? (
+          {photo !== null ? (
             <Portrait photo={photo} className="aspect-[3/4] w-[68px] rounded-xl border border-white/30" />
           ) : (
             <View className="aspect-[3/4] w-[68px] items-center justify-center rounded-xl border border-white/30 bg-white/15">

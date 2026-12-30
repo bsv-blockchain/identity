@@ -5,6 +5,8 @@ import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { shortSerial } from '@/certificate/display';
 import { IdentityCard, SampleIdentityCard } from '@/components/home/IdentityCard';
+import { SetupPausedScreen } from '@/components/WalletAccess';
+import { RecoveryPending } from '@/platform/recoveryJournal';
 import { HomeSkeleton } from '@/components/home/HomeSkeleton';
 import { SetupChecklist } from '@/components/home/SetupChecklist';
 import { Sheet } from '@/components/Sheet';
@@ -44,6 +46,7 @@ export default function Home() {
   const [prompt, setPrompt] = useState<keyof typeof advice>();
   const [resume, setResume] = useState(false);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const [missing, setMissing] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,11 +76,13 @@ export default function Home() {
       return wallet.getPublicKey({ identityKey: true });
     }, allowDegraded)
       .then(({ publicKey }) => {
+        setPaused(false);
         setIdentityKey(publicKey);
         setError(null);
       })
       .catch((e: unknown) => {
         setIdentityKey(null);
+        setPaused(e instanceof RecoveryPending && !(e instanceof MarkerMissing));
         setMissing(e instanceof MarkerMissing);
         setConsent(e instanceof ConsentRequired);
         setError(e instanceof MarkerMissing ? 'Your saved wallet needs a check. Unlock it to repair setup on this phone.' :
@@ -145,6 +150,11 @@ export default function Home() {
     useCallback(() => {
       if (backedUp === true && takeAfterBackup() === 'scan') startScan();
     }, [backedUp, startScan])
+  );
+
+  if (paused) return (
+    <SetupPausedScreen inTab retryOnly busy={error === null} onCheck={retry}
+      secondary={{ label: 'Recovery options', onPress: () => router.push('/(onboarding)/unlock-help') }} />
   );
 
   return (

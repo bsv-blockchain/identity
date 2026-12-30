@@ -105,7 +105,7 @@ export function Button({
   size?: 'md' | 'lg';
 }) {
   const s = BUTTON[variant];
-  const box = size === 'lg' ? 'h-[52px] w-full' : 'h-11';
+  const box = size === 'lg' ? 'min-h-[52px] w-full' : 'h-11';
   const text = size === 'lg' ? 'text-body' : 'text-body';
   return (
     <Pressable
@@ -118,7 +118,7 @@ export function Button({
       disabled={disabled === true || busy === true}
       className={`${box} items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
     >
-      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} font-semibold ${s.text}`}>{label}</Text>}
+      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} text-center font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
   );
 }
@@ -149,9 +149,9 @@ export function TextButton({
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      className={`${tone === 'link' ? 'py-3' : 'h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${tone === 'link' ? 'py-3' : 'min-h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
     >
-      <Text className={TEXT_BUTTON[tone]}>{label}</Text>
+      <Text className={`text-center ${TEXT_BUTTON[tone]}`}>{label}</Text>
     </Pressable>
   );
 }

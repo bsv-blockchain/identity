@@ -1,13 +1,15 @@
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { css } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { CreatingWallet } from './CreatingWallet';
+import { WalletLock } from './WalletLock';
 import type { SlideKey } from './content';
 import { EASE_SWEEP, enter, loop, usePalette, useStill } from './motion';
 
 const PASSPORT = require('../../../assets/images/welcome/passport-specimen.jpg');
 const ARM = require('../../../assets/images/welcome/arm.png');
 const STAGE = '0 0 340 260';
-export type Scene = SlideKey | 'lost' | 'cards' | 'key';
+export type Scene = SlideKey | 'lost' | 'cards' | 'key' | 'unlock' | 'paused' | 'setup' | 'creating';
 
 const sway = css.keyframes({
   from: { transform: [{ translateY: 2 }, { rotate: '-0.7deg' }] },
@@ -129,26 +131,90 @@ function Passport() {
   );
 }
 
-function Phone() {
+function Phone({ setup }: { setup: boolean }) {
   return (
     <G transform="rotate(-10 163 129)">
       <Rect x={106} y={17} width={116} height={225} rx={26} fill="#112D88" />
       <Rect x={103} y={14} width={116} height={225} rx={26} fill="url(#ink)" stroke="#9AC1FF" strokeWidth={2} />
       <Rect x={109} y={20} width={104} height={213} rx={21} fill="url(#ice)" />
       <Rect x={144} y={26} width={34} height={9} rx={5} fill="#152E70" />
-      <G fill="none" stroke="#3B75FF">
-        <Circle cx={161} cy={121} r={48} opacity={0.22} />
-        <Circle cx={161} cy={121} r={32} opacity={0.45} />
-      </G>
-      <Circle cx={161} cy={121} r={15} fill="url(#ink)" stroke="white" strokeWidth={4} />
+      {setup ? (
+        <G>
+          <Path d="M144 99V84a17 17 0 0 1 34 0v15" fill="none" stroke="#3457BA" strokeWidth={8} />
+          <Path d="M144 98V83a17 17 0 0 1 34 0v15" fill="none" stroke="#699EFF" strokeWidth={5} />
+          <Rect x={133} y={94} width={57} height={46} rx={11} fill="#143190" />
+          <Rect x={132} y={91} width={57} height={46} rx={11} fill="url(#ink)" stroke="#97C2FF" />
+          <Circle cx={161} cy={111} r={6} fill="white" />
+          <Path d="M161 112V122" stroke="white" strokeWidth={5} strokeLinecap="round" />
+          {[0, 1, 2, 3].map(i => <Circle key={i} cx={140 + i * 14} cy={157} r={4} fill="#5685E4" />)}
+        </G>
+      ) : (
+        <G>
+          <G fill="none" stroke="#3B75FF">
+            <Circle cx={161} cy={121} r={48} opacity={0.22} />
+            <Circle cx={161} cy={121} r={32} opacity={0.45} />
+          </G>
+          <Circle cx={161} cy={121} r={15} fill="url(#ink)" stroke="white" strokeWidth={4} />
+        </G>
+      )}
       <Path d="M141 225H181" stroke="#648BDD" strokeWidth={4} strokeLinecap="round" />
     </G>
+  );
+}
+
+// A separate layer lets the badge float a little above the pocket.
+const bob = css.keyframes({
+  from: { transform: [{ translateY: -2 }] },
+  to: { transform: [{ translateY: 3 }] },
+});
+
+/** The key moves independently of the phone. No motion is needed to read the instructions. */
+function SetupKey() {
+  const still = useStill();
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2600, { alternate: true, easing: 'ease-in-out' })]}>
+      <Svg viewBox={STAGE}>
+        <Paint />
+        <G transform="translate(177 196) rotate(-42)" fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <G stroke="#122677" opacity={0.18} strokeWidth={18} transform="translate(-2 9)">
+            <Path d="M30 0H107M81 0V15M102 0V18" />
+            <Circle r={27} />
+          </G>
+          <G stroke="#A86015" strokeWidth={18} transform="translate(-1 4)">
+            <Path d="M30 0H107M81 0V15M102 0V18" />
+            <Circle r={27} />
+          </G>
+          <Path d="M30 0H107M81 0V15M102 0V18" stroke="url(#metal)" strokeWidth={18} />
+          <Circle r={27} stroke="url(#metal)" strokeWidth={18} />
+          <Path d="M33 -6H105M-32 0A32 32 0 0 1 26 -18" stroke="#FFF7CF" strokeWidth={2.5} />
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
+
+function PauseBadge() {
+  const still = useStill();
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2400, { alternate: true, easing: 'ease-in-out' })]}>
+      <Svg viewBox={STAGE}>
+        <Paint />
+        <G transform="translate(222 179) rotate(9)">
+          <Circle cy={5} r={42} fill="#122677" opacity={0.22} />
+          <Circle cy={3} r={40} fill="#BD701E" />
+          <Circle r={40} fill="url(#metal)" stroke="#FFF5C9" strokeWidth={2} />
+          <Circle r={34} fill="none" stroke="#FFF8D6" strokeOpacity={0.68} />
+          <Path d="M-8 -12V12M8 -12V12" stroke="#754000" strokeWidth={9} strokeLinecap="round" />
+        </G>
+      </Svg>
+    </Animated.View>
   );
 }
 
 function Wallet({ scene }: { scene: Scene }) {
   const still = useStill();
   const cards = scene === 'cards';
+  const paused = scene === 'paused';
   return (
     <>
       <Svg viewBox={STAGE} style={StyleSheet.absoluteFill}>
@@ -169,10 +235,19 @@ function Wallet({ scene }: { scene: Scene }) {
         <Rect x={78} y={105} width={183} height={114} rx={20} fill="#132B8D" />
         <Rect x={75} y={99} width={183} height={114} rx={19} fill="url(#ink)" stroke="#88B0FF" strokeWidth={1.5} />
         <Rect x={83} y={107} width={167} height={98} rx={14} fill="none" stroke="#BBDFFF" strokeDasharray="3 4" opacity={0.65} />
-        <Rect x={205} y={139} width={60} height={39} rx={15} fill="#102988" />
-        <Rect x={205} y={136} width={60} height={38} rx={15} fill="url(#ice)" />
-        <Circle cx={224} cy={155} r={7} fill="url(#ink)" />
+        {paused ? (
+          <G stroke="#B6DAFF" fill="none" strokeWidth={2} opacity={0.85}>
+            <Rect x={102} y={143} width={43} height={28} rx={4} />
+            <Path d="M102 152H145M102 162H145" />
+            <Circle cx={123.5} cy={157} r={7} fill="#336CFF" />
+          </G>
+        ) : <G>
+          <Rect x={205} y={139} width={60} height={39} rx={15} fill="#102988" />
+          <Rect x={205} y={136} width={60} height={38} rx={15} fill="url(#ice)" />
+          <Circle cx={224} cy={155} r={7} fill="url(#ink)" />
+        </G>}
       </Svg>}
+      {paused && <PauseBadge />}
     </>
   );
 }
@@ -217,14 +292,17 @@ export function Illustration({ scene, compact = false }: { scene: Scene; compact
     <View pointerEvents="none" aria-hidden style={{ width: '100%', maxWidth, alignSelf: 'center' }}>
       <View style={styles.stage}>
         <Backdrop />
-        <Animated.View style={[StyleSheet.absoluteFill, enter(still, 0, 420)]}>
-          <Animated.View style={[StyleSheet.absoluteFill, !compact && scene !== 'read' && loop(still, sway, 3200, { alternate: true, easing: 'ease-in-out' })]}>
-            {paper ? <Paper hand={scene === 'intro'} /> : scene === 'check' || scene === 'lost' ? (
-              <Svg viewBox={STAGE}><Paint />{scene === 'check' ? <Passport /> : <Phone />}</Svg>
-            ) : <Wallet scene={scene} />}
-            {(scene === 'check' || scene === 'lost' || scene === 'key') && <Seal scene={scene} />}
+        {scene === 'creating' ? <CreatingWallet /> : scene === 'unlock' ? <WalletLock /> : (
+          <Animated.View style={[StyleSheet.absoluteFill, enter(still, 0, 420)]}>
+            <Animated.View style={[StyleSheet.absoluteFill, !compact && scene !== 'read' && loop(still, sway, 3200, { alternate: true, easing: 'ease-in-out' })]}>
+              {paper ? <Paper hand={scene === 'intro'} /> : scene === 'check' || scene === 'lost' || scene === 'setup' ? (
+                <Svg viewBox={STAGE}><Paint />{scene === 'check' ? <Passport /> : <Phone setup={scene === 'setup'} />}</Svg>
+              ) : <Wallet scene={scene} />}
+              {scene === 'setup' && <SetupKey />}
+              {(scene === 'check' || scene === 'lost' || scene === 'key') && <Seal scene={scene} />}
+            </Animated.View>
           </Animated.View>
-        </Animated.View>
+        )}
         {scene === 'intro' && (
           <View style={styles.fade}>
             <Svg width="100%" height="100%">

@@ -1,11 +1,13 @@
 import { Redirect, Stack, router, useSegments } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, StatusBar, useColorScheme, View } from 'react-native';
 import { OfflineBar } from '@/components/OfflineBar';
 import { PrivacyCover } from '@/components/PrivacyCover';
 import { LifeBuoy } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { TextButton } from '@/components/ui';
+import { ReviewSetupScreen, SetupPausedScreen, UnlockScreen } from '@/components/WalletAccess';
+import { RecoveryPending } from '@/platform/recoveryJournal';
 import { unlockMessage } from '@/onboarding/restore';
 import {
   canCancelSetup, cancelSetup, deleteWalletFromDevice, deletionPending, subscribeLock,
@@ -15,10 +17,12 @@ import {
 // Every post-onboarding route lives in this group: reachable once this phone has a wallet. The
 // document flow separately requires a confirmed backup before a passport scan.
 export default function MainLayout() {
+  const dark = useColorScheme() === 'dark';
   const segments = useSegments();
   const locked = useSyncExternalStore(subscribeLock, sessionLocked, sessionLocked);
   const [mounted, setMounted] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [unlockPaused, setUnlockPaused] = useState(false);
   const [canRepair, setCanRepair] = useState(false);
   const [canCancel, setCanCancel] = useState(false);
   const [present, setPresent] = useState<boolean | null>(null);
@@ -76,29 +80,48 @@ export default function MainLayout() {
     setAttempt(n => n + 1);
   }
   if (failed && canCancel && confirm) return (
-    <OnboardingStep icon={LifeBuoy} title="Discard unfinished setup?" back={false}
-      body={message ?? 'This removes the unfinished setup key from this phone. Your previous wallet and records stay here. Any unused encrypted setup file is set aside. Keep your written backup.'}
-      primary={{ label: 'Keep setup', disabled: busy, onPress: () => { setConfirm(false); setMessage(undefined); } }}
-      secondary={{ label: 'Discard unfinished setup', tone: 'destructive', disabled: busy, onPress: () => {
+    <ReviewSetupScreen
+      busy={busy}
+      message={message}
+      onKeep={() => { setConfirm(false); setMessage(undefined); }}
+      onDiscard={() => {
         setBusy(true);
         void cancelSetup().then(retry, e => setMessage(unlockMessage(e))).finally(() => setBusy(false));
-      } }} />
+      }}
+    />
   );
-  if (failed) return (
-    <OnboardingStep icon={LifeBuoy} title="Check interrupted setup" back={false}
-      body="We couldn’t check this wallet. Keep Assert installed. Unlock your phone and try again, or use your 24 words on another trusted phone."
-      primary={{ label: 'Check saved wallet', onPress: retry }}
-      secondary={canRepair ? { label: 'Repair with matching words', onPress: () => router.push('/(onboarding)/restore') } : undefined}>
-      {!canRepair && !canCancel && <TextButton label="See recovery options" onPress={() => router.push('/(onboarding)/unlock-help')} />}
-      {canCancel && <TextButton label="Review unfinished setup" onPress={() => setConfirm(true)} />}
-    </OnboardingStep>
-  );
+  const help = () => router.push('/(onboarding)/unlock-help');
+  if (failed || (present === null && attempt > 0 && !deleting)) {
+    const review = { label: 'Review setup', onPress: () => setConfirm(true) };
+    return (
+      <SetupPausedScreen
+        busy={!failed || busy}
+        onCheck={retry}
+        secondary={canRepair ? { label: 'Repair with my 24 words', onPress: () => router.push('/(onboarding)/restore') }
+          : canCancel ? review : { label: 'Recovery options', onPress: help }}
+      >
+        {failed && canRepair && canCancel && <TextButton {...review} disabled={busy} />}
+      </SetupPausedScreen>
+    );
+  }
   if (present === null) return null;
   if (!present) return <Redirect href="/(onboarding)/welcome" />;
+  function unlock() {
+    setBusy(true);
+    void unlockSession().then(() => {
+      setMounted(true);
+      setUnlockPaused(false);
+      setMessage(undefined);
+    }, e => {
+      setUnlockPaused(e instanceof RecoveryPending);
+      setMessage(unlockMessage(e));
+    }).finally(() => setBusy(false));
+  }
   // Keep the stack mounted. Remounting issuance screens could repeat an
   // in-flight request after the system authentication prompt.
   return (
     <View style={{ flex: 1 }}>
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       {(mounted || !locked) && <Stack screenOptions={{ headerShown: false }}>
         {/* The backup is its own short flow, presented over whatever asked for it. */}
         <Stack.Screen name="backup" options={{ presentation: 'modal', gestureEnabled: false }} />
@@ -106,15 +129,9 @@ export default function MainLayout() {
       <OfflineBar />
       <PrivacyCover />
       <Modal visible={locked && segments[0] === '(main)'} onRequestClose={() => {}}>
-        <OnboardingStep icon={LifeBuoy} back={false} title="Unlock your wallet"
-          body={message ?? 'Verify it’s you to return to your wallet.'}
-          primary={{ label: 'Unlock', busy, onPress: () => {
-            setBusy(true);
-            void unlockSession().then(() => { setMounted(true); setMessage(undefined); },
-              e => setMessage(unlockMessage(e))).finally(() => setBusy(false));
-          } }}
-          secondary={{ label: 'I can’t unlock my wallet', disabled: busy,
-            onPress: () => router.push('/(onboarding)/unlock-help') }} />
+        {unlockPaused
+          ? <SetupPausedScreen retryOnly busy={busy} onCheck={unlock} secondary={{ label: 'Recovery options', onPress: help }} />
+          : <UnlockScreen busy={busy} message={message} onUnlock={unlock} onHelp={help} />}
       </Modal>
     </View>
   );
