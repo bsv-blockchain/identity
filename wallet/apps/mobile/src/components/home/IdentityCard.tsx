@@ -1,5 +1,5 @@
 import { Image, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
-import Svg, { ClipPath, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CHIP_LEVEL, SELF_SIGNED, UNCHECKED_ISSUER, UNPROVED, expiryLabel, expiryState, type IdentityCardData } from '@/identity/card';
 import { haptic } from '@/platform/haptics';
 import { ChipSymbol } from '../flow/ChipSymbol';
@@ -8,7 +8,7 @@ import { toast } from '../Toast';
 
 const SAMPLE_PHOTO = require('../../../assets/images/welcome/document-photo.jpg');
 
-const SAMPLE_CARD = { name: 'Vzorka Specimen', document: 'Passport', goodUntil: '18 Sep 2034' };
+const SAMPLE_CARD = { name: 'Clara Bennett', document: 'Passport', goodUntil: '18 Sep 2034' };
 
 /** The specimen has its own white finish so it stays distinct from a checked passport. */
 export function SampleIdentityCard() {
@@ -68,33 +68,46 @@ export function SampleIdentityCard() {
   );
 }
 
-/** Assert2's white titanium finish with a fine rosette printed into the right edge. */
+// Two fans of engraved lines form the watermark. Drawing each fan as a single path
+// keeps the ink light where adjacent curves meet.
+const engraving = Array.from({ length: 22 }, (_, i) =>
+  `M 150 ${12 + i * 2.4} C ${46 + i * 4} ${30 + i * 2} ${143 - i * 3.6} 141 ${5 + i * 4} 181`
+).join(' ');
+const counterprint = Array.from({ length: 18 }, (_, i) =>
+  `M ${39 + i * 4} 0 C ${152 - i * 4} 58 ${42 + i * 4} 127 154 ${139 + i * 2.5}`
+).join(' ');
+
+/** White paper with a pearl tint and a fine watermark confined to the outer edge. */
 function SpecimenPaper() {
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} className="overflow-hidden rounded-3xl">
+    <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill} className="overflow-hidden rounded-3xl">
       <Svg width="100%" height="100%">
         <Defs>
-          <LinearGradient id="paper" x1="0%" y1="0%" x2="45%" y2="100%">
+          <LinearGradient id="paper" x1="0%" y1="0%" x2="35%" y2="100%">
             <Stop offset="0" stopColor="#FFFFFF" />
-            <Stop offset="0.5" stopColor="#FDFEFF" />
-            <Stop offset="1" stopColor="#F0F3F8" />
+            <Stop offset="0.5" stopColor="#FEFEFF" />
+            <Stop offset="1" stopColor="#F6F8FB" />
           </LinearGradient>
-          <RadialGradient id="pearl" cx="98%" cy="48%" rx="50%" ry="62%">
-            <Stop offset="0" stopColor="#C6EEE9" stopOpacity={0.65} />
-            <Stop offset="0.5" stopColor="#CED9FF" stopOpacity={0.42} />
-            <Stop offset="1" stopColor="#F0E7FF" stopOpacity={0} />
+          <RadialGradient id="pearl" cx="100%" cy="48%" rx="42%" ry="56%">
+            <Stop offset="0" stopColor="#BAE9E8" stopOpacity={0.45} />
+            <Stop offset="0.52" stopColor="#C5D4FF" stopOpacity={0.25} />
+            <Stop offset="1" stopColor="#E1DCFE" stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#paper)" />
         <Rect width="100%" height="100%" fill="url(#pearl)" />
       </Svg>
-      <View className="absolute -right-[104px] top-1/2 -mt-24">
-        <Svg width={192} height={192} viewBox="0 0 192 192">
-          <G fill="none" stroke="#607BAC" strokeWidth={0.55} strokeOpacity={0.2}>
-            {Array.from({ length: 36 }, (_, i) => (
-              <Ellipse key={i} cx={96} cy={96} rx={93} ry={45} transform={`rotate(${i * 5} 96 96)`} />
-            ))}
-          </G>
+      <View className="absolute right-0 top-1/2 -mt-[92px]">
+        <Svg width={136} height={184} viewBox="0 0 136 184">
+          <Defs>
+            <RadialGradient id="ink" gradientUnits="userSpaceOnUse" cx={138} cy={92} rx={104} ry={72}>
+              <Stop offset="0" stopColor="#418AAB" stopOpacity={0.2} />
+              <Stop offset="0.56" stopColor="#5E78C0" stopOpacity={0.13} />
+              <Stop offset="1" stopColor="#8387C3" stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Path d={engraving} stroke="url(#ink)" strokeWidth={0.48} fill="none" />
+          <Path d={counterprint} stroke="url(#ink)" strokeWidth={0.4} fill="none" />
         </Svg>
       </View>
     </View>
