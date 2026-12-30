@@ -14,26 +14,10 @@ export type Anim = {
   animationFillMode: 'both';
 };
 
-/*
- * Motion for the welcome slides, ported from the prototype's `fr-*` keyframes
- * (prototype/app/globals.css) to Reanimated 4's CSS animations. Each slide loops on a fixed
- * cycle and its parts keep their timing in keyframe percentages, so one duration per slide
- * sets the pace and nothing has to know the other parts' delays.
- *
- * Only transform and opacity (and SVG stroke offsets) are animated, never layout. With
- * reduced motion on, every loop is left off and each slide shows its finished state.
- */
-
 /** The prototype's settle curve: a quick arrival that eases into place. */
 export const EASE_OUT = cubicBezier(0.16, 1, 0.3, 1);
-/** For the ring drawing, which should not overshoot. */
-export const EASE_IN_OUT = cubicBezier(0.4, 0, 0.2, 1);
 /** For the reader's light crossing a page. */
 export const EASE_SWEEP = cubicBezier(0.4, 0, 0.6, 1);
-
-/** The intro's cycle (hand, light, benefits) and the other three slides' cycle. */
-export const HOLD_CYCLE = 11000;
-export const CYCLE = 7000;
 
 /** True when the system asks for less motion: callers render their finished state instead. */
 export function useStill(): boolean {

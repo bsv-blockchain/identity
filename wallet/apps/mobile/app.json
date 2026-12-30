@@ -5,7 +5,7 @@
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "plugins": [
       "expo-router",
@@ -14,7 +14,7 @@
         {
           "backgroundColor": "#208AEF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120
         }
       ]
     ],
@@ -28,6 +28,12 @@
         "projectId": "21e9ab3b-302f-4e21-a1ae-ff3283659c21"
       }
     },
-    "owner": "bsvb"
+    "owner": "bsvb",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-foreground.png",
+        "backgroundColor": "#208AEF"
+      }
+    }
   }
 }

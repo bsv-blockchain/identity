@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 import { Check } from '../icons';
 
-const STEPS = ['Scan', 'Chip', 'Certificate'] as const;
+const STEPS = ['Scan', 'Chip', 'Card'] as const;
 
 /**
  * Where the passport flow is: scan the photo page, read the chip, get the certificate. Three

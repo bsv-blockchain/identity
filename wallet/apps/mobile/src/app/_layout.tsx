@@ -4,7 +4,8 @@ import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
+import { lockSession } from '@/platform/wallet';
 import { ToastHost } from '@/components/Toast';
 import { applyAppearance, loadAppearance } from '@/platform/appearance';
 
@@ -16,6 +17,13 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     Chillax: require('../../assets/fonts/Chillax-Variable.ttf'),
   });
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') lockSession();
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();

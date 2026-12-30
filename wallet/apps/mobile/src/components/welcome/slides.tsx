@@ -1,485 +1,345 @@
-import { useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { css } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { BENEFITS, CHECKS, INTRO_TITLE, READ_CHIPS } from './content';
-import { BENEFIT_ICONS, BadgeCheck, Check, Minus } from './icons';
-import { useRoomy } from '../layout';
-import { CYCLE, EASE_IN_OUT, EASE_SWEEP, HOLD_CYCLE, loop, usePalette, useStill, type Anim } from './motion';
-
-/*
- * The four welcome slides, ported from prototype/components/welcome/act-*.tsx with the
- * prototype's keyframe loops (prototype/app/globals.css, `fr-*`) on Reanimated 4's CSS
- * animations. Each slide is keyed by its index in WelcomeFlow, so its loop starts from the
- * first frame whenever it is shown. With reduced motion on, every slide shows its finished
- * state: the hand held still, all six benefits, every check that runs in green, the ring
- * closed.
- *
- * The read slide uses the prototype's earlier light sweep rather than its DocumentReveal,
- * which this app does not have.
- */
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { CreatingWallet } from './CreatingWallet';
+import { WalletLock } from './WalletLock';
+import type { SlideKey } from './content';
+import { EASE_SWEEP, enter, loop, usePalette, useStill } from './motion';
 
 const PASSPORT = require('../../../assets/images/welcome/passport-specimen.jpg');
 const ARM = require('../../../assets/images/welcome/arm.png');
-const PORTRAIT = require('../../../assets/images/welcome/document-photo.jpg');
+const STAGE = '0 0 340 260';
+export type Scene = SlideKey | 'waiting' | 'lost' | 'cards' | 'key' | 'unlock' | 'paused' | 'setup' | 'creating';
 
-/** The intro's square stage (the prototype's h-56), and the arm at 42% of it; the PNG is 657 x 1800. */
-const STAGE = 224;
-const ARM_W = STAGE * 0.42;
-const PAGE_H = STAGE * 0.58;
-/** The read slide's page width (the prototype's w-40); the specimen is 800 x 1135. */
-const READ_W = 160;
-const READ_H = (READ_W * 1135) / 800;
-
-/** A soft drop shadow under a page or chip, as the prototype's. */
-const PAGE_SHADOW = '0px 18px 40px -14px rgba(6, 12, 40, 0.5)';
-const CHIP_SHADOW = '0px 6px 14px -6px rgba(0, 0, 0, 0.35)';
-
-/* ---------------------------------------------------------------- slide 0 */
-
-/** The arm and page rise together, are held, and sink again. */
-const HOLD = css.keyframes({
-  '0%': { opacity: 0, transform: [{ translateY: STAGE * 0.42 }] },
-  '11%, 88%': { opacity: 1, transform: [{ translateY: 0 }] },
-  '100%': { opacity: 0, transform: [{ translateY: STAGE * 0.42 }] },
+const sway = css.keyframes({
+  from: { transform: [{ translateY: 2 }, { rotate: '-0.7deg' }] },
+  to: { transform: [{ translateY: -3 }, { rotate: '0.7deg' }] },
+});
+const scan = css.keyframes({
+  '0%, 12%': { opacity: 0, top: '0%' },
+  '18%': { opacity: 1 },
+  '59%': { opacity: 1 },
+  '66%, 100%': { opacity: 0, top: '94%' },
+});
+const settle = css.keyframes({
+  from: { opacity: 0, transform: [{ translateY: -22 }, { rotate: '-5deg' }] },
+  to: { opacity: 1, transform: [{ translateY: 0 }, { rotate: '0deg' }] },
 });
 
-/** The small movement a real hand cannot help making. */
-const SWAY = css.keyframes({
-  '0%, 100%': { transform: [{ rotate: '-1.1deg' }, { translateY: 0 }] },
-  '35%': { transform: [{ rotate: '0.5deg' }, { translateY: -STAGE * 0.015 }] },
-  '70%': { transform: [{ rotate: '-0.4deg' }, { translateY: STAGE * 0.008 }] },
-});
-
-/** The reader's light crossing the page once while it is held still. */
-const SWEEP_BAND = 16;
-const HOLD_SWEEP = css.keyframes({
-  '0%, 20%': { opacity: 0, transform: [{ translateY: -SWEEP_BAND * 0.4 }] },
-  '25%': { opacity: 1 },
-  '44%': { opacity: 1, transform: [{ translateY: SWEEP_BAND * 11.5 }] },
-  '49%, 100%': { opacity: 0, transform: [{ translateY: SWEEP_BAND * 11.5 }] },
-});
-
-/**
- * Benefits in two groups of three: each group staggers in, holds, and leaves together before
- * the next arrives, so three lines are on screen at a time. One block per position, because a
- * shared block with staggered delays would also stagger the exits.
- */
-const benefitIn = (inFrom: number, inAt: number, holdTo: number, outAt: number) =>
-  css.keyframes({
-    [`0%, ${inFrom}%`]: { opacity: 0, transform: [{ translateY: 9 }] },
-    [`${inAt}%, ${holdTo}%`]: { opacity: 1, transform: [{ translateY: 0 }] },
-    [`${outAt}%, 100%`]: { opacity: 0, transform: [{ translateY: -5 }] },
-  });
-const BENEFIT_KEYFRAMES = [
-  benefitIn(12, 17, 42, 47),
-  benefitIn(17, 22, 42, 47),
-  benefitIn(22, 27, 42, 47),
-  benefitIn(49, 54, 86, 93),
-  benefitIn(54, 59, 86, 93),
-  benefitIn(59, 64, 86, 93),
-];
-const GROUP = 3;
-
-/** Slide 0: a hand holding up a passport, then why any of it matters. */
-export function ActIntro() {
-  const still = useStill();
-  const palette = usePalette();
-  // Wide screens: the hand and passport on the left, why it matters on the right, as the web
-  // prototype lays it out from its sm breakpoint.
-  const wide = useRoomy();
+// Fine lines echo the engraved patterns on the specimen. Leave the centre
+// clear so the same stage works with both the photo and the vector objects.
+function Backdrop() {
+  const { bolt } = usePalette();
   return (
-    <View className="w-full items-center gap-6" style={wide ? { flexDirection: 'row', gap: 40 } : undefined}>
-      {/* A square stage: the passport behind, the hand in front with its thumb over the page edge.
-          Sizes follow the prototype's STAGE percentages, computed for a fixed stage so the
-          images get real dimensions (Android does not size an absolute Image from % + aspectRatio). */}
-      <View className="items-center overflow-hidden" style={wide ? { width: STAGE + 40, height: STAGE + 40, justifyContent: 'center' } : { width: '100%', height: STAGE }} aria-hidden>
-        <Animated.View style={[{ width: STAGE, height: STAGE }, loop(still, HOLD, HOLD_CYCLE)]}>
-          <Animated.View
-            style={[
-              { width: STAGE, height: STAGE, transformOrigin: '50% 100%' },
-              still ? { transform: [{ rotate: '-1.1deg' }] } : loop(still, SWAY, HOLD_CYCLE * 0.55, { easing: 'ease-in-out', alternate: true }),
-            ]}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                left: STAGE * 0.37,
-                top: STAGE * 0.07,
-                height: PAGE_H,
-                width: STAGE * 0.409,
-                borderRadius: 3,
-                boxShadow: PAGE_SHADOW,
-                // turned about its lower-left corner, the point the thumb holds
-                transform: [{ rotate: '-6deg' }],
-                transformOrigin: '0% 100%',
-              }}
-            >
-              <View className="h-full w-full overflow-hidden rounded-[3px]">
-                <Image source={PASSPORT} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                {!still && (
-                  <Animated.View
-                    style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: SWEEP_BAND }, loop(still, HOLD_SWEEP, HOLD_CYCLE, { easing: EASE_SWEEP })]}
-                  >
-                    <LightBand />
-                  </Animated.View>
-                )}
-              </View>
-            </View>
-            <Image
-              source={ARM}
-              style={{ position: 'absolute', left: STAGE * 0.2, top: STAGE * 0.55, width: ARM_W, height: (ARM_W * 1800) / 657 }}
-              resizeMode="contain"
-            />
-          </Animated.View>
-        </Animated.View>
-        {/* The forearm fades into the page instead of being cut off at the stage's edge; the
-            fade starts below the passport so its shadow stays whole. */}
-        <Svg style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STAGE * 0.18 }} width="100%" height={STAGE * 0.18}>
-          <Defs>
-            <LinearGradient id="armFade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={palette.background} stopOpacity={0} />
-              <Stop offset="1" stopColor={palette.background} stopOpacity={1} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#armFade)" />
-        </Svg>
-      </View>
+    <Svg viewBox={STAGE} style={StyleSheet.absoluteFill}>
+      <Defs>
+        <RadialGradient id="halo">
+          <Stop stopColor="#629BFF" stopOpacity={0.28} />
+          <Stop offset="1" stopColor="#629BFF" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx={170} cy={129} rx={167} ry={125} fill="url(#halo)" />
+      <G transform="rotate(-17 170 130)" fill="none" stroke={bolt}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <Ellipse key={n} cx={170} cy={130} rx={108 + n * 5} ry={101 - n * 3.2}
+            strokeWidth={0.72} opacity={0.12 + n * 0.006} />
+        ))}
+      </G>
+      <Path d="M56 59Q57 70 68 71Q57 72 56 83Q55 72 44 71Q55 70 56 59Z" fill={bolt} />
+      <Path d="M282 154Q283 168 296 169Q283 170 282 184Q281 170 268 169Q281 168 282 154Z" fill="#F9AC20" />
+      <Circle cx={72} cy={194} r={3.5} fill="#81ACFF" />
+      <Circle cx={256} cy={44} r={3} fill={bolt} />
+    </Svg>
+  );
+}
 
-      <View className="gap-4" style={wide ? { flex: 1 } : { width: '100%' }}>
-        <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display text-foreground">
-          {INTRO_TITLE}
-        </Text>
-        {still ? (
-          <View className="gap-3">
-            {BENEFITS.map((b) => (
-              <BenefitRow key={b.title} {...b} />
-            ))}
+function Paper({ hand }: { hand: boolean }) {
+  const { bolt } = usePalette();
+  const still = useStill();
+  return (
+    <>
+      {!hand && <Svg viewBox={STAGE} style={StyleSheet.absoluteFill}>
+        <Path d="M83 47V29Q83 14 98 14H115M225 14H242Q257 14 257 29V47M83 213V231Q83 246 98 246H115M225 246H242Q257 246 257 231V213"
+          stroke={bolt} strokeWidth={3} strokeLinecap="round" fill="none" />
+      </Svg>}
+      <View style={[styles.paper, hand ? styles.held : styles.flat]}>
+        <Image source={PASSPORT} style={styles.full} resizeMode="cover" />
+        {!hand && !still && (
+          <Animated.View style={[styles.scan, loop(false, scan, 4400, { easing: EASE_SWEEP })]}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+                  <Stop stopColor="#21C8FF" stopOpacity={0} />
+                  <Stop offset="0.8" stopColor="#49E1FF" stopOpacity={0.65} />
+                  <Stop offset="0.9" stopColor="white" />
+                  <Stop offset="1" stopColor="#008CFF" stopOpacity={0.3} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#light)" />
+            </Svg>
+          </Animated.View>
+        )}
+      </View>
+      {hand && <Image source={ARM} style={styles.arm} resizeMode="contain" />}
+    </>
+  );
+}
+
+function Paint() {
+  return (
+    <Defs>
+      <LinearGradient id="ink" x1="0" y1="0" x2="0.85" y2="1">
+        <Stop stopColor="#579AFF" /><Stop offset="0.53" stopColor="#144FFF" /><Stop offset="1" stopColor="#102DA6" />
+      </LinearGradient>
+      <LinearGradient id="ice" x1="0" y1="0" x2="0.35" y2="1">
+        <Stop stopColor="white" /><Stop offset="0.5" stopColor="#D5EBFF" /><Stop offset="1" stopColor="#8EB8FF" />
+      </LinearGradient>
+      <LinearGradient id="metal" x1="0" y1="0" x2="0.9" y2="1">
+        <Stop stopColor="#FFF1A4" /><Stop offset="0.55" stopColor="#FFBE33" /><Stop offset="1" stopColor="#ED8616" />
+      </LinearGradient>
+    </Defs>
+  );
+}
+
+function Card() {
+  return (
+    <G>
+      <Rect width={144} height={92} rx={13} fill="url(#ice)" stroke="white" strokeWidth={2} />
+      <Circle cx={35} cy={43} r={21} fill="#6BA0FF" />
+      <Circle cx={35} cy={38} r={7} fill="white" />
+      <Path d="M22 56Q24 46 35 46Q46 46 48 56Q35 67 22 56" fill="white" />
+      <Path d="M70 34H123M70 46H106M70 58H91" stroke="#5489E6" strokeWidth={6} strokeLinecap="round" />
+    </G>
+  );
+}
+
+function Passport() {
+  return (
+    <G transform="rotate(-11 155 130)">
+      <Rect x={92} y={38} width={132} height={182} rx={12} fill="#122779" />
+      <Rect x={95} y={35} width={127} height={180} rx={11} fill="url(#ice)" />
+      <Rect x={88} y={32} width={132} height={180} rx={11} fill="url(#ink)" stroke="#719FFF" />
+      <Path d="M99 35V209" stroke="#1334A7" opacity={0.55} strokeWidth={2} />
+      <G stroke="#FFDF87" strokeWidth={2.8} fill="none">
+        <Circle cx={158} cy={113} r={34} />
+        <Ellipse cx={158} cy={113} rx={15} ry={34} />
+        <Path d="M124 113H192M129 95Q158 108 187 95M129 131Q158 118 187 131" />
+        <Rect x={146} y={172} width={24} height={15} rx={3} />
+        <Path d="M146 180H170" /><Circle cx={158} cy={180} r={4} fill="#1C52EE" />
+      </G>
+    </G>
+  );
+}
+
+function Phone({ setup }: { setup: boolean }) {
+  return (
+    <G transform="rotate(-10 163 129)">
+      <Rect x={106} y={17} width={116} height={225} rx={26} fill="#112D88" />
+      <Rect x={103} y={14} width={116} height={225} rx={26} fill="url(#ink)" stroke="#9AC1FF" strokeWidth={2} />
+      <Rect x={109} y={20} width={104} height={213} rx={21} fill="url(#ice)" />
+      <Rect x={144} y={26} width={34} height={9} rx={5} fill="#152E70" />
+      {setup ? (
+        <G>
+          <Path d="M144 99V84a17 17 0 0 1 34 0v15" fill="none" stroke="#3457BA" strokeWidth={8} />
+          <Path d="M144 98V83a17 17 0 0 1 34 0v15" fill="none" stroke="#699EFF" strokeWidth={5} />
+          <Rect x={133} y={94} width={57} height={46} rx={11} fill="#143190" />
+          <Rect x={132} y={91} width={57} height={46} rx={11} fill="url(#ink)" stroke="#97C2FF" />
+          <Circle cx={161} cy={111} r={6} fill="white" />
+          <Path d="M161 112V122" stroke="white" strokeWidth={5} strokeLinecap="round" />
+          {[0, 1, 2, 3].map(i => <Circle key={i} cx={140 + i * 14} cy={157} r={4} fill="#5685E4" />)}
+        </G>
+      ) : (
+        <G>
+          <G fill="none" stroke="#3B75FF">
+            <Circle cx={161} cy={121} r={48} opacity={0.22} />
+            <Circle cx={161} cy={121} r={32} opacity={0.45} />
+          </G>
+          <Circle cx={161} cy={121} r={15} fill="url(#ink)" stroke="white" strokeWidth={4} />
+        </G>
+      )}
+      <Path d="M141 225H181" stroke="#648BDD" strokeWidth={4} strokeLinecap="round" />
+    </G>
+  );
+}
+
+// A separate layer lets the badge float a little above the pocket.
+const bob = css.keyframes({
+  from: { transform: [{ translateY: -2 }] },
+  to: { transform: [{ translateY: 3 }] },
+});
+
+/** The key moves independently of the phone. No motion is needed to read the instructions. */
+function SetupKey() {
+  const still = useStill();
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2600, { alternate: true, easing: 'ease-in-out' })]}>
+      <Svg viewBox={STAGE}>
+        <Paint />
+        <G transform="translate(177 196) rotate(-42)" fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <G stroke="#122677" opacity={0.18} strokeWidth={18} transform="translate(-2 9)">
+            <Path d="M30 0H107M81 0V15M102 0V18" />
+            <Circle r={27} />
+          </G>
+          <G stroke="#A86015" strokeWidth={18} transform="translate(-1 4)">
+            <Path d="M30 0H107M81 0V15M102 0V18" />
+            <Circle r={27} />
+          </G>
+          <Path d="M30 0H107M81 0V15M102 0V18" stroke="url(#metal)" strokeWidth={18} />
+          <Circle r={27} stroke="url(#metal)" strokeWidth={18} />
+          <Path d="M33 -6H105M-32 0A32 32 0 0 1 26 -18" stroke="#FFF7CF" strokeWidth={2.5} />
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
+
+function PauseBadge() {
+  const still = useStill();
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2400, { alternate: true, easing: 'ease-in-out' })]}>
+      <Svg viewBox={STAGE}>
+        <Paint />
+        <G transform="translate(222 179) rotate(9)">
+          <Circle cy={5} r={42} fill="#122677" opacity={0.22} />
+          <Circle cy={3} r={40} fill="#BD701E" />
+          <Circle r={40} fill="url(#metal)" stroke="#FFF5C9" strokeWidth={2} />
+          <Circle r={34} fill="none" stroke="#FFF8D6" strokeOpacity={0.68} />
+          <Path d="M-8 -12V12M8 -12V12" stroke="#754000" strokeWidth={9} strokeLinecap="round" />
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
+
+function Wallet({ scene }: { scene: Scene }) {
+  const still = useStill();
+  const cards = scene === 'cards' || scene === 'waiting';
+  const paused = scene === 'paused';
+  return (
+    <>
+      <Svg viewBox={STAGE} style={StyleSheet.absoluteFill}>
+        <Paint />
+        <G transform="rotate(-10 170 130)">
+          <Rect x={73} y={72} width={183} height={123} rx={20} fill="#122E92" />
+          <Rect x={81} y={80} width={168} height={108} rx={14} fill="url(#ink)" />
+        </G>
+      </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, !still && { animationName: settle, animationDuration: 640, animationFillMode: 'both' }]}>
+        <Svg viewBox={STAGE}>
+          <Paint />
+          <G transform={cards ? 'translate(109 92) rotate(9)' : 'translate(101 50) rotate(-5)'}><Card /></G>
+        </Svg>
+      </Animated.View>
+      {!cards && <Svg viewBox={STAGE} style={StyleSheet.absoluteFill}>
+        <Paint />
+        <Rect x={78} y={105} width={183} height={114} rx={20} fill="#132B8D" />
+        <Rect x={75} y={99} width={183} height={114} rx={19} fill="url(#ink)" stroke="#88B0FF" strokeWidth={1.5} />
+        <Rect x={83} y={107} width={167} height={98} rx={14} fill="none" stroke="#BBDFFF" strokeDasharray="3 4" opacity={0.65} />
+        {paused ? (
+          <G stroke="#B6DAFF" fill="none" strokeWidth={2} opacity={0.85}>
+            <Rect x={102} y={143} width={43} height={28} rx={4} />
+            <Path d="M102 152H145M102 162H145" />
+            <Circle cx={123.5} cy={157} r={7} fill="#336CFF" />
+          </G>
+        ) : <G>
+          <Rect x={205} y={139} width={60} height={39} rx={15} fill="#102988" />
+          <Rect x={205} y={136} width={60} height={38} rx={15} fill="url(#ice)" />
+          <Circle cx={224} cy={155} r={7} fill="url(#ink)" />
+        </G>}
+      </Svg>}
+      {paused && <PauseBadge />}
+    </>
+  );
+}
+
+function Seal({ scene }: { scene: Scene }) {
+  const still = useStill();
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, enter(still, 190, 440)]}>
+      <Svg viewBox={STAGE}>
+        <Paint />
+        {scene === 'check' ? <G transform="translate(222 176) rotate(9)">
+          <Path d="M0 -46L42 -30V0Q42 36 0 56Q-42 36 -42 0V-30Z" fill="#102675" />
+          <Path d="M0 -50L42 -34V-4Q42 32 0 52Q-42 32 -42 -4V-34Z" fill="url(#ice)" stroke="white" strokeWidth={2} />
+          <Path d="M0 -40L33 -27V-4Q33 22 0 41Q-33 22 -33 -4V-27Z" fill="url(#ink)" />
+          <Path d="M-16 -2L-5 10L16 -14" fill="none" stroke="white" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
+        </G> : scene === 'lost' ? <G transform="translate(221 185) rotate(8)">
+          <Path d="M-22 -8V-26a22 22 0 0 1 44 0V-8" stroke="#193DA0" strokeWidth={14} fill="none" />
+          <Path d="M-22 -8V-28a22 22 0 0 1 44 0V-8" stroke="url(#ice)" strokeWidth={10} fill="none" />
+          <Rect x={-39} y={-13} width={80} height={61} rx={14} fill="#B56B18" />
+          <Rect x={-41} y={-17} width={80} height={61} rx={14} fill="url(#metal)" stroke="#FFF1AA" strokeWidth={2} />
+          <Circle cy={9} r={9} fill="#633C19" /><Path d="M0 10V25" stroke="#633C19" strokeWidth={9} strokeLinecap="round" />
+        </G> : <G transform="translate(181 126) rotate(-37)">
+          <Path d="M-35 0H43V18M20 0V13" stroke="#905318" strokeWidth={18} strokeLinejoin="round" fill="none" />
+          <Circle cx={-50} cy={0} r={25} fill="none" stroke="#905318" strokeWidth={17} />
+          <Path d="M-35 -4H43V14M20 -4V9" stroke="url(#metal)" strokeWidth={17} strokeLinejoin="round" fill="none" />
+          <Circle cx={-50} cy={-4} r={25} fill="none" stroke="url(#metal)" strokeWidth={17} />
+        </G>}
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** The object always stays visible. Motion never controls what can be read. */
+export function Illustration({ scene, compact = false }: { scene: Scene; compact?: boolean }) {
+  const still = useStill();
+  const { height, fontScale } = useWindowDimensions();
+  const { background } = usePalette();
+  const small = height < 740 || fontScale > 1.25;
+  const maxWidth = compact ? (small ? 164 : 236) : (small ? 236 : 340);
+  const paper = scene === 'intro' || scene === 'read';
+  return (
+    <View pointerEvents="none" aria-hidden style={{ width: '100%', maxWidth, alignSelf: 'center' }}>
+      <View style={styles.stage}>
+        <Backdrop />
+        {scene === 'creating' ? <CreatingWallet /> : scene === 'unlock' ? <WalletLock /> : (
+          <Animated.View style={[StyleSheet.absoluteFill, enter(still, 0, 420)]}>
+            <Animated.View style={[StyleSheet.absoluteFill, !compact && scene !== 'read' && loop(still, sway, 3200, { alternate: true, easing: 'ease-in-out' })]}>
+              {paper ? <Paper hand={scene === 'intro'} /> : scene === 'check' || scene === 'lost' || scene === 'setup' ? (
+                <Svg viewBox={STAGE}><Paint />{scene === 'check' ? <Passport /> : <Phone setup={scene === 'setup'} />}</Svg>
+              ) : <Wallet scene={scene} />}
+              {scene === 'setup' && <SetupKey />}
+              {scene === 'waiting' && <Animated.View style={[StyleSheet.absoluteFill, loop(still, bob, 2000, { alternate: true, easing: 'ease-in-out' })]}>
+                <Svg viewBox={STAGE}>
+                  <Paint />
+                  <Circle cx={236} cy={175} r={39} fill="url(#ink)" stroke="white" strokeWidth={5} />
+                  <Path d="M236 153V175L251 183" stroke="white" strokeLinecap="round" strokeLinejoin="round" strokeWidth={6} fill="none" />
+                </Svg>
+              </Animated.View>}
+              {(scene === 'check' || scene === 'lost' || scene === 'key') && <Seal scene={scene} />}
+            </Animated.View>
+          </Animated.View>
+        )}
+        {scene === 'intro' && (
+          <View style={styles.fade}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+                  <Stop stopColor={background} stopOpacity={0} />
+                  <Stop offset="0.84" stopColor={background} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#fade)" />
+            </Svg>
           </View>
-        ) : (
-          <BenefitGroups />
         )}
       </View>
     </View>
   );
 }
 
-/**
- * Both groups occupy the same place: the first sets the height in flow, the second sits over
- * it, and the column is as tall as the taller group so nothing below moves as they swap.
- */
-function BenefitGroups() {
-  const [height, setHeight] = useState(0);
-  const groups = [BENEFITS.slice(0, GROUP), BENEFITS.slice(GROUP, GROUP * 2)];
-  return (
-    <View style={{ minHeight: height }}>
-      {groups.map((group, g) => (
-        <View
-          key={g}
-          className="gap-3"
-          style={g === 0 ? undefined : { position: 'absolute', left: 0, right: 0, top: 0 }}
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            setHeight((prev) => Math.max(prev, h));
-          }}
-        >
-          {group.map((b, j) => (
-            <Animated.View key={b.title} style={loop(false, BENEFIT_KEYFRAMES[g * GROUP + j]!, HOLD_CYCLE)}>
-              <BenefitRow {...b} />
-            </Animated.View>
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function BenefitRow({ icon, title, body }: (typeof BENEFITS)[number]) {
-  const Icon = BENEFIT_ICONS[icon];
-  return (
-    <View className="flex-row items-start gap-3">
-      <View className="mt-0.5 size-9 items-center justify-center rounded-xl bg-secondary">
-        <Icon className="text-muted-foreground" size={16} />
-      </View>
-      <View className="flex-1">
-        <Text textBreakStrategy="balanced" className="text-callout font-semibold text-foreground">{title}</Text>
-        <Text textBreakStrategy="balanced" className="mt-0.5 text-footnote text-muted-foreground">{body}</Text>
-      </View>
-    </View>
-  );
-}
-
-/** The reader's light: a thin cyan band, brightest in the middle. */
-function LightBand() {
-  return (
-    <Svg width="100%" height="100%" preserveAspectRatio="none">
-      <Defs>
-        <LinearGradient id="sweep" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="rgb(72,214,236)" stopOpacity={0} />
-          <Stop offset="0.45" stopColor="rgb(72,214,236)" stopOpacity={0.3} />
-          <Stop offset="0.5" stopColor="rgb(205,244,250)" stopOpacity={0.9} />
-          <Stop offset="0.55" stopColor="rgb(72,214,236)" stopOpacity={0.3} />
-          <Stop offset="1" stopColor="rgb(72,214,236)" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#sweep)" />
-    </Svg>
-  );
-}
-
-/* ---------------------------------------------------------------- slide 1 */
-
-/** The page arrives, is read, and leaves. */
-const DOC = css.keyframes({
-  '0%': { opacity: 0, transform: [{ translateY: 16 }, { scale: 0.96 }] },
-  '10%, 90%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
-  '100%': { opacity: 0, transform: [{ translateY: 16 }, { scale: 0.96 }] },
+const styles = StyleSheet.create({
+  // Calculate height from the already constrained width, including on tablets.
+  stage: { width: '100%', aspectRatio: 340 / 260, overflow: 'hidden' },
+  // Extend past the clipping edge to cover fractional pixels at non-integer screen densities.
+  fade: { position: 'absolute', bottom: -3, width: '100%', height: '23%' },
+  full: { width: '100%', height: '100%' },
+  paper: {
+    position: 'absolute', borderRadius: 5, overflow: 'hidden',
+    boxShadow: '0px 12px 24px -8px rgba(10,32,89,0.37)',
+  },
+  held: { width: '36%', height: '67%', top: '7%', left: '35%', transform: [{ rotate: '-8deg' }] },
+  flat: { width: '41%', height: '76%', top: '12%', left: '29.5%' },
+  arm: { position: 'absolute', width: '33%', height: '118%', left: '20%', top: '59%' },
+  scan: { position: 'absolute', width: '100%', height: '10%' },
 });
-
-/** The light crossing the page. */
-const READ_BAND = 20;
-const READ_SWEEP = css.keyframes({
-  '0%, 9%': { opacity: 0, transform: [{ translateY: -READ_BAND * 0.6 }] },
-  '13%': { opacity: 1 },
-  '40%': { opacity: 1, transform: [{ translateY: READ_BAND * 11 }] },
-  '46%, 100%': { opacity: 0, transform: [{ translateY: READ_BAND * 11 }] },
-});
-
-/** A field leaving the page and settling beside it. */
-const CHIP = css.keyframes({
-  '0%': { opacity: 0, transform: [{ translateX: 22 }, { translateY: 10 }, { scale: 0.82 }] },
-  '6%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1.06 }] },
-  '10%, 84%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
-  '96%, 100%': { opacity: 0, transform: [{ translateX: 8 }, { translateY: 4 }, { scale: 0.94 }] },
-});
-
-/** Slide 1: the document is read; its fields arrive as chips beside it, one at a time as the light passes. */
-export function ActRead() {
-  const still = useStill();
-  return (
-    <View className="h-72 w-full flex-row items-center justify-center gap-3">
-      <View className="w-32 items-end gap-1.5">
-        {READ_CHIPS.map((c, i) => (
-          <Animated.View
-            key={c}
-            style={[{ maxWidth: '100%', boxShadow: CHIP_SHADOW, borderRadius: 999 }, loop(still, CHIP, CYCLE, { delay: 900 + i * 380 })]}
-          >
-            <View className="flex-row items-center gap-1.5 rounded-full bg-positive px-2.5 py-1">
-              <Check className="text-positive-foreground" size={12} strokeWidth={3} />
-              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold text-positive-foreground" numberOfLines={1}>
-                {c}
-              </Text>
-            </View>
-          </Animated.View>
-        ))}
-      </View>
-      <Animated.View style={[{ borderRadius: 6, boxShadow: PAGE_SHADOW }, loop(still, DOC, CYCLE)]}>
-        <View className="overflow-hidden rounded-md">
-          {/* Explicit size: Android does not derive height from % width + aspectRatio. */}
-          <Image source={PASSPORT} style={{ width: READ_W, height: READ_H }} resizeMode="cover" />
-          {!still && (
-            <Animated.View
-              style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: READ_BAND }, loop(still, READ_SWEEP, CYCLE, { easing: EASE_SWEEP })]}
-            >
-              <LightBand />
-            </Animated.View>
-          )}
-        </View>
-      </Animated.View>
-    </View>
-  );
-}
-
-/* ---------------------------------------------------------------- slide 2 */
-
-/** The green fill arriving behind a label. */
-const FILL = css.keyframes({
-  '0%, 4%': { opacity: 0, transform: [{ scale: 0.9 }] },
-  '10%': { opacity: 1, transform: [{ scale: 1.04 }] },
-  '14%, 88%': { opacity: 1, transform: [{ scale: 1 }] },
-  '98%, 100%': { opacity: 0, transform: [{ scale: 0.96 }] },
-});
-/** Two labels cross-fading, so the only thing in flight is opacity. */
-const LABEL_OUT = css.keyframes({
-  '0%, 6%': { opacity: 1 },
-  '12%, 90%': { opacity: 0 },
-  '99%, 100%': { opacity: 1 },
-});
-const LABEL_IN = css.keyframes({
-  '0%, 6%': { opacity: 0 },
-  '12%, 90%': { opacity: 1 },
-  '99%, 100%': { opacity: 0 },
-});
-
-/** Slide 2: the checks light up in a wave. Ones 0.1 does not run stay outlined with a dash. */
-export function ActCheck() {
-  const still = useStill();
-  const palette = usePalette();
-  return (
-    <View className="h-72 w-full items-center justify-center" aria-hidden>
-      <View className="flex-row flex-wrap items-center justify-center gap-2">
-        {CHECKS.map((c, i) => {
-          if (!c.run) {
-            return (
-              <View key={c.label} className="flex-row items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5">
-                <Minus className="text-muted-foreground/70" size={12} strokeWidth={3} />
-                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-medium text-muted-foreground/70">{c.label}</Text>
-              </View>
-            );
-          }
-          if (still) {
-            return (
-              <View key={c.label} className="flex-row items-center gap-1.5 rounded-full border border-positive bg-positive px-3.5 py-1.5">
-                <Check className="text-positive-foreground" size={12} strokeWidth={3} />
-                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-medium text-positive-foreground">{c.label}</Text>
-              </View>
-            );
-          }
-          // The wave crosses the cloud in reading order, a little over a second end to end.
-          const delay = 500 + i * 110;
-          return (
-            <View key={c.label} className="rounded-full border border-border px-3.5 py-1.5">
-              <Animated.View
-                style={[{ position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: 999, backgroundColor: palette.positive }, loop(still, FILL, CYCLE, { delay })]}
-              />
-              {/* The unchecked label carries an invisible tick, which sizes the pill, so the
-                  checked label (tick, gap, label) fits without overflowing. */}
-              <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6 }, loop(still, LABEL_OUT, CYCLE, { delay, easing: 'linear' })]}>
-                <Check className="text-muted-foreground opacity-0" size={12} strokeWidth={3} />
-                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-medium text-muted-foreground">{c.label}</Text>
-              </Animated.View>
-              <Animated.View
-                style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, loop(still, LABEL_IN, CYCLE, { delay, easing: 'linear' })]}
-              >
-                <Check className="text-positive-foreground" size={12} strokeWidth={3} />
-                <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-medium text-positive-foreground">{c.label}</Text>
-              </Animated.View>
-            </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-/* ---------------------------------------------------------------- slide 3 */
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-/**
- * Reanimated runs CSS animations on SVG elements from their `style` (its SVG support animates
- * props such as strokeDashoffset), but react-native-svg's prop types have no `style`.
- */
-const svgAnim = (anim: Anim | undefined) => (anim ? ({ style: anim } as object) : {});
-
-const RING_R = 86;
-const RING_LENGTH = 2 * Math.PI * RING_R;
-/** Measured on the tick path, with a little slack so the stroke fully clears. */
-const TICK_LENGTH = 74;
-
-/** The portrait arrives first and leaves last. */
-const PORTRAIT_IN = css.keyframes({
-  '0%': { opacity: 0, transform: [{ scale: 0.82 }] },
-  '8%': { opacity: 1, transform: [{ scale: 1.04 }] },
-  '14%, 86%': { opacity: 1, transform: [{ scale: 1 }] },
-  '98%, 100%': { opacity: 0, transform: [{ scale: 0.86 }] },
-});
-/** The ring drawing itself clockwise around the portrait. */
-const RING = css.keyframes({
-  '0%, 8%': { strokeDashoffset: RING_LENGTH },
-  '38%, 90%': { strokeDashoffset: 0 },
-  '100%': { strokeDashoffset: RING_LENGTH },
-});
-/** The disc behind the tick, which must not sit there empty waiting for it. */
-const TICK_PLATE = css.keyframes({
-  '0%, 30%': { opacity: 0, transform: [{ scale: 0.6 }] },
-  '37%': { opacity: 1, transform: [{ scale: 1.1 }] },
-  '43%, 88%': { opacity: 1, transform: [{ scale: 1 }] },
-  '98%, 100%': { opacity: 0, transform: [{ scale: 0.8 }] },
-});
-/** The tick stroking in after the ring closes. */
-const TICK = css.keyframes({
-  '0%, 34%': { strokeDashoffset: TICK_LENGTH },
-  '48%, 90%': { strokeDashoffset: 0 },
-  '100%': { strokeDashoffset: TICK_LENGTH },
-});
-/** The badge and the chips arriving once the tick is drawn. */
-const POP = css.keyframes({
-  '0%, 46%': { opacity: 0, transform: [{ scale: 0.7 }] },
-  '54%': { opacity: 1, transform: [{ scale: 1.08 }] },
-  '60%, 88%': { opacity: 1, transform: [{ scale: 1 }] },
-  '98%, 100%': { opacity: 0, transform: [{ scale: 0.9 }] },
-});
-
-/**
- * Slide 3: the proof lands, and it is yours: a DID and a certificate, no handles in 0.1.
- * Strict order, because the sequence is the argument: the face arrives, the ring closes, the
- * tick lands, and only then does anything say verified.
- */
-export function ActVerified() {
-  const still = useStill();
-  const { positive, border, positiveForeground } = usePalette();
-  return (
-    <View className="h-72 w-full items-center justify-center" aria-hidden>
-      <View className="size-52">
-        <Animated.View style={[{ position: 'absolute', top: 20, left: 20, right: 20, bottom: 20 }, loop(still, PORTRAIT_IN, CYCLE)]}>
-          <View className="h-full w-full overflow-hidden rounded-full bg-secondary">
-            <Image source={PORTRAIT} className="h-full w-full" resizeMode="cover" />
-          </View>
-        </Animated.View>
-        {/* Turned a quarter so the ring starts drawing from the top. */}
-        <Svg viewBox="0 0 208 208" style={{ position: 'absolute', width: '100%', height: '100%', transform: [{ rotate: '-90deg' }] }}>
-          <Circle cx={104} cy={104} r={RING_R} fill="none" stroke={border} strokeWidth={5} />
-          <AnimatedCircle
-            cx={104}
-            cy={104}
-            r={RING_R}
-            fill="none"
-            stroke={positive}
-            strokeWidth={5}
-            strokeLinecap="round"
-            strokeDasharray={`${RING_LENGTH} ${RING_LENGTH}`}
-            strokeDashoffset={0}
-            {...svgAnim(loop(still, RING, CYCLE, { easing: EASE_IN_OUT }))}
-          />
-        </Svg>
-        <View className="absolute -bottom-1 left-1/2 -ml-7 size-14">
-          <Animated.View style={[{ width: '100%', height: '100%' }, loop(still, TICK_PLATE, CYCLE)]}>
-            <View className="h-full w-full items-center justify-center rounded-full border-4 border-background bg-positive">
-              <Svg viewBox="0 0 32 32" width={28} height={28}>
-                <AnimatedPath
-                  d="M8 17.5 13.5 23 24 10"
-                  fill="none"
-                  stroke={positiveForeground}
-                  strokeWidth={3.4}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeDasharray={`${TICK_LENGTH} ${TICK_LENGTH}`}
-                  strokeDashoffset={0}
-                  {...svgAnim(loop(still, TICK, CYCLE))}
-                />
-              </Svg>
-            </View>
-          </Animated.View>
-        </View>
-        {/* the verified mark, the one place gold appears */}
-        <Animated.View style={[{ position: 'absolute', right: -8, top: 8, boxShadow: CHIP_SHADOW, borderRadius: 999 }, loop(still, POP, CYCLE, { delay: 100 })]}>
-          <View className="flex-row items-center gap-1 rounded-full bg-gold px-2.5 py-1">
-            <BadgeCheck color="#3a2600" size={12} />
-            <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold text-[#3a2600]">Verified</Text>
-          </View>
-        </Animated.View>
-      </View>
-      <View className="absolute inset-x-0 bottom-1 flex-row justify-center gap-2">
-        {['did:bsv:…', 'Passport certificate'].map((label, i) => (
-          <Animated.View key={label} style={loop(still, POP, CYCLE, { delay: 500 + i * 250 })}>
-            <View className="rounded-full border border-border bg-card px-2.5 py-1">
-              <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-medium text-foreground">{label}</Text>
-            </View>
-          </Animated.View>
-        ))}
-      </View>
-    </View>
-  );
-}

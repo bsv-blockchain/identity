@@ -20,6 +20,11 @@ const IOS = Platform.OS === 'ios';
 const REST = IOS ? { left: (W - PHONE.width) / 2, top: COVER.top + COVER.height / 2 } : { left: (W - PHONE.width) / 2, top: COVER.top };
 const READER = IOS ? { x: W / 2, y: REST.top + 8 } : { x: W / 2, y: COVER.top + COVER.height / 2 };
 
+const SEARCH = css.keyframes({
+  '0%, 100%': { transform: [{ translateY: -10 }] },
+  '50%': { transform: [{ translateY: 24 }] },
+});
+
 const ARRIVE = css.keyframes({
   '0%': { opacity: 0, transform: [{ translateY: 70 }] },
   '18%, 76%': { opacity: 1, transform: [{ translateY: 0 }] },
@@ -31,7 +36,7 @@ const RING = css.keyframes({
   '100%': { opacity: 0, transform: [{ scale: 1.5 }] },
 });
 
-export function HoldPhoneArt({ reading = false }: { reading?: boolean }) {
+export function HoldPhoneArt({ reading = false, searching = false }: { reading?: boolean; searching?: boolean }) {
   const still = useStill();
   const { bolt, background, border } = usePalette();
   const loop = !still && !reading;
@@ -48,6 +53,7 @@ export function HoldPhoneArt({ reading = false }: { reading?: boolean }) {
       <Animated.View
         style={[
           { position: 'absolute', ...REST, ...PHONE, borderRadius: 16, borderWidth: 3, borderColor: border, backgroundColor: background, boxShadow: '0px 12px 24px -10px rgba(0,0,0,0.45)' },
+          searching && !still ? { animationName: SEARCH, animationDuration: 3200, animationIterationCount: 'infinite', animationTimingFunction: 'ease-in-out' } :
           loop ? { animationName: ARRIVE, animationDuration: 3800, animationIterationCount: 'infinite', animationTimingFunction: EASE_OUT, animationFillMode: 'both' } : undefined,
         ]}
       >

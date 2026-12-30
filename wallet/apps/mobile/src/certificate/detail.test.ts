@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { heldCard } from '../identity/card';
 import { documentCells, documentChecks, faceChecks, levelSummary } from './detail';
 
 const CERTIFIED = {
@@ -66,9 +67,21 @@ describe('documentChecks', () => {
 });
 
 describe('levelSummary', () => {
+  it('keeps restored claims readable without granting an unknown issuer an assurance level', () => {
+    const cert = { certifier: 'issuer', subject: 'wallet' };
+    const card = heldCard(CERTIFIED, cert, []);
+    expect(card.issuerUnchecked).toBe(true);
+    expect(card.name).toBeTruthy();
+    expect(levelSummary(CERTIFIED, card.issuerUnchecked)).toMatchObject({ title: 'Issuer not confirmed', level: null });
+    expect(heldCard(CERTIFIED, cert, ['issuer']).issuerUnchecked).toBeFalsy();
+    expect(heldCard({}, cert, ['issuer']).issuerUnchecked).toBe(true);
+    expect(heldCard(SELF, { certifier: 'wallet', subject: 'wallet' }, []).selfSigned).toBe(true);
+  });
+
+
   it('a certified passport is level 3, with its evidence and how long it holds', () => {
     expect(levelSummary(CERTIFIED)).toEqual({
-      title: 'Level 3, chip verified',
+      title: 'Passport chip checked',
       level: 3,
       meaning: expect.stringContaining('The country that issued your passport signed the data on its chip'),
       evidence: 'Evidence: Netherlands passport.',
@@ -78,7 +91,7 @@ describe('levelSummary', () => {
 
   it('self-signed has no level', () => {
     const s = levelSummary(SELF);
-    expect(s.title).toBe('Self-signed');
+    expect(s.title).toBe('Signed on this phone');
     expect(s.level).toBeNull();
     expect(s.meaning).toMatch(/signed this certificate yourself/);
   });

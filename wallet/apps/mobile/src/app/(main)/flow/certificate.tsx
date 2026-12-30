@@ -1,19 +1,16 @@
-import { AuthFetch } from '@bsv/sdk';
+import { serviceAuth } from '@/flow/setupCheck';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { acquirePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
+import { resumePassportCertificate, certifierClaims, verifyPassport, withDid } from 'identity-core';
 import { useEffect, useState } from 'react';
-import { IdentityCard } from '@/components/home/IdentityCard';
 import { DidDetails } from '@/components/DidDetails';
-import { StatusCard } from '@/components/StatusCard';
-import { Text } from 'react-native';
-import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
+import { CertificateProgress, CertificateResult } from '@/components/flow/CertificateResult';
+import { Screen, TextButton } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
 import { cardFromFields } from '@/identity/card';
-import { requireCertifier } from '@/platform/certifierStore';
-import { loadWallet } from '@/platform/wallet';
+import { activeDidStorage, withWalletJob } from '@/platform/wallet';
 import { haptic } from '@/platform/haptics';
 
 /**
@@ -35,35 +32,35 @@ export default function Certificate() {
 
   useEffect(() => {
     // Captured once: Android back can clear the flow while issuance is still running.
-    const { read, did, faceCheck } = getFlow();
+    const { read, did, faceCheck, service } = getFlow();
     if (read === null || did === null || preview) return;
     let cancelled = false;
     const retry = attempt > 0;
-    (async () => {
-      try {
-        const { wallet } = await loadWallet();
-        const { url, identityKey } = await requireCertifier();
-        const r = await certificateStep(wallet, {
-          retry,
-          verify: () => verifyPassport(new AuthFetch(wallet), url, read),
-          acquire: async () =>
-            (await acquirePassportCertificate(wallet, url, identityKey, withDid(certifierClaims(read), did.did)))
-              .serialNumber,
-        });
-        // The certificate is in the wallet: keep the card photo and any face check result with it.
-        if (r.ok) await keepWithCertificate(r.serial, { read, faceCheck });
-        if (cancelled) return;
-        if (r.ok) {
-          void haptic.success();
-          setSerial(r.serial);
-        } else {
-          void haptic.error();
-          setError(r.title);
-        }
-      } catch {
-        if (!cancelled) setError(CERT_CONNECTION);
+    void withWalletJob(async wallet => {
+      if (!service) throw new Error('Scan again to confirm the service.');
+      const { url, identityKey } = service;
+      const auth = serviceAuth(wallet, service);
+      const r = await certificateStep(wallet, {
+        retry,
+        verify: () => verifyPassport(auth, url, read),
+        acquire: async () => resumePassportCertificate({
+          wallet, url, certifier: identityKey, auth, storage: await activeDidStorage(),
+          claims: withDid(certifierClaims(read), did.did), sod: read.verification.securityObject?.sod ?? '',
+        }),
+      });
+      // The certificate is in the wallet: keep the card photo and any face check result with it.
+      if (r.ok && getFlow().read === read) await keepWithCertificate(r.serial, { read, faceCheck });
+      if (cancelled || getFlow().read !== read) return;
+      if (r.ok) {
+        void haptic.success();
+        setSerial(r.serial);
+      } else {
+        void haptic.error();
+        setError(r.title);
       }
-    })();
+    }).catch(() => {
+      if (!cancelled) setError(CERT_CONNECTION);
+    });
     return () => {
       cancelled = true;
     };
@@ -73,56 +70,22 @@ export default function Certificate() {
 
   if (read === null || did === null) {
     return (
-      <Screen>
-        <Title>Passport certificate</Title>
-        <Body>This step needs a fresh passport read.</Body>
-        <TextButton label="Back to home" onPress={exitFlow} />
-      </Screen>
+      <Screen title="Passport certificate" body="This step needs a fresh passport read."
+        footer={<TextButton label="Back to home" onPress={exitFlow} />} />
     );
   }
 
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Passport certificate</Title>
-      {serial === null && error === null && (
-        <StatusCard status="working" title="Requesting your certificate" text="The verification service is issuing your passport certificate." />
-      )}
-      {error !== null && (
-        <>
-          <StatusCard status="fail" title="Your certificate wasn't issued" text={error} />
-          <Button
-            label="Try again"
-            onPress={() => {
-              setError(null);
-              setAttempt(a => a + 1);
-            }}
-          />
-          <TextButton label="Cancel" onPress={exitFlow} />
-        </>
-      )}
-      {serial !== null && (
-        <>
-          <StatusCard
-            status="pass"
-            title="In your wallet"
-            text="Your passport certificate is in your wallet. The verification service checked your chip's signature before issuing it."
-          />
-
-          {/* The card as Home will show it. */}
-          <IdentityCard card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null} />
-
+      {serial !== null ? (
+        <CertificateResult card={cardFromFields(certifierClaims(read))} photo={read.originalFacePhoto ?? null}>
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} serial={serial} />
-
-          <Card>
-            <Label>What&apos;s next</Label>
-            <Text textBreakStrategy="balanced" className="text-body text-foreground">Your card is on the Identity screen. Open it there to see every check.</Text>
-            <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">Sharing it with a business comes in a later version.</Text>
-          </Card>
-          <Button label="Done" onPress={exitFlow} />
-        </>
+        </CertificateResult>
+      ) : (
+        <CertificateProgress error={error} retry={() => { setError(null); setAttempt(a => a + 1); }} />
       )}
-    </Screen>
+    </>
   );
 }
 

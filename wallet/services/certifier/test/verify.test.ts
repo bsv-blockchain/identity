@@ -5,7 +5,7 @@ import { PrivateKey } from '@bsv/sdk'
 import type * as pkijs from 'pkijs'
 import { ClaimsStore } from '../src/claims'
 import { loadCscas } from '../src/pa/verify'
-import { handleVerify, type VerifyDeps } from '../src/routes/verify'
+import { handleSetupStatus, handleVerify, type VerifyDeps } from '../src/routes/verify'
 import { Sponsor, type Payment } from '../src/sponsor'
 import { FakeWallet } from './fakeWallet'
 import { makeSod } from './fixtures/makeSod'
@@ -56,6 +56,22 @@ describe('POST /verify', () => {
     expect(r).toEqual({ status: 200, body: { ok: true, payment: PAYMENT } })
     const sodDigest = createHash('sha256').update(Buffer.from(sodB64, 'base64')).digest('hex')
     expect(d.pay).toHaveBeenCalledWith(KEY, sodDigest)
+    expect(d.claims.take(KEY)).toEqual(CLAIMS)
+  })
+
+  it('keeps verified claims when sponsorship awaits reconciliation', async () => {
+    const d = deps()
+    d.pay.mockResolvedValueOnce(null)
+    const sponsor = { pay: d.pay, isPending: () => true }
+    const r = await handleVerify({ ...d, sponsor }, KEY, { sodB64, mrz: MRZ, claims: CLAIMS })
+    expect(r).toEqual({ status: 200, body: { ok: true, payment: null, paymentPending: true, requestId: expect.any(String) } })
+    const body = { requestId: r.body.ok && r.body.requestId }
+    expect((await handleSetupStatus(d, undefined, body)).status).toBe(401)
+    expect((await handleSetupStatus(d, 'other', body)).status).toBe(409)
+    expect((await handleSetupStatus(d, KEY, {})).status).toBe(409)
+    expect(d.pay).toHaveBeenCalledTimes(1)
+    expect(await handleSetupStatus(d, KEY, body)).toEqual({ status: 200, body: { ok: true, payment: PAYMENT } })
+    expect(d.pay.mock.calls[1]).toEqual(d.pay.mock.calls[0])
     expect(d.claims.take(KEY)).toEqual(CLAIMS)
   })
 
@@ -123,7 +139,7 @@ describe('POST /verify', () => {
       status: 200,
       body: { ok: true, payment: null }
     })
-    expect(wallet.createAction).toHaveBeenCalledTimes(1)
+    expect(wallet.createAction.mock.calls.filter(([a]) => !a.options?.sendWith)).toHaveLength(1)
     expect(d.claims.take(KEY2)).toEqual(CLAIMS)
   })
 

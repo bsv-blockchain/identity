@@ -1,6 +1,8 @@
 import ExpoModulesCore
 import LocalAuthentication
 import Security
+import UIKit
+import UniformTypeIdentifiers
 
 private let service = "assert-keystore"
 
@@ -19,9 +21,88 @@ final class KeystoreUnavailable: Exception {
   override var reason: String { "Keychain error \(status)" }
 }
 
+// Retain the original security-scoped URL until the bookmark is created.
+// Passing a stringified path back from JavaScript loses the picker grant.
+private final class BackupFolderPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private var result: Promise?
+
+  func present(from controller: UIViewController, promise: Promise) {
+    guard result == nil else { promise.reject(KeystoreUnavailable(errSecNotAvailable)); return }
+    result = promise
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+    picker.delegate = self
+    picker.presentationController?.delegate = self
+    controller.present(picker, animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    defer { result = nil }
+    guard let url = urls.first, url.startAccessingSecurityScopedResource() else {
+      result?.reject(KeystoreUnavailable(errSecAuthFailed))
+      return
+    }
+    defer { url.stopAccessingSecurityScopedResource() }
+    do {
+      let bookmark = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+      result?.resolve(bookmark.base64EncodedString())
+    } catch { result?.reject(KeystoreUnavailable(errSecIO)) }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { cancel() }
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { cancel() }
+  private func cancel() {
+    result?.reject(KeystoreCancelled())
+    result = nil
+  }
+}
+
 public class AssertKeystoreModule: Module {
+  private let backupPicker = BackupFolderPicker()
   public func definition() -> ModuleDefinition {
     Name("AssertKeystore")
+
+    // A folder selected in Files is security scoped. A URL string alone
+    // cannot grant access after relaunch. Only encrypted exports enter here.
+    AsyncFunction("bookmarkFolder") { (promise: Promise) in
+      guard let controller = self.appContext?.utilities?.currentViewController() else {
+        promise.reject(KeystoreUnavailable(errSecNotAvailable))
+        return
+      }
+      self.backupPicker.present(from: controller, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("saveBackup") { (bookmark: String, name: String, raw: String) in
+      guard let data = Data(base64Encoded: bookmark), raw.hasPrefix("ASSERT-IDENTITY-"),
+            name.range(of: #"^Assert-[0-9-]+-[a-f0-9]+[.]assert$"#, options: .regularExpression) != nil
+        else { throw KeystoreUnavailable(errSecParam) }
+      var stale = false
+      let folder = try URL(resolvingBookmarkData: data, options: [.withoutUI],
+                           relativeTo: nil, bookmarkDataIsStale: &stale)
+      guard !stale, folder.startAccessingSecurityScopedResource() else { throw KeystoreUnavailable(errSecAuthFailed) }
+      defer { folder.stopAccessingSecurityScopedResource() }
+      let file = folder.appendingPathComponent(name)
+      let bytes = Data(raw.utf8)
+      var error: NSError?
+      var verified = false
+      NSFileCoordinator().coordinate(writingItemAt: file, options: [], error: &error) { url in
+        do {
+          try bytes.write(to: url, options: .withoutOverwriting)
+          verified = try Data(contentsOf: url) == bytes
+        } catch { verified = false }
+      }
+      guard error == nil, verified else { throw KeystoreUnavailable(errSecIO) }
+    }
+
+    AsyncFunction("recoveryDirectory") { () -> String in
+      let files = FileManager.default
+      let base = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      var directory = base.appendingPathComponent("AssertRecovery", isDirectory: true)
+      try files.createDirectory(at: directory, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try directory.setResourceValues(values)
+      return directory.absoluteString
+    }
 
     // iOS can always gate a keychain item on biometrics-or-passcode once a passcode is set.
     AsyncFunction("capability") { () -> String in

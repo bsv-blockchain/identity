@@ -2,16 +2,18 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
+import { InfoButton } from '@/components/InfoButton';
+import { costInfo } from '@/flow/setupCopy';
 import { Group } from '@/components/Group';
 import { Page } from '@/components/Page';
-import { Sheet } from '@/components/Sheet';
-import { StatusCard } from '@/components/StatusCard';
+import { Details } from '@/components/Section';
+import { DeleteWalletSheet } from '@/settings/DeleteWalletSheet';
 import { copiedToast } from '@/components/Toast';
-import { Body, Button, Segmented, TextButton, Title } from '@/components/ui';
-import { useBackedUp } from '@/platform/backupGate';
+import { Segmented, Title } from '@/components/ui';
 import { haptic } from '@/platform/haptics';
 import { BadgeCheck, ChevronRight, Copy, ImageOff, KeyRound, LifeBuoy, Moon, PlayCircle, RotateCcw, ShieldQuestion, Trash2, type ShieldCheck } from '@/components/icons';
-import { CHIP_LEVEL, SELF_SIGNED } from '@/identity/card';
+import { cardStatus } from '@/components/home/IdentityCard';
+import { useDiscreet } from '@/identity/discreet';
 import { loadPhotoChoice, savePhotoChoice, turnPhotoOff, type PhotoChoice } from '@/identity/photoChoice';
 import { currentOf, useHeldCertificates } from '@/identity/useHeldCertificates';
 import { certifierLabel, type Certifier } from '@/issuer/certifierChoice';
@@ -21,8 +23,8 @@ import { loadCertifier } from '@/platform/certifierStore';
 import { loadIssuerMode, saveIssuerMode } from '@/platform/issuerStore';
 import { currentPolicy, type VaultPolicy } from '@/platform/keyVault';
 import { DEGRADED_COPY } from '@/onboarding/restore';
-import { deleteWalletFromDevice, loadWallet } from '@/platform/wallet';
-import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
+import { loadWallet } from '@/platform/wallet';
+import { APPEARANCES, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, settingsFooter, type Appearance } from '@/settings/content';
 
 /**
  * Settings, ported from the prototype's app/(app)/settings/page.tsx: grouped lists with
@@ -32,17 +34,17 @@ import { APPEARANCES, DELETE_COPY, PHOTO_OFF_COPY, PHOTO_ON_COPY, maskKey, setti
 export default function SettingsScreen() {
   // Bumped after the photo is removed, so the card here updates without leaving the screen.
   const [photoRemoved, setPhotoRemoved] = useState(0);
-  const held = useHeldCertificates(photoRemoved);
+  const hidden = useDiscreet();
+  const listing = useHeldCertificates(photoRemoved);
+  const held = listing && listing !== 'failed' ? listing.cards : null;
   // Whether the photo is read and kept for the card (asked before the first chip read).
   const [photoChoice, setPhotoChoice] = useState<PhotoChoice | null>(null);
   const current = currentOf(held);
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
-  const backedUp = useBackedUp();
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [confirming, setConfirming] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [issuer, setIssuer] = useState<IssuerMode>('self');
   const [health, setHealth] = useState<Health>('unknown');
   const [policy, setPolicy] = useState<VaultPolicy | null>(null);
@@ -84,8 +86,10 @@ export default function SettingsScreen() {
       });
       return () => {
         live = false;
+        setIdentityKey(null);
+        setShowKey(false);
       };
-    }, [])
+    }, [setIssuer, setShowKey])
   );
 
   useEffect(() => {
@@ -117,17 +121,6 @@ export default function SettingsScreen() {
           Alert.alert(PHOTO_ON_COPY.title, PHOTO_ON_COPY.body);
         });
 
-  const deleteEverything = async () => {
-    setDeleteError(null);
-    try {
-      await deleteWalletFromDevice();
-      setConfirming(false);
-      router.replace('/(onboarding)/welcome');
-    } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'Could not delete the wallet.');
-    }
-  };
-
   return (
     <Page edges={['top']} contentContainerClassName="gap-8 px-5 pb-14 pt-4">
         <Title>Settings</Title>
@@ -135,52 +128,37 @@ export default function SettingsScreen() {
         {/* who: an open header, not another card */}
         <View className="flex-row items-center gap-4 px-1">
           <View className="size-14 items-center justify-center rounded-full bg-secondary">
-            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{current?.card.initials ?? '?'}</Text>
+            <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{hidden ? '••' : current?.card.initials ?? '?'}</Text>
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-headline font-semibold text-foreground" numberOfLines={1}>
-              {current?.card.name ?? 'No passport yet'}
+              {hidden ? 'Details hidden' : current?.card.name ?? (!listing ? 'Checking cards…' : listing === 'failed' || (listing && listing.unreadable.length) ? 'Cards need a check' : 'No passport yet')}
             </Text>
             <Text className="text-footnote text-muted-foreground" numberOfLines={current !== null ? 1 : 2}>
-              {current !== null ? current.card.document : 'Scan your passport to add it here.'}
+              {hidden ? 'Change this in Privacy' : current !== null ? current.card.document : 'View your cards in Identity.'}
             </Text>
           </View>
           {current !== null ? (
-            <View
-              className="rounded-full bg-secondary px-2 py-0.5"
-              accessibilityLabel={current.card.selfSigned ? SELF_SIGNED.name : `Level ${CHIP_LEVEL.level}, ${CHIP_LEVEL.name}`}
-            >
-              <Text className="text-caption font-semibold text-muted-foreground">{current.card.selfSigned ? 'Self' : `L${CHIP_LEVEL.level}`}</Text>
+            !hidden && <View className="max-w-[42%] rounded-2xl bg-secondary px-3 py-2">
+              <Text className="text-center text-caption font-semibold text-muted-foreground">{cardStatus(current.card).name}</Text>
             </View>
           ) : (
             held !== null && (
               <Pressable accessibilityRole="button" onPress={() => router.navigate('/')} hitSlop={8} className="rounded-full bg-bolt/10 px-3.5 py-1.5 active:bg-bolt/20">
-                <Text className="text-footnote font-semibold text-bolt">Verify</Text>
+                <Text className="text-footnote font-semibold text-bolt">Identity</Text>
               </Pressable>
             )
           )}
         </View>
 
-        {/* Recovery first: the one setting that decides whether a lost phone is a bad day or a lost identity. */}
-        {/* Honest about what a lost phone means here: no account to switch off remotely, so the phrase is the way back. */}
-        <Group title="Recovery" footer="Lost this phone? Restore your wallet on a new one with your recovery phrase. Assert can't switch off the old phone from afar: your wallet there stays behind its screen lock.">
-          <Row
-            icon={LifeBuoy}
-            title="Recovery phrase"
-            // Not saved yet: the backup flow (show, write down, check) rather than just the words.
-            onPress={() => router.push(backedUp === false ? '/backup' : '/recovery-phrase')}
-            value={
-              backedUp === null ? undefined : (
-                <View className="flex-row items-center gap-1.5">
-                  <View className={backedUp ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-warning'} />
-                  <Text textBreakStrategy="balanced" className={backedUp ? 'text-footnote text-muted-foreground' : 'text-footnote font-medium text-foreground'}>{backedUp ? 'Backed up' : 'Not backed up'}</Text>
-                </View>
-              )
-            }
-          />
+        <Group title="Backup and restore">
+          <Row icon={LifeBuoy} title="Recovery" onPress={() => router.push('/recovery-progress')} />
+          <Row icon={RotateCcw} title="Restore a wallet" onPress={() => router.push('/(onboarding)/recover')} />
         </Group>
 
         <Group title="Privacy" footer={policy === 'degraded' ? DEGRADED_COPY : undefined}>
+          <Row icon={ShieldQuestion} title="Privacy and sharing" onPress={() => router.push('/privacy')} />
+          <Row icon={LifeBuoy} title="Help centre" onPress={() => router.push('/help')} />
           <Row
             icon={ImageOff}
             title="Passport photo"
@@ -190,10 +168,10 @@ export default function SettingsScreen() {
           <Row
             icon={KeyRound}
             title="Identity key"
-            onPress={() => setShowKey((v) => !v)}
-            value={<Text className="text-caption text-muted-foreground">{identityKey === null ? '…' : maskKey(identityKey)}</Text>}
+            onPress={() => hidden ? router.push('/privacy') : setShowKey((v) => !v)}
+            value={<Text className="text-caption text-muted-foreground">{hidden ? 'Hidden' : identityKey === null ? '…' : maskKey(identityKey)}</Text>}
           />
-          {showKey && identityKey !== null && (
+          {!hidden && showKey && identityKey !== null && (
             // Never truncated once shown: a key you cannot read in full is a key you cannot check.
             <View className="flex-row items-start gap-2 px-4 pb-3.5">
               <Text selectable className="min-w-0 flex-1 rounded-xl bg-secondary/60 px-3 py-2.5 text-caption text-foreground">
@@ -236,70 +214,53 @@ export default function SettingsScreen() {
         </Group>
 
         {/* Testing and dev phase only: who issues the passport certificate. */}
-        <Group title="Testing">
-          <Row
-            icon={ShieldQuestion}
-            title="Certifier"
-            onPress={() => router.push('/certifier')}
-            value={
-              <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
-                {certifier === undefined ? '…' : certifierLabel(certifier)}
-              </Text>
-            }
-          />
-          <View className="gap-3.5 px-4 py-3.5">
-            <View className="flex-row items-center gap-4">
-              <RowIcon icon={BadgeCheck} />
-              <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
-              {toggle.hint !== null && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
-                  <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
-                </Pressable>
-              )}
-            </View>
-            <Segmented
-              options={[
-                { value: 'self', label: 'Self-signed' },
-                { value: 'certifier', label: 'Certifier' },
-              ]}
-              value={shownIssuer}
-              disabled={!toggle.enabled}
-              onChange={(v) => {
-                if (!toggle.enabled) {
-                  Alert.alert('Certificate issuer', toggle.hint ?? '');
-                  return;
-                }
-                setIssuer(v);
-                void saveIssuerMode(v);
-              }}
+        <Details icon={ShieldQuestion} title="Testing and issuer settings">
+          <Group>
+            <Row
+              icon={ShieldQuestion}
+              title="Certifier"
+              onPress={() => router.push('/certifier')}
+              value={
+                <Text className="max-w-[45%] text-footnote text-muted-foreground" numberOfLines={1}>
+                  {certifier === undefined ? '…' : certifierLabel(certifier)}
+                </Text>
+              }
             />
-          </View>
-        </Group>
-
-        {/* Last, together: both replace or remove the wallet on this phone. */}
+            <View className="gap-3.5 px-4 py-3.5">
+              <View className="flex-row items-center gap-4">
+                <RowIcon icon={BadgeCheck} />
+                <Text textBreakStrategy="balanced" className="flex-1 text-body font-medium text-foreground">Certificate issuer</Text>
+                {toggle.hint !== null && (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Why is this locked?" onPress={() => Alert.alert('Certificate issuer', toggle.hint ?? '')} hitSlop={8}>
+                    <Text textBreakStrategy="balanced" className="text-footnote font-semibold text-bolt">Why?</Text>
+                  </Pressable>
+                )}
+              </View>
+              <Segmented
+                options={[
+                  { value: 'self', label: 'Self-signed' },
+                  { value: 'certifier', label: 'Certifier' },
+                ]}
+                value={shownIssuer}
+                disabled={!toggle.enabled}
+                onChange={(v) => {
+                  if (!toggle.enabled) {
+                    Alert.alert('Certificate issuer', toggle.hint ?? '');
+                    return;
+                  }
+                  setIssuer(v);
+                  void saveIssuerMode(v);
+                }}
+              />
+              {shownIssuer === 'certifier' && <InfoButton showTitle title="Who pays for my digital ID?" body={costInfo.body} />}
+            </View>
+          </Group>
+        </Details>
         <Group title="Wallet on this phone" footer={settingsFooter()}>
-          <Row icon={RotateCcw} title="Restore from a recovery phrase" onPress={() => router.push('/(onboarding)/restore')} />
-          <Row icon={Trash2} title="Delete everything" destructive onPress={() => setConfirming(true)} />
+          <Row icon={Trash2} title="Delete wallet from this phone" destructive onPress={() => setConfirming(true)} />
         </Group>
 
-      <Sheet
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        icon={
-          <View className="size-12 items-center justify-center rounded-2xl bg-destructive/10">
-            <Trash2 className="text-destructive" size={22} />
-          </View>
-        }
-        title={DELETE_COPY.title}
-        body={DELETE_COPY.body}
-      >
-        {backedUp === false && (
-          <StatusCard status="warning" title="This wallet isn't backed up" text="Without its recovery phrase it can't be brought back. Save the phrase first if you might want this wallet again." />
-        )}
-        {deleteError !== null && <Body tone="error">{deleteError}</Body>}
-        <Button size="lg" label={DELETE_COPY.confirm} variant="destructive" onPress={deleteEverything} />
-        <TextButton tone="quiet" label={DELETE_COPY.keep} onPress={() => setConfirming(false)} />
-      </Sheet>
+      {confirming && <DeleteWalletSheet onClose={() => setConfirming(false)} />}
     </Page>
   );
 }
@@ -325,7 +286,7 @@ function Row({
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-4 rounded-3xl px-4 py-3.5 active:bg-secondary/60">
       <RowIcon icon={icon} destructive={destructive} />
-      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'} numberOfLines={1}>
+      <Text className={destructive ? 'min-w-0 flex-1 text-body font-medium text-destructive' : 'min-w-0 flex-1 text-body font-medium text-foreground'}>
         {title}
       </Text>
       {value}

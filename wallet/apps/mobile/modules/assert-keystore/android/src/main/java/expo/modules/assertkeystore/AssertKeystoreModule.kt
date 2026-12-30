@@ -49,6 +49,8 @@ class AssertKeystoreModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AssertKeystore")
 
+    AsyncFunction("recoveryDirectory") { context.noBackupFilesDir.absolutePath }
+
     AsyncFunction("capability") { capability() }
 
     AsyncFunction("putSecret") Coroutine { alias: String, hex: String, level: String, prompt: String ->
@@ -88,7 +90,7 @@ class AssertKeystoreModule : Module() {
         String(ready.doFinal(unb64(parts[1])), Charsets.UTF_8)
       } catch (e: AEADBadTagException) {
         // A corrupt ciphertext fails the same way every time: report it as lost, so the app offers
-        // restore and delete instead of an error that never goes away.
+        // recovery options.
         throw KeystoreException("invalidated", "Stored secret does not decrypt")
       } catch (e: IllegalArgumentException) {
         throw KeystoreException("invalidated", "Stored secret is malformed")
@@ -102,8 +104,12 @@ class AssertKeystoreModule : Module() {
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     if (!keyguard.isDeviceSecure) return "none"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return "protected"
-    val strong = BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-    return if (strong) "protected" else "degraded"
+    return when (BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG)) {
+      BiometricManager.BIOMETRIC_SUCCESS -> "protected"
+      BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+      BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "degraded"
+      else -> throw KeystoreException("unavailable", "Device authentication is temporarily unavailable")
+    }
   }
 
   private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -117,7 +123,8 @@ class AssertKeystoreModule : Module() {
   private fun deleteSecret(alias: String) {
     val ks = keyStore()
     if (ks.containsAlias(keyAlias(alias))) ks.deleteEntry(keyAlias(alias))
-    prefs().edit().remove(alias).remove("$alias.level").commit()
+    check(!ks.containsAlias(keyAlias(alias))) { "Could not remove wallet key." }
+    check(prefs().edit().remove(alias).remove("$alias.level").commit()) { "Could not remove protected wallet data." }
   }
 
   private fun generateKey(alias: String, protected: Boolean): SecretKey {
@@ -161,9 +168,10 @@ class AssertKeystoreModule : Module() {
 
         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
           val code = when (errorCode) {
+            BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> "lockout"
             BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED -> "cancelled"
             // No check this key accepts can run (API 24-29 keys are fingerprint-only): not a lost
-            // key, but nothing a retry fixes either. The app offers restore and delete. HW_UNAVAILABLE
+            // key, but nothing a retry fixes either. The app offers recovery help. HW_UNAVAILABLE
             // is transient (Android says retry), so it stays `unavailable` and Home offers Try again.
             BiometricPrompt.ERROR_NO_BIOMETRICS, BiometricPrompt.ERROR_HW_NOT_PRESENT,
             BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> "nocheck"

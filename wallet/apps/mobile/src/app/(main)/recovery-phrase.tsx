@@ -1,9 +1,12 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
-import { PhraseActions } from '@/components/PhraseActions';
+import { WordTimeout } from '@/backup/WordTimeout';
+import { useState } from 'react';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { KeyRound } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { unlockMessage } from '@/onboarding/restore';
 import { PhraseWarning } from '@/components/PhraseWarning';
-import { Body, PhraseGrid, Screen, Title } from '@/components/ui';
+import { Body, PhraseGrid } from '@/components/ui';
 import { revealBackupPhrase } from '@/platform/wallet';
 
 /**
@@ -14,30 +17,33 @@ export default function RecoveryPhrase() {
   const [words, setWords] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      let live = true;
-      setError(null);
-      revealBackupPhrase()
-        .then((p) => live && setWords(p.split(' ')))
-        .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'Could not show your recovery phrase.'));
-      return () => {
-        live = false;
-        setWords(null);
-      };
-    }, [])
-  );
+  const [busy, setBusy] = useState(false);
+  const session = usePrivateScreen(() => setWords(null));
+
+  async function show() {
+    const active = session();
+    setBusy(true);
+    setError(null);
+    try {
+      const phrase = await revealBackupPhrase();
+      if (active()) setWords(phrase.split(' '));
+    } catch (e) {
+      if (active()) setError(unlockMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <Screen back>
-        <View className="gap-2">
-          <Title>Recovery phrase</Title>
-          <Body tone="muted">These 24 words are your wallet key. Anyone who has them controls your DID. Keep them on paper, somewhere safe.</Body>
-        </View>
-        {error !== null && <Body tone="error">{error}</Body>}
-        {words !== null && <PhraseGrid words={words} />}
-        {words !== null && <PhraseActions phrase={words.join(' ')} />}
-        <PhraseWarning />
-    </Screen>
+    <OnboardingStep icon={KeyRound} art={!words && <Illustration scene="key" compact />}
+      title={words ? 'Your 24 words' : 'Recovery phrase'}
+      body={words ? 'Keep these words private. Write them down in order.' : 'Anyone with these words can use your wallet. Make sure no one can see your screen.'}
+      primary={words ? { label: 'Hide words', onPress: () => setWords(null) }
+        : { label: 'Unlock to show words', busy, onPress: () => void show() }}>
+      {error && <Body tone="error">{error}</Body>}
+      {words && <PhraseGrid words={words} />}
+      {words && <WordTimeout hide={() => setWords(null)} />}
+      <PhraseWarning />
+    </OnboardingStep>
   );
 }

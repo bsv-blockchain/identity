@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import type { VerifiedClaims } from 'identity-core'
 
 export const CLAIMS_TTL_MS = 600_000
 
 /** In-memory only, keyed by identity key. Never persisted, never logged. */
 export class ClaimsStore {
-  private readonly entries = new Map<string, { claims: VerifiedClaims; expires: number }>()
+  private readonly entries = new Map<string, { claims: VerifiedClaims; document?: string; expires: number; requestId: string }>()
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -31,15 +32,27 @@ export class ClaimsStore {
     this.timer = null
   }
 
-  put(identityKey: string, claims: VerifiedClaims): void {
+  put(identityKey: string, claims: VerifiedClaims, document?: string): string {
     this.purge()
-    this.entries.set(identityKey, { claims, expires: this.now() + CLAIMS_TTL_MS })
+    const requestId = randomUUID()
+    this.entries.set(identityKey, { claims, document, requestId, expires: this.now() + CLAIMS_TTL_MS })
+    return requestId
+  }
+
+  /** Checking cost never consumes or refreshes permission to issue a certificate. */
+  setupDocument(identityKey: string, requestId: string): string | undefined {
+    const e = this.entries.get(identityKey)
+    return e && e.requestId === requestId && this.now() < e.expires ? e.document : undefined
   }
 
   take(identityKey: string): VerifiedClaims | null {
+    return this.takeVerified(identityKey)?.claims ?? null
+  }
+
+  takeVerified(identityKey: string) {
     const e = this.entries.get(identityKey)
     if (!e) return null
     this.entries.delete(identityKey)
-    return this.now() < e.expires ? e.claims : null
+    return this.now() < e.expires ? e : null
   }
 }

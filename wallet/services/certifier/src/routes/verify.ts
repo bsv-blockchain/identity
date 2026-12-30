@@ -9,7 +9,7 @@ import { verifyPassiveAuthWithCscas, type PaVerdict } from '../pa/verify'
 import type { Payment } from '../sponsor'
 
 export type VerifyDeps = {
-  sponsor: { pay(identityKey: string, sodDigest: string): Promise<Payment | null> }
+  sponsor: { pay(identityKey: string, sodDigest: string): Promise<Payment | null>; isPending?(identityKey: string, sodDigest: string): boolean }
   claims: ClaimsStore
   /** Parsed once at startup with `loadCscas`. */
   cscas: pkijs.Certificate[]
@@ -18,7 +18,7 @@ export type VerifyDeps = {
 
 type PaFailure = Extract<PaVerdict, { ok: false }>['reason']
 export type VerifyBody =
-  | { ok: true; payment: Payment | null }
+  | { ok: true; payment: Payment | null; paymentPending?: true; requestId?: string }
   | { ok: false; reason: PaFailure | 'document-expired' | 'claims-mismatch' | 'bad-request' | 'unauthenticated' }
 
 export type HandlerResult<B> = { status: number; body: B }
@@ -70,12 +70,36 @@ export async function handleVerify(
     return { status: 422, body: { ok: false, reason: 'claims-mismatch' } }
   }
 
-  deps.claims.put(identityKey, input.claims)
   log.info('verify.ok', { identityKey })
   // PA succeeded, so sodB64 is valid base64.
   const sodDigest = createHash('sha256').update(Buffer.from(input.sodB64.replace(/\s+/g, ''), 'base64')).digest('hex')
+  const requestId = deps.claims.put(identityKey, input.claims, sodDigest)
+  return checkCost(deps, identityKey, sodDigest, requestId)
+}
+
+type CostDeps = Pick<VerifyDeps, 'claims' | 'sponsor'>
+
+async function checkCost(deps: CostDeps, identityKey: string, sodDigest: string, requestId: string): Promise<HandlerResult<VerifyBody>> {
   const payment = await deps.sponsor.pay(identityKey, sodDigest)
+  if (!payment && deps.sponsor.isPending?.(identityKey, sodDigest)) {
+    return { status: 200, body: { ok: true, payment: null, paymentPending: true, requestId } }
+  }
   return { status: 200, body: { ok: true, payment } }
+}
+
+export async function handleSetupStatus(deps: CostDeps, identityKey: string | undefined, body: unknown) {
+  if (!identityKey || identityKey === 'unknown') return { status: 401, body: { ok: false } }
+  const requestId = (body as { requestId?: unknown } | null)?.requestId
+  const document = typeof requestId === 'string' && deps.claims.setupDocument(identityKey, requestId)
+  if (!document || typeof requestId !== 'string') return { status: 409, body: { ok: false } }
+  return checkCost(deps, identityKey, document, requestId)
+}
+
+export function setupStatusRoute(deps: CostDeps) {
+  return async (req: Request & { auth?: { identityKey: string } }, res: Response): Promise<void> => {
+    const r = await handleSetupStatus(deps, req.auth?.identityKey, req.body)
+    res.status(r.status).json(r.body)
+  }
 }
 
 export function verifyRoute(deps: VerifyDeps) {

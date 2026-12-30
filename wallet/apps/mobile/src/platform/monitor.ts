@@ -14,7 +14,7 @@ const dev = () => typeof __DEV__ !== 'undefined' && __DEV__;
 
 export const NEW_HEADER_POLL_INTERVAL_MS = 60_000;
 export const NEW_HEADER_FAILURE_BACKOFF_MS = 5 * 60_000;
-/** How long closing the wallet waits for a pass in flight before closing the database anyway. */
+/** How long closing the wallet waits for a pass in flight before refusing to close the database. */
 export const STOP_DRAIN_MS = 7_000;
 
 interface NewHeaderTask {
@@ -156,6 +156,11 @@ export async function stopMonitor(monitor: Monitor): Promise<void> {
   const running = monitor._tasksRunningPromise;
   if (!running) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([running, new Promise<void>((r) => (timer = setTimeout(r, STOP_DRAIN_MS)))]);
-  clearTimeout(timer);
+  try {
+    await Promise.race([running, new Promise<void>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Wallet is still busy. Try again.')), STOP_DRAIN_MS);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

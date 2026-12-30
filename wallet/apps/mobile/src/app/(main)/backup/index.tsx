@@ -1,14 +1,18 @@
-import { router } from 'expo-router';
+import { useCallback } from 'react';
+import { useFocusEffect, router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { EyeOff, LifeBuoy, PenLine, Timer } from '@/components/icons';
+import { Illustration } from '@/components/welcome/slides';
 import { OnboardingStep } from '@/components/OnboardingStep';
-import { setAfterBackup, takeAfterBackup } from '@/backup/session';
+import { backupInfo } from '@/recovery/topics';
+import { dropWords, setAfterBackup, takeAfterBackup } from '@/backup/session';
 
 /**
  * The backup flow's first step: what the phrase is for and what to have ready. Reached from
  * home's "Finish setting up", Settings > Recovery phrase, or "Scan a document" before a backup.
  */
 export default function BackupIntro() {
+  useFocusEffect(useCallback(() => { dropWords(); }, []));
   const close = () => {
     // Not now: nothing waits for the backup any more.
     setAfterBackup(null);
@@ -18,15 +22,17 @@ export default function BackupIntro() {
   return (
     <OnboardingStep
       icon={LifeBuoy}
+      art={<Illustration scene="key" compact />}
       back="close"
-      title="Save your recovery phrase"
-      body="24 words that bring your wallet back if you lose this phone. Without them, nobody can recover it, not even us."
-      primary={{ label: "I'm ready", onPress: () => router.push('/backup/reveal') }}
+      title="Save your 24 words"
+      info={backupInfo}
+      body="These words bring your wallet key back if you lose this phone. Assert can’t reset them."
+      primary={{ label: 'I’m ready', onPress: () => router.push('/backup/reveal') }}
       secondary={{ label: 'Not now', onPress: close }}
     >
-      <Tip icon={PenLine} title="Have paper and a pen ready" body="Write the words down. A screenshot or a note on this phone is lost with the phone." />
-      <Tip icon={EyeOff} title="Make sure nobody can see your screen" body="Anyone who has these words controls your wallet." />
-      <Tip icon={Timer} title="It takes about two minutes" body="Six words at a time, then three quick questions to check them." />
+      <Tip icon={PenLine} title="Get a pen and paper" body="Keep the paper safe and away from this phone." />
+      <Tip icon={EyeOff} title="Find a private spot" body="Anyone with the words controls your wallet. Use headphones with a screen reader." />
+      <Tip icon={Timer} title="Write in groups of six" body="Then check three words against your paper." />
     </OnboardingStep>
   );
 }

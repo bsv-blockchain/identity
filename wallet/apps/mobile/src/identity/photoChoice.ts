@@ -45,6 +45,7 @@ export async function keepPortrait(
 /** Delete everything and replacing the wallet: a new wallet asks again. */
 export async function forgetPhotoChoice(): Promise<void> {
   await SecureStore.deleteItemAsync(PHOTO_CHOICE_KEY);
+  if (await SecureStore.getItemAsync(PHOTO_CHOICE_KEY) !== null) throw new Error('Could not clear the saved photo preference.');
 }
 
 /**

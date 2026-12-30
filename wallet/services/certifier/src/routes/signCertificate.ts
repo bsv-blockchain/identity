@@ -1,15 +1,5 @@
-import { appendFile, mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import {
-  Certificate,
-  Hash,
-  MasterCertificate,
-  Script,
-  Utils,
-  createNonce,
-  verifyNonce,
-  type WalletInterface
-} from '@bsv/sdk'
+import { type Certificate, MasterCertificate, verifyNonce, type WalletInterface } from '@bsv/sdk'
+import { issueOnce, IssuancePending } from '../issuance'
 import type { Request, Response } from 'express'
 import { PASSPORT_CERT_TYPE, claimsEqual, isValidDid, type PassportClaims } from 'identity-core'
 import type { ClaimsStore } from '../claims'
@@ -21,11 +11,12 @@ export type SignDeps = {
   claims: ClaimsStore
   /** `data/issued.jsonl`: one `{ serialNumber, holderDid }` per line, nothing else. */
   issuedPath: string
+  chain?: 'test' | 'main'
 }
 
 type SignBody =
   | { protocol: 'issuance'; certificate: Certificate; serverNonce: string; timestamp: string; version: '1.0' }
-  | { error: 'unauthenticated' | 'bad-request' | 'invalid-nonce' | 'not-verified' | 'claims-mismatch' | 'issuance-failed' }
+  | { error: 'unauthenticated' | 'bad-request' | 'invalid-nonce' | 'not-verified' | 'claims-mismatch' | 'issuance-pending' | 'issuance-failed' }
 
 const isStringRecord = (v: unknown): v is Record<string, string> =>
   v !== null &&
@@ -67,7 +58,8 @@ export async function handleSignCertificate(
   }
   if (!nonceOk) return { status: 400, body: { error: 'invalid-nonce' } }
 
-  const stored = deps.claims.take(subject)
+  const verified = deps.claims.takeVerified(subject)
+  const stored = verified?.claims
   if (!stored) {
     log.info('sign.fail.not-verified', { identityKey })
     return { status: 422, body: { error: 'not-verified' } }
@@ -91,52 +83,20 @@ export async function handleSignCertificate(
   }
 
   try {
-    const { publicKey: certifier } = await wallet.getPublicKey({ identityKey: true })
-    const serverNonce = await createNonce(wallet, subject)
-    const { hmac } = await wallet.createHmac({
-      data: Utils.toArray(clientNonce + serverNonce, 'base64'),
-      protocolID: [2, 'certificate issuance'],
-      keyID: serverNonce + clientNonce,
-      counterparty: subject
+    const { certificate, serverNonce } = await issueOnce({
+      wallet, issuedPath: deps.issuedPath, chain: deps.chain, subject, holderDid,
+      document: verified.document ?? 'legacy', clientNonce, fields, masterKeyring
     })
-    const serialNumber = Utils.toBase64(hmac)
-    const hashOfSerialNumber = Utils.toHex(Hash.sha256(serialNumber))
-
-    // Revocation outpoint: spending it (unlocking script = serialNumber) revokes the certificate.
-    const revocation = await wallet.createAction({
-      description: 'Certificate revocation',
-      outputs: [
-        {
-          outputDescription: 'Certificate revocation outpoint',
-          satoshis: 1,
-          lockingScript: Script.fromASM(`OP_SHA256 ${hashOfSerialNumber} OP_EQUAL`).toHex(),
-          basket: 'certificate revocation',
-          customInstructions: JSON.stringify({ serialNumber })
-        }
-      ],
-      options: { randomizeOutputs: false, acceptDelayedBroadcast: false }
-    })
-    if (!revocation.txid) throw new Error('no revocation txid')
-
-    const certificate = new Certificate(
-      PASSPORT_CERT_TYPE,
-      serialNumber,
-      subject,
-      certifier,
-      `${revocation.txid}.0`,
-      fields
-    )
-    await certificate.sign(wallet)
-
-    await mkdir(dirname(deps.issuedPath), { recursive: true })
-    await appendFile(deps.issuedPath, JSON.stringify({ serialNumber, holderDid }) + '\n', 'utf8')
-    log.info('sign.issued', { identityKey, serial: serialNumber, did: holderDid })
+    log.info('sign.issued', { identityKey, serial: certificate.serialNumber, did: holderDid })
 
     return {
       status: 200,
       body: { protocol: 'issuance', certificate, serverNonce, timestamp: new Date().toISOString(), version: '1.0' }
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof IssuancePending || (e as NodeJS.ErrnoException)?.code === 'EEXIST') {
+      return { status: 409, body: { error: 'issuance-pending' } }
+    }
     log.info('sign.fail.issuance', { identityKey })
     return { status: 500, body: { error: 'issuance-failed' } }
   }

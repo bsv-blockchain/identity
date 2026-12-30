@@ -1,3 +1,4 @@
+import { hasWalletSchema, recordsHaveOwner } from '../recordOwners'
 /*
  * Vendored from bsv-blockchain/bsv-wallet (Apache-2.0),
  * packages/expo-wallet-toolbox/core/storage/StorageExpoSQLite.ts at 02abb71de (master, 2026-11-21).
@@ -136,7 +137,7 @@ export class StorageExpoSQLite extends StorageProvider {
   // Infrastructure methods
   // ============================================================================
 
-  async migrate(storageName: string, storageIdentityKey: string): Promise<string> {
+  async migrate(storageName: string, storageIdentityKey: string, verifyOwner = true, requireRegistered = false): Promise<string> {
     this.db = await this.openDatabase()
     if (this.keyStatement !== null) {
       // SQLCipher: the key before anything else. A build without SQLCipher ignores the key and
@@ -147,6 +148,35 @@ export class StorageExpoSQLite extends StorageProvider {
         throw new Error('This build has no SQLCipher; refusing to open the wallet database unencrypted.')
       }
       await this.db.getFirstAsync('SELECT count(*) AS n FROM sqlite_master')
+    }
+    // Validate before WAL mode, CREATE TABLE or any other schema changes.
+    // The only database allowed to have no settings is a pristine file.
+    if (verifyOwner) {
+      const tables = await this.db.getAllAsync<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"
+      )
+      if (tables.length || requireRegistered) {
+        const names = new Set(tables.map(t => t.name))
+        const owners = names.has('settings') ? await this.db.getAllAsync<{ storageIdentityKey: string; chain: string }>(
+          'SELECT storageIdentityKey, chain FROM settings LIMIT 2'
+        ) : []
+        if (owners.length !== 1 || owners[0]?.storageIdentityKey !== storageIdentityKey || owners[0]?.chain !== this.chain ||
+            !hasWalletSchema(names) || await this.db.getFirstAsync('PRAGMA foreign_key_check') ||
+            !await recordsHaveOwner(this.db) ||
+            await this.db.getFirstAsync('SELECT 1 FROM users LIMIT 1 OFFSET 1') ||
+            await this.db.getFirstAsync('SELECT 1 FROM users WHERE identityKey IS NOT ? LIMIT 1', [storageIdentityKey])) throw new Error('The saved database belongs to another wallet or network.')
+        // An empty, initialized schema may be opened before its first
+        // provider registration. Never invent an owner for existing records.
+        if (!await this.db.getFirstAsync('SELECT 1 FROM users LIMIT 1')) {
+          if (requireRegistered) throw new Error('The saved wallet owner is missing.')
+          for (const name of names) {
+            if (name === 'settings' || name === 'users') continue
+            if (await this.db.getFirstAsync('SELECT 1 FROM "' + name.replaceAll('"', '""') + '" LIMIT 1')) {
+              throw new Error('The saved wallet records have no owner.')
+            }
+          }
+        }
+      }
     }
     // Two connections share this file whenever a transaction is open (see
     // `transaction()`), and expo-sqlite sets no busy handler, so without these
@@ -200,16 +230,97 @@ export class StorageExpoSQLite extends StorageProvider {
   // Key-value store (for app-level state like SSE lastEventId)
   // ============================================================================
 
-  async getKeyValue(key: string): Promise<string | undefined> {
-    const db = this.getDB()
+  async hasDidActions(): Promise<boolean> {
+    return !!await this.getDB().getFirstAsync(
+      `SELECT 1 FROM transactions WHERE description LIKE 'Create did:bsv identifier%'
+       OR description LIKE 'Publish did:bsv document%' LIMIT 1`
+    )
+  }
+
+  // A missing progress record cannot turn positive wallet history into
+  // a blank wallet. Only a single complete pair can be reconstructed.
+  async didHistory() {
+    const rows = await this.getDB().getAllAsync<{ description: string; status: string; txid: string | null }>(
+      `SELECT description, status, txid FROM transactions WHERE status <> 'failed' AND
+       (description LIKE 'Create did:bsv identifier%' OR description LIKE 'Publish did:bsv document%') LIMIT 3`
+    )
+    if (!rows.length) return null
+    const issuance = rows.find(row => row.description.startsWith('Create did:bsv identifier'))
+    const document = rows.find(row => row.description.startsWith('Publish did:bsv document'))
+    if (rows.length === 2 && issuance?.txid && document?.txid &&
+        rows.every(row => ['unproven', 'completed'].includes(row.status))) {
+      const first = await this.getRawTxOfKnownValidTransaction(issuance.txid)
+      const second = await this.getRawTxOfKnownValidTransaction(document.txid)
+      if (first && second) return { issuanceTxid: issuance.txid, documentTxid: document.txid, first, second }
+    }
+    throw Object.assign(new Error('Unresolved digital ID activity'), { name: 'DidHistoryPending' })
+  }
+
+  async didAction(field: 'description' | 'reference', value: string) {
+    const rows = await this.getDB().getAllAsync<{ txid: string | null; status: string }>(
+      `SELECT txid, status FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
+    )
+    if (!rows.length) return null
+    if (rows.length === 1 && rows[0]?.txid && ['nosend', 'sending', 'unproven', 'completed'].includes(rows[0].status) &&
+        /^[0-9a-f]{64}$/.test(rows[0].txid)) return rows[0].txid
+    throw Object.assign(new Error('Unresolved wallet action'), { name: 'DidHistoryPending' })
+  }
+
+  async recoverDocument(field: 'description' | 'reference', value: string) {
+    const rows = await this.getDB().getAllAsync<{ reference: string; status: string; description: string; txid: string | null }>(
+      `SELECT reference, status, description, txid FROM transactions WHERE ${field} = ? AND status <> 'failed' LIMIT 2`, [value]
+    )
+    if (!rows.length) return null
+    const row = rows[0]
+    const pending = new Error('Unresolved wallet document')
+    pending.name = 'DidHistoryPending'
+    if (rows.length !== 1 || !row?.reference || !row.description?.startsWith('Publish did:bsv document')) throw pending
+    if (row.status === 'unsigned' && !row.txid) return { status: 'unsigned' as const, reference: row.reference }
+    const txid = await this.didAction('reference', row.reference)
+    if (!txid) throw pending
+    const rawTx = await this.getRawTxOfKnownValidTransaction(txid)
+    if (!rawTx) throw pending
+    return { status: 'signed' as const, txid, rawTx: Array.from(rawTx) }
+  }
+
+  async getKeyValue(key: string, trx?: TrxToken): Promise<string | undefined> {
+    const db = this.getDB(trx)
     const row = (await db.getFirstAsync('SELECT value FROM key_value_store WHERE key = ?', [key])) as {
       value: string
     } | null
+    if (!row && key.startsWith('assert.issuance.v1.') &&
+        await db.getFirstAsync('SELECT 1 FROM key_value_store WHERE key = ?', ['guard.' + key])) {
+      return '{"pending":true}'
+    }
     return row?.value
   }
 
-  async setKeyValue(key: string, value: string): Promise<void> {
-    const db = this.getDB()
+  async removedCertificates(trx?: TrxToken) {
+    const prefix = 'assert.removed.v1.'
+    const rows = await this.getDB(trx).getAllAsync<{ serialNumber: string }>(
+      `SELECT substr(key, ?) AS serialNumber FROM key_value_store WHERE key GLOB 'assert.removed.v1.*'
+       UNION SELECT serialNumber FROM certificates WHERE isDeleted = 1`, [prefix.length + 1]
+    )
+    return rows.map(row => row.serialNumber)
+  }
+
+  async issuanceReceipts(trx?: TrxToken) {
+    return this.getDB(trx).getAllAsync<{ key: string; value: string }>(
+      `SELECT key, value FROM key_value_store WHERE key GLOB 'assert.issuance.v1.*'
+       UNION ALL SELECT substr(g.key, 7), '{"pending":true}' FROM key_value_store g
+       WHERE g.key GLOB 'guard.assert.issuance.v1.*' AND NOT EXISTS
+       (SELECT 1 FROM key_value_store r WHERE r.key = substr(g.key, 7))`
+    )
+  }
+
+  async setKeyValue(key: string, value: string, trx?: TrxToken): Promise<void> {
+    // Keep an independent reference, never a copy of the request. If the
+    // receipt disappears a retry must pause instead of issuing a second card.
+    if (key.startsWith('assert.issuance.v1.')) {
+      if (!trx) return this.transaction(token => this.setKeyValue(key, value, token))
+      await this.setKeyValue('guard.' + key, '1', trx)
+    }
+    const db = this.getDB(trx)
     await db.runAsync(
       `INSERT INTO key_value_store (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
@@ -814,6 +925,13 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async updateCertificate(id: number, update: Partial<TableCertificate>, trx?: TrxToken): Promise<number> {
+    if (update.isDeleted) {
+      if (!trx) return this.transaction(token => this.updateCertificate(id, update, token))
+      const [row] = await this.findCertificates({ partial: { certificateId: id }, trx })
+      // A later cleanup of the soft-deleted row must not turn a deliberate
+      // removal into an apparently missing credential during file repair.
+      if (row) await this.setKeyValue('assert.removed.v1.' + row.serialNumber, '1', trx)
+    }
     const u = this.validatePartialForUpdate(update, undefined, ['isDeleted'])
     return await this.sqlUpdate('certificates', id, u as any, 'certificateId', trx)
   }
@@ -1617,6 +1735,25 @@ export class StorageExpoSQLite extends StorageProvider {
     return this.validateEntities(rows, undefined, ['isDeleted'])
   }
 
+  // The toolbox normally chooses from the entire default basket. During ID
+  // creation restrict both its funding planner and its legacy allocator.
+  private setupInput?: (output: TableOutput) => boolean
+
+  async withSetupFunding<T>(allows: (output: TableOutput) => boolean, work: () => Promise<T>): Promise<T> {
+    if (this.setupInput) throw new Error('ID setup is already in progress.')
+    this.setupInput = allows
+    try {
+      return await work()
+    } finally {
+      this.setupInput = undefined
+    }
+  }
+
+  override async findAvailableManagedChangeInputs(userId: number, basketId: number, excludeSending: boolean, trx?: TrxToken) {
+    const outputs = await super.findAvailableManagedChangeInputs(userId, basketId, excludeSending, trx)
+    return this.setupInput ? outputs.filter(this.setupInput) : outputs
+  }
+
   // Change input allocation
   async allocateChangeInput(
     userId: number,
@@ -1638,6 +1775,7 @@ export class StorageExpoSQLite extends StorageProvider {
     let output: TableOutput | undefined
     let scores: { output: TableOutput; score: number }[] = []
     for (const o of outputs) {
+      if (this.setupInput && !this.setupInput(o)) continue
       if (exactSatoshis && o.satoshis === exactSatoshis) {
         output = o
         break
@@ -1660,6 +1798,7 @@ export class StorageExpoSQLite extends StorageProvider {
   }
 
   async countChangeInputs(userId: number, basketId: number, excludeSending: boolean): Promise<number> {
+    if (this.setupInput) return (await this.findAvailableManagedChangeInputs(userId, basketId, excludeSending)).length
     const txStatus: string[] = ['completed', 'unproven']
     if (!excludeSending) txStatus.push('sending')
     return await this.countOutputs({

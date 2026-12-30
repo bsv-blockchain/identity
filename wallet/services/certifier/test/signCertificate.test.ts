@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { certificateStatus } from '../src/lifecycle'
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -9,13 +10,13 @@ import {
   Utils,
   createNonce,
   verifyNonce,
-  type WalletInterface
+  type WalletCertificate, type WalletInterface
 } from '@bsv/sdk'
-import { PASSPORT_CERT_TYPE, type VerifiedClaims } from 'identity-core'
+import { PASSPORT_CERT_TYPE, resumePassportCertificate, type AuthFetchLike, type VerifiedClaims } from 'identity-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClaimsStore } from '../src/claims'
 import { handleSignCertificate, type SignDeps } from '../src/routes/signCertificate'
-import { FAKE_TXID, FakeWallet } from './fakeWallet'
+import { draftPayment, FakeWallet } from './fakeWallet'
 
 const CLAIMS: VerifiedClaims = {
   givenNames: 'Anna Maria',
@@ -77,7 +78,7 @@ describe('POST /signCertificate', () => {
     expect(c.type).toBe(PASSPORT_CERT_TYPE)
     expect(c.subject).toBe(subject)
     expect(c.certifier).toBe(serverId)
-    expect(c.revocationOutpoint).toBe(`${FAKE_TXID}.0`)
+    expect(c.revocationOutpoint).toBe(`${draftPayment(server.createAction.mock.calls[0]![0]).txid}.0`)
     expect(c.fields).toEqual(body.fields)
     const reparsed = new Certificate(c.type, c.serialNumber, c.subject, c.certifier, c.revocationOutpoint, c.fields, c.signature)
     expect(await reparsed.verify()).toBe(true)
@@ -86,6 +87,118 @@ describe('POST /signCertificate', () => {
     const args = server.createAction.mock.calls[0]![0]
     expect(args.options?.randomizeOutputs).toBe(false)
     expect(args.outputs![0]!.satoshis).toBe(1)
+  })
+
+  it('resumes an encrypted mobile request after a lost response and lost import acknowledgement', async () => {
+    const data = new Map<string, string>()
+    const storage = {
+      getKeyValue: async (key: string) => data.get(key),
+      setKeyValue: async (key: string, value: string) => { data.set(key, value) }
+    }
+    const held: WalletCertificate[] = []
+    const acquire = vi.fn(async (value: WalletCertificate) => {
+      held.push({ ...value, subject })
+      throw new Error('lost local acknowledgement')
+    })
+    const wallet = Object.assign(client, {
+      acquireCertificate: acquire,
+      listCertificates: async () => ({ certificates: held, totalCertificates: held.length })
+    }) as unknown as WalletInterface
+    const requests: string[] = []
+    const auth: AuthFetchLike = { fetch: async (_url, config) => {
+      const raw = String(config?.body)
+      requests.push(raw)
+      const result = await handleSignCertificate(deps, subject, JSON.parse(raw))
+      expect(result.status).toBe(200)
+      if (requests.length === 1) throw new Error('lost response')
+      return Response.json(result.body, { headers: { 'x-bsv-auth-identity-key': serverId } })
+    } }
+    const start = () => resumePassportCertificate({
+      wallet, auth, storage, url: 'https://cert.example', certifier: serverId,
+      claims: { ...CLAIMS, holderDid: DID }, sod: 'sample-document'
+    })
+    deps.claims.put(subject, CLAIMS, 'doc1')
+    await expect(start()).rejects.toThrow('lost response')
+    expect([...data.values()].join('')).not.toMatch(/Eriksson|sample-document/)
+    deps.claims.put(subject, CLAIMS, 'doc1')
+    await expect(start()).rejects.toThrow('lost local acknowledgement')
+    expect(requests[1]).toBe(requests[0])
+    expect(await start()).toBe(held[0]!.serialNumber)
+    expect(await start()).toBe(held[0]!.serialNumber)
+    expect([...data.values()].join('')).not.toContain('masterKeyring')
+    expect(acquire).toHaveBeenCalledOnce()
+    expect(server.createAction).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveLength(2)
+    held.length = 0
+    await expect(start()).rejects.toMatchObject({ name: 'CertificatePending' })
+  })
+
+  it('never restores a paused card or recreates lost status during issuance replay', async () => {
+    const params = { ...deps, chain: 'test' as const }
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    deps.claims.put(subject, CLAIMS)
+    const result = await handleSignCertificate(params, subject, body)
+    const serial = (result.body as { certificate: Certificate }).certificate.serialNumber
+    const registry = { issuedPath, chain: params.chain, issuer: serverId }
+    expect(certificateStatus(registry, serial, subject, 'pause')).toBe('paused')
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(params, subject, body)).status).toBe(409)
+    rmSync(issuedPath + '.status', { recursive: true })
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(params, subject, body)).status).toBe(409)
+    expect(certificateStatus(registry, serial, subject, 'check')).toBe('unknown')
+    expect(server.createAction).toHaveBeenCalledTimes(2)
+  })
+
+  it('replays the same signed result after re-verification and distinguishes a renewed document', async () => {
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    deps.claims.put(subject, CLAIMS, 'doc1')
+    const first = await handleSignCertificate(deps, subject, body)
+    expect(first.status).toBe(200)
+    deps.claims = new ClaimsStore()
+    expect((await handleSignCertificate(deps, subject, body)).status).toBe(422)
+    deps.claims.put(subject, CLAIMS, 'doc1')
+    const second = await handleSignCertificate(deps, subject, body)
+    expect(second.body).toMatchObject({ certificate: (first.body as { certificate: Certificate }).certificate })
+    deps.claims.put(subject, CLAIMS, 'doc1')
+    expect((await handleSignCertificate(deps, subject, await request({ ...CLAIMS, holderDid: DID }))).status).toBe(409)
+    expect(server.createAction).toHaveBeenCalledTimes(2)
+    expect(readFileSync(issuedPath, 'utf8').trim().split('\n')).toHaveLength(1)
+    deps.claims.put(subject, CLAIMS, 'doc2')
+    expect((await handleSignCertificate(deps, subject, await request({ ...CLAIMS, holderDid: DID }))).status).toBe(200)
+    expect(server.createAction).toHaveBeenCalledTimes(4)
+  })
+
+  it('retries only the recorded revocation output after uncertain submission', async () => {
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    server.createAction.mockImplementationOnce(async args => draftPayment(args)).mockResolvedValueOnce({})
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(deps, subject, body)).status).toBe(409)
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(deps, subject, body)).status).toBe(200)
+    expect(server.createAction.mock.calls[2]![0].options?.sendWith).toEqual(server.createAction.mock.calls[1]![0].options?.sendWith)
+    expect(server.createAction).toHaveBeenCalledTimes(3)
+  })
+
+  it('cannot prepare two revocation outputs during overlapping verified requests', async () => {
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    const other = { ...deps, claims: new ClaimsStore() }
+    deps.claims.put(subject, CLAIMS)
+    other.claims.put(subject, CLAIMS)
+    const results = await Promise.all([deps, other].map(d => handleSignCertificate(d, subject, body)))
+    expect(results.some(r => r.status === 200)).toBe(true)
+    expect(server.createAction.mock.calls.filter(([args]) => args.options?.noSend)).toHaveLength(1)
+    expect(readFileSync(issuedPath, 'utf8').trim().split('\n')).toHaveLength(1)
+  })
+
+  it('retains a reservation that might have reached the wallet', async () => {
+    const body = await request({ ...CLAIMS, holderDid: DID })
+    server.createAction.mockRejectedValueOnce(new Error('interrupted'))
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(deps, subject, body)).status).toBe(500)
+    deps.claims.put(subject, CLAIMS)
+    expect((await handleSignCertificate(deps, subject, body)).status).toBe(409)
+    expect(server.createAction).toHaveBeenCalledOnce()
   })
 
   it('issued.jsonl line has only serialNumber and holderDid', async () => {

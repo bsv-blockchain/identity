@@ -1,31 +1,40 @@
 import { Stack, router } from 'expo-router';
-import { createDid } from 'identity-core';
+import { createCoveredDid } from '@/flow/setupFunding';
 import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
-import { StatusCard } from '@/components/StatusCard';
-import { Body, Button, Screen, TextButton, Title } from '@/components/ui';
+import { IdCard } from '@/components/icons';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Details } from '@/components/Section';
+import { Illustration } from '@/components/welcome/slides';
 import { exitFlow } from '@/flow/exitFlow';
-import { createDidAfterSettle, didFailure } from '@/flow/steps';
+import { didFailure } from '@/flow/steps';
 import { getFlow, setFlow, useFlowStore } from '@/flow/useFlowStore';
-import { didStore } from '@/platform/didStore';
-import { loadWallet } from '@/platform/wallet';
+import { didStoreForWallet } from '@/platform/didStore';
+import { activeDidStorage, withWalletJob, shouldCheckDidHistory } from '@/platform/wallet';
 
-type Created = Awaited<ReturnType<typeof createDid>>;
-let creating: Promise<Created> | null = null;
+type Created = Awaited<ReturnType<typeof createCoveredDid>>;
+let creating: { read: ReturnType<typeof getFlow>['read']; result: Promise<Created> } | null = null;
 
-/**
- * One createDid at a time, however often the screen mounts. A pending sponsorship
- * is internalized first (best effort: it pays the fee, but must not block).
- */
+// Join only this passport read. Creation requires its own confirmed setup payment.
 async function createOnce(): Promise<Created> {
-  creating ??= loadWallet()
-    .then(({ wallet }) => createDidAfterSettle(wallet, w => createDid(w, didStore)))
+  const flow = getFlow();
+  const { read } = flow;
+  if (creating) {
+    if (creating.read !== read) throw new Error('A previous identity check is still finishing.');
+    return creating.result;
+  }
+  const result = withWalletJob(async wallet => {
+    const store = await didStoreForWallet(wallet);
+    const storage = await activeDidStorage();
+    if (getFlow().read !== read) throw new Error('Passport read changed.');
+    return createCoveredDid(wallet, store, storage, flow);
+  })
     .finally(() => {
       creating = null;
     });
-  return creating;
+  creating = { read, result };
+  return result;
 }
-
 
 /**
  * Creates the did:bsv (or resumes / returns the one already made: createDid
@@ -34,17 +43,27 @@ async function createOnce(): Promise<Created> {
 export default function Did() {
   const { read, sponsored, did } = useFlowStore();
   const [error, setError] = useState<{ title: string; retry: boolean } | null>(null);
+  const [checkHistory, setCheckHistory] = useState(false);
+  const [firstId, setFirstId] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     // Only after a verified passport read: a stray navigation must never mint a DID.
     const f = getFlow();
-    if (f.read === null || f.sponsored === null) return;
+    if (f.read === null || !f.sponsored || !f.paymentKey || f.did !== null) return;
     let cancelled = false;
     (async () => {
       try {
+        // The phrase restores the root, not the local DID creation record.
+        const check = !firstId && await withWalletJob(async wallet =>
+          await shouldCheckDidHistory() && await (await didStoreForWallet(wallet)).load() === null);
+        if (check) {
+          if (!cancelled) setCheckHistory(true);
+          return;
+        }
+        if (cancelled || getFlow().read !== f.read) return;
         const r = await createOnce();
-        if (!cancelled) setFlow({ did: r });
+        if (!cancelled && getFlow().read === f.read) setFlow({ did: r });
       } catch (e) {
         if (cancelled) return;
         const f = await didFailure(e, getFlow().sponsored);
@@ -54,47 +73,39 @@ export default function Did() {
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, firstId]);
 
-  if (read === null || sponsored === null) {
+  if (read === null || (!did && (!sponsored || !getFlow().paymentKey))) {
+    return <OnboardingStep back={false} icon={IdCard} title="Scan your passport first"
+      body="We need a fresh scan to set up your digital ID." primary={{ label: 'Back to home', onPress: exitFlow }} />;
+  }
+
+  if (checkHistory) {
     return (
-      <Screen>
-        <Title>Your DID</Title>
-        <Body>This step needs a verified passport read.</Body>
-        <TextButton label="Back to home" onPress={exitFlow} />
-      </Screen>
+      <OnboardingStep back={false} icon={IdCard} art={<Illustration scene="cards" compact />}
+        title="Have you had a digital ID before?"
+        body="There’s no digital ID on this phone. If you’re unsure, check your old phone or ask your issuer. Making a new ID won’t bring an old one back."
+        primary={{ label: 'I’ve had one or I’m unsure', onPress: exitFlow }}
+        secondary={{ label: 'This is my first digital ID', onPress: () => { setCheckHistory(false); setFirstId(true); } }}
+      />
     );
   }
 
   return (
-    <Screen>
+    <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Title>Your DID</Title>
-      {did === null && error === null && (
-        <StatusCard status="working" title="Creating your DID" text="Your DID is being written to the blockchain. This can take a minute." />
-      )}
-      {error !== null && (
-        <>
-          <StatusCard status="fail" title="Your DID wasn't created" text={error.title} />
-          {error.retry && (
-            <Button
-              label="Try again"
-              onPress={() => {
-                setError(null);
-                setAttempt(a => a + 1);
-              }}
-            />
-          )}
-        </>
-      )}
-      {did !== null && (
-        <>
-          <StatusCard status="pass" title="Your DID is ready" text="It is on the blockchain. Next, the verification service issues your passport certificate." />
+      <OnboardingStep back={false} icon={IdCard} art={<Illustration scene={error ? 'paused' : did ? 'cards' : 'check'} compact />}
+        title={did ? 'Digital ID sent' : error ? 'Digital ID setup paused' : 'Creating your digital ID'}
+        body={did ? 'The network may still be confirming your ID. Next, the service checks your passport request.'
+          : error?.title ?? 'The service is covering setup. Creating your ID can take a minute.'}
+        primary={did ? { label: 'Get my passport certificate', onPress: () => router.push('/flow/certificate') }
+          : error?.retry ? { label: 'Try again', onPress: () => { setError(null); setAttempt(a => a + 1); } } : undefined}
+        secondary={{ label: did || error ? 'Back to home' : 'Cancel', onPress: exitFlow }}
+      >
+        {did && <Details title="Digital ID details" icon={IdCard}>
           <DidDetails did={did.did} issuanceTxid={did.issuanceTxid} documentTxid={did.documentTxid} />
-          <Button label="Get my passport certificate" onPress={() => router.push('/flow/certificate')} />
-        </>
-      )}
-      <TextButton label="Cancel" onPress={exitFlow} />
-    </Screen>
+        </Details>}
+      </OnboardingStep>
+    </>
   );
 }

@@ -1,17 +1,21 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import { InfoButton } from '@/components/InfoButton';
 import { KeyRound } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
+import { SettingUpWalletScreen, SetupPausedScreen, WalletAccessPage } from '@/components/WalletAccess';
+import { RecoveryPending } from '@/platform/recoveryJournal';
 import { StatusCard } from '@/components/StatusCard';
-import { Spinner } from '@/components/ui';
-import { DEGRADED_COPY, lostKeyReason } from '@/onboarding/restore';
+import { setupIssue, type SetupIssue } from '@/onboarding/create';
+import { DEGRADED_COPY } from '@/onboarding/restore';
 import { haptic } from '@/platform/haptics';
+import { CheckUnavailable, ConsentRequired } from '@/platform/keyVault';
 import { capability } from '../../../modules/assert-keystore';
 import { loadOrCreateWallet } from '@/platform/wallet';
 
 /**
- * After the introduction ("Get started" or "Skip for now"): the wallet is made here, on this
+ * After the introduction ("Create my wallet" or "Skip to wallet setup"): the wallet is made here, on this
  * phone, and home opens. The recovery phrase is not shown now; home's "Finish setting up" and
  * Settings ask for it, and scanning a passport waits for it (src/backup). The phone's own check
  * protects the new key, so its prompt may show while this runs.
@@ -20,59 +24,88 @@ import { loadOrCreateWallet } from '@/platform/wallet';
  * (degraded): that is said first, and the user continues.
  */
 export default function CreateWallet() {
-  const [state, setState] = useState<'checking' | 'degraded' | 'creating' | 'failed'>('checking');
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<'checking' | 'degraded' | 'creating' | 'paused' | SetupIssue>('checking');
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (allowDegraded = false) => {
     setState('creating');
-    setError(null);
     try {
-      await loadOrCreateWallet();
+      await loadOrCreateWallet(allowDegraded);
       void haptic.success();
       if (router.canDismiss()) router.dismissAll();
       router.replace('/');
     } catch (e) {
-      // This phone had a wallet whose key can't be unlocked (on iOS, e.g. after the passcode was
-      // turned off): restore it, or delete it, instead of an error that can only repeat.
-      const reason = lostKeyReason(e);
-      if (reason !== null) router.replace({ pathname: '/(onboarding)/restore', params: { reason } });
-      else {
-        setError(e instanceof Error ? e.message : 'Could not set up your wallet.');
-        setState('failed');
-        void haptic.error();
+      if (e instanceof ConsentRequired) {
+        setState('degraded');
+        return;
       }
+      if (e instanceof RecoveryPending) {
+        setState('paused');
+        return;
+      }
+      setState(setupIssue(e, Platform.OS === 'ios'));
+      void haptic.error();
     }
   }, []);
 
   useEffect(() => {
     capability().then(
       (l) => (l === 'degraded' ? setState('degraded') : void start()),
-      () => void start(),
+      () => setState(setupIssue(new CheckUnavailable(), Platform.OS === 'ios')),
     );
   }, [start]);
 
-  const restore = { label: 'I already have a wallet', onPress: () => router.push('/(onboarding)/restore') };
+  const restore = { label: 'I already have a wallet', onPress: () => router.push('/(onboarding)/recover') };
 
-  if (state === 'checking' || state === 'creating') {
-    return (
-      <View className="flex-1 items-center justify-center gap-4 bg-background px-8" accessibilityLiveRegion="polite">
-        <Spinner />
-        <Text textBreakStrategy="balanced" className="text-center font-heading text-title text-foreground">Setting up your wallet</Text>
-        <Text textBreakStrategy="balanced" className="text-center text-body text-muted-foreground">Its keys are made here, on this phone.</Text>
-      </View>
-    );
-  }
+  if (typeof state === 'object') return (
+    <CreateWalletError issue={state} retry={() => void start()} onRestore={restore.onPress} />
+  );
+
+  // Re-enter the startup check instead of starting another wallet creation.
+  if (state === 'paused') return (
+    <SetupPausedScreen onCheck={() => router.replace('/')} secondary={restore} />
+  );
+
+  if (state === 'checking' || state === 'creating') return <SettingUpWalletScreen />;
 
   return (
     <OnboardingStep
       icon={KeyRound}
       title="Create your wallet"
       body="Assert keeps a private wallet on this phone. It holds the keys for your digital identity."
-      primary={{ label: state === 'failed' ? 'Try again' : 'Continue', onPress: () => void start() }}
+      primary={{ label: 'Continue', onPress: () => void start(state === 'degraded') }}
       secondary={{ ...restore, tone: 'quiet' }}
     >
-      {state === 'degraded' && <StatusCard status="warning" title="Protected by your screen lock only" text={DEGRADED_COPY} />}
-      {error !== null && <StatusCard status="fail" title="Your wallet wasn't created" text={error} />}
+      <StatusCard status="warning" title="Protected by your screen lock only" text={DEGRADED_COPY} />
     </OnboardingStep>
+  );
+}
+
+function CreateWalletError({ issue, retry, onRestore }: {
+  issue: SetupIssue;
+  retry: () => void;
+  onRestore: () => void;
+}) {
+  const [settings, setSettings] = useState<'initial' | 'opened' | 'unavailable'>('initial');
+  const review = () => router.replace('/');
+  const showSettings = issue.needsLock && Platform.OS === 'android' && settings === 'initial';
+  const openSettings = () => {
+    // Returning from Settings is not proof of a lock. Retry runs the regular device checks.
+    void Linking.sendIntent('android.settings.SECURITY_SETTINGS').then(
+      () => setSettings('opened'),
+      () => setSettings('unavailable'),
+    );
+  };
+  return (
+    <WalletAccessPage
+      scene="setup"
+      onBack={() => router.canGoBack() ? router.back() : review()}
+      title={settings === 'opened' ? 'Finish wallet setup' : issue.title}
+      body={settings === 'unavailable' ? 'Open Settings and search for “Screen lock”. Set one up, then try again here.'
+        : settings === 'opened' ? 'Once your screen lock is set, try again to finish setup.' : issue.body}
+      primary={showSettings ? { label: 'Open settings', onPress: openSettings } : { label: 'Try again', onPress: retry }}
+      secondary={{ label: 'Restore wallet', onPress: onRestore }}
+    >
+      <InfoButton {...issue.help} showTitle action={{ label: 'Review setup options', onPress: review }} />
+    </WalletAccessPage>
   );
 }

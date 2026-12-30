@@ -39,18 +39,21 @@ describe('settings copy', () => {
 
   it('says where the data lives', () => {
     expect(settingsFooter()).toMatch(/certificates are on this phone/);
-    expect(settingsFooter()).toMatch(/blockchain/);
+    expect(settingsFooter()).toMatch(/public record/);
   });
 
-  it('says a reinstall loses certificates kept on this phone', () => {
-    expect(settingsFooter()).toMatch(/not the certificates/);
+  it('explains the separate certificate backup', () => {
+    expect(settingsFooter()).toMatch(/encrypted identity file/);
   });
 
   it('says the recovery phrase brings the wallet back, but not certificates kept here', () => {
     expect(DELETE_COPY.body).not.toMatch(/can't restore/);
     expect(DELETE_COPY.body).toMatch(/recovery phrase/);
-    expect(DELETE_COPY.body).toMatch(/certificates that were kept on this phone are gone/);
-    expect(DELETE_COPY.body).toMatch(/blockchain/);
+    expect(DELETE_COPY.body).not.toMatch(/gone for good/);
+    expect(DELETE_COPY.body).toMatch(/matching identity file/);
+    expect(DELETE_COPY.body).toMatch(/Other phones, saved files/);
+    expect(DELETE_COPY.body).toMatch(/Anyone with your words/);
+    expect(DELETE_COPY.body).toMatch(/public record/);
     expect(DELETE_COPY.body).toMatch(/certificates/);
   });
 });

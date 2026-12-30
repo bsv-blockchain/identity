@@ -35,7 +35,7 @@ export const dark: ThemeTokens = {
   neutral: '#0b0b0d', // oklch(0.152 0.004 286)
   surface: '#161619', // oklch(0.202 0.005 286)
   onSurface: '#f3f3f1', // oklch(0.963 0.0025 84)
-  onSurfaceMuted: '#98989c', // oklch(0.68 0.006 286)
+  onSurfaceMuted: '#b5b5bc', // oklch(0.775 0.01 286)
   primary: '#0e85ff', // oklch(0.63 0.21 256)
   border: '#ffffff17', // oklch(1 0 0 / 9%)
 };

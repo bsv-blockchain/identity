@@ -1,12 +1,15 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { WordTimeout } from '@/backup/WordTimeout';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { holdWords, heldWords } from '@/backup/session';
+import { usePrivateScreen } from '@/backup/usePrivateScreen';
+import { unlockMessage } from '@/onboarding/restore';
+import { buildQuiz } from '@/backup/quiz';
+import { prepareQuiz } from '@/backup/session';
 import { Fingerprint, PenLine } from '@/components/icons';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { PhraseWarning } from '@/components/PhraseWarning';
-import { usePalette } from '@/components/welcome/motion';
 import { haptic } from '@/platform/haptics';
 import { revealBackupPhrase } from '@/platform/wallet';
 
@@ -19,33 +22,30 @@ const HOLD_MS = 900;
 /**
  * The words, six at a time. They are not on screen until the user presses and holds, so they do
  * not appear by surprise with someone looking; until then, grey bars stand in for them (no real
- * word is rendered). The phone's own check (fingerprint, face or PIN) runs before they show,
- * unless the wallet was created in this session and the phrase is still held for this backup.
+ * word is rendered). The phone's own check (fingerprint, face or PIN) runs before they show.
  */
 export default function Reveal() {
-  const [words, setWords] = useState<string[] | null>(heldWords);
+  const [words, setWords] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Drop the words from this screen when it loses focus; the session copy stays for the check.
-  useFocusEffect(
-    useCallback(() => {
-      setWords(heldWords());
-      return () => setWords(null);
-    }, []),
-  );
+  const session = usePrivateScreen(() => {
+    setWords(null);
+    setPage(0);
+  });
 
   const reveal = async () => {
+    const active = session();
     setBusy(true);
     setError(null);
     try {
       const w = (await revealBackupPhrase()).split(' ');
-      holdWords(w);
+      if (!active()) return;
       setWords(w);
       void haptic.hold();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't show your recovery phrase. Try again.");
+      if (active()) setError(unlockMessage(e));
       void haptic.error();
     } finally {
       setBusy(false);
@@ -59,12 +59,19 @@ export default function Reveal() {
     <OnboardingStep
       icon={PenLine}
       back="close"
-      title="Write down your words"
-      body={`Words ${page * PAGE + 1} to ${page * PAGE + PAGE} of 24. Write them in this order.`}
+      title={words ? 'Write in this order' : 'Ready to write?'}
+      body={words ? `Words ${page * PAGE + 1} to ${page * PAGE + PAGE} of 24` : 'Find a private spot. Anyone with these words can use your wallet.'}
+      footerControl={words === null ? <HoldToReveal onDone={reveal} busy={busy} /> : undefined}
       primary={{
         label: last ? "I've written them all down" : 'Next six words',
         disabled: words === null,
-        onPress: () => (last ? router.push('/backup/check') : setPage((p) => p + 1)),
+        onPress: () => {
+          if (!words) return;
+          if (!last) return setPage(p => p + 1);
+          prepareQuiz(buildQuiz(words));
+          setWords(null);
+          router.push('/backup/check');
+        },
       }}
       secondary={page > 0 ? { label: 'Previous words', onPress: () => setPage((p) => p - 1) } : undefined}
     >
@@ -76,12 +83,12 @@ export default function Reveal() {
               const i = r * 2 + c;
               const n = page * PAGE + i + 1;
               return (
-                <View key={c} className="h-14 flex-1 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
+                <View key={c} className="min-h-14 flex-1 flex-row items-center gap-1 rounded-xl border border-border bg-card px-2 py-2">
                   <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.3} className="w-6 text-footnote font-medium text-muted-foreground">
                     {n}
                   </Text>
                   {shown !== null ? (
-                    <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} selectable={false} className="text-headline font-semibold text-foreground">
+                    <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.5} selectable={false} className="shrink text-body font-semibold text-foreground">
                       {shown[i]}
                     </Text>
                   ) : (
@@ -93,7 +100,7 @@ export default function Reveal() {
           </View>
         ))}
       </View>
-      {words === null && <HoldToReveal onDone={reveal} busy={busy} />}
+      {words && <WordTimeout key={page} hide={() => { setWords(null); setPage(0); }} />}
       <PhraseWarning />
       {error !== null && <Text textBreakStrategy="balanced" className="text-footnote text-destructive">{error}</Text>}
     </OnboardingStep>
@@ -113,7 +120,7 @@ function Progress({ page }: { page: number }) {
 /** Press and hold: a bar fills while held; letting go early resets it. */
 function HoldToReveal({ onDone, busy }: { onDone: () => void; busy: boolean }) {
   const fill = useSharedValue(0);
-  const { bolt } = usePalette();
+
   const style = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
   return (
     <Pressable
@@ -133,11 +140,11 @@ function HoldToReveal({ onDone, busy }: { onDone: () => void; busy: boolean }) {
         fill.value = withTiming(0, { duration: 180 });
       }}
       onLongPress={onDone}
-      className="h-14 flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-card"
+      className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full bg-bolt px-4 py-3"
     >
-      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: bolt, opacity: 0.16, borderRadius: 15 }, style]} />
-      <Fingerprint className="text-bolt" size={18} />
-      <Text textBreakStrategy="balanced" className="text-body font-semibold text-foreground">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'white', opacity: 0.27 }, style]} />
+      <Fingerprint className="text-white" size={18} />
+      <Text textBreakStrategy="balanced" className="shrink text-center text-body font-semibold text-white">{busy ? 'Checking it’s you…' : 'Hold to show your words'}</Text>
     </Pressable>
   );
 }

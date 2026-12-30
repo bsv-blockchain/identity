@@ -43,8 +43,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           'Assert reads your passport chip to check it was issued by your country.',
       },
     ],
-    ['expo-camera', { cameraPermission: 'Assert scans your passport photo page to read the document.', microphonePermission: false }],
+    ['expo-camera', { cameraPermission: 'Assert uses the camera to read your passport and scan wallet comparison and practice codes.', microphonePermission: false }],
     'expo-secure-store',
+    './plugins/withWalletBackupRules',
     // The wallet's storage on the phone (src/storage/sqlite).
     // SQLCipher: the wallet database is encrypted (key derived from the wallet key, src/secrets/dbKey.ts).
     ['expo-sqlite', { useSQLCipher: true }],

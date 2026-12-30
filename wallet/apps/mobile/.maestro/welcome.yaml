@@ -1,0 +1,21 @@
+# Start at Welcome on an empty phone. Stops before wallet creation.
+appId: ${APP_ID}
+---
+- assertVisible: "Your digital ID"
+- tapOn: "What do I need.*"
+- assertVisible: "Got it"
+- tapOn: "Got it"
+- tapOn: "Continue"
+- assertVisible: "Scan your passport"
+- tapOn: "Continue"
+- assertVisible: "Check the signature"
+- tapOn: "Continue"
+- assertVisible: "Keep your ID safe"
+- tapOn: "Restore my wallet"
+- tapOn: "My phone was lost or stolen"
+- assertVisible: "Lock your lost phone"
+- tapOn: "Block your SIM"
+- assertVisible: "Got it"
+- tapOn: "Got it"
+- tapOn: "Back to recovery"
+- assertVisible: "Get back into Assert"

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   LockingScript, OP, PrivateKey, ProtoWallet, PublicKey, Spend, Transaction, UnlockingScript
 } from '@bsv/sdk'
@@ -6,7 +6,7 @@ import type {
   AbortActionArgs, CreateActionArgs, CreateActionResult, CreateSignatureArgs, GetPublicKeyArgs,
   SignActionArgs, SignActionResult, WalletInterface
 } from '@bsv/sdk'
-import { createDid } from '../../src/did/create'
+import { createDid, recoverCompletedDid } from '../../src/did/create'
 import type { DidCreationState, DidStore } from '../../src/did/create'
 import { DID_CONTROLLER_KEY_ID, DID_PROTOCOL_ID, DID_SUBJECT_KEY_ID } from '../../src/did/constants'
 import { didFromTxid, documentLockingScript, issuanceLockingScript } from '../../src/did/scripts'
@@ -44,6 +44,7 @@ class FakeWallet {
   documentCreates = 0
   sendWithCalls: string[][] = []
   sendOptions: CreateActionArgs['options'][] = []
+  signedDocument?: { txid: string; rawTx: number[] }
   aborted: string[] = []
   spendValid: boolean[] = []
   documentArgs: CreateActionArgs[] = []
@@ -137,7 +138,8 @@ class FakeWallet {
     this.spendValid.push(ok)
     if (!ok) throw new Error('unlocking script does not validate')
     this.pending.delete(args.reference)
-    return { txid: tx.id('hex') }
+    this.signedDocument = { txid: tx.id('hex'), rawTx: tx.toBinary() }
+    return { txid: tx.id('hex'), tx: tx.toBinary() }
   }
 
   async abortAction(args: AbortActionArgs): Promise<{ aborted: true }> {
@@ -161,11 +163,61 @@ async function keys(w: FakeWallet): Promise<{ s: PublicKey; c: PublicKey }> {
 }
 
 describe('createDid', () => {
+  it('reconciles an action whose reply arrived before a failed save', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    const create = vi.spyOn(w, 'createAction')
+    store.save = async s => {
+      if (s.stage === 'issuance-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    store.save = save
+    const action = await create.mock.results[0]!.value
+    const recoverIssuance = vi.fn(async () => ({ tx: action.tx!, txid: action.txid! }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverIssuance }))
+    expect(recoverIssuance).toHaveBeenCalledWith(create.mock.calls[0]![0].description)
+    expect(result.issuanceTxid).toBe(action.txid)
+    expect(w.issuanceCreates).toBe(1)
+  })
+
+  it('resumes an intent with no action only after the provider confirms absence', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    store.crashAfter = 'issuance-pending'
+    await expect(createDid(w.asWallet, store)).rejects.toThrow()
+    expect(w.issuanceCreates).toBe(0)
+    await createDid(w.asWallet, Object.assign(store, { recoverIssuance: async () => null }))
+    expect(w.issuanceCreates).toBe(1)
+  })
+
+  it('reuses a document already signed when the next save failed', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    const sign = vi.spyOn(w, 'signAction')
+    store.save = async s => {
+      if (s.stage === 'document-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    store.save = save
+    const signed = await sign.mock.results[0]!.value
+    const recoverDocument = vi.fn(async () => ({ status: 'signed' as const, txid: signed.txid!, rawTx: signed.tx! }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    expect(recoverDocument).toHaveBeenCalledWith('reference', sign.mock.calls[0]![0].reference)
+    expect(result.documentTxid).toBe(signed.txid)
+    expect(w.documentCreates).toBe(1)
+    expect(sign).toHaveBeenCalledOnce()
+  })
+
   it('happy path saves states in order', async () => {
     const w = new FakeWallet(ROOT)
     const store = new MemStore()
     const r = await createDid(w.asWallet, store)
-    expect(store.history).toEqual(['issuance-signed', 'issuance-sent', 'document-pending', 'document-signed', 'done'])
+    expect(store.history).toEqual(['issuance-pending', 'issuance-signed', 'issuance-sent', 'document-intent', 'document-pending', 'document-signed', 'done'])
     expect(r.did).toBe('did:bsv:' + r.issuanceTxid)
     expect(store.state).toEqual({ stage: 'done', ...r })
     expect(w.sendWithCalls).toEqual([[r.issuanceTxid], [r.documentTxid]])
@@ -201,14 +253,81 @@ describe('createDid', () => {
     }
   )
 
-  it('resume from document-pending tolerates an action that is already gone', async () => {
+  it('does not request another document when releasing the prior action fails', async () => {
     const w = new FakeWallet(ROOT)
     const store = new MemStore()
     store.crashAfter = 'document-pending'
     await expect(createDid(w.asWallet, store)).rejects.toThrow()
     w.abortFails = true
-    const r = await createDid(w.asWallet, store)
-    expect(store.state).toEqual({ stage: 'done', ...r })
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    expect(w.documentCreates).toBe(1)
+  })
+
+  it('finds and releases the exact reserved document when saving its reference failed', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    store.save = async s => {
+      if (s.stage === 'document-pending') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    expect(store.state?.stage).toBe('document-intent')
+    store.save = save
+    const recoverDocument = vi.fn(async () => ({ status: 'unsigned' as const, reference: 'ref-1' }))
+    const result = await createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    expect(recoverDocument).toHaveBeenCalledWith('description', w.documentArgs[0]!.description)
+    expect(w.aborted).toEqual(['ref-1'])
+    expect(w.issuanceCreates).toBe(1)
+    expect(store.state).toEqual({ stage: 'done', ...result })
+  })
+
+  it.each([false, true])('checks an already signed document after a lost save (wrong ID=%s)', async wrong => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const save = store.save.bind(store)
+    store.save = async s => {
+      if (s.stage === 'document-signed') throw new Error('disk full')
+      await save(s)
+    }
+    await expect(createDid(w.asWallet, store)).rejects.toThrow('disk full')
+    store.save = save
+    const signed = w.signedDocument!
+    const recoverDocument = vi.fn(async () => ({
+      status: 'signed' as const, rawTx: signed.rawTx, txid: wrong ? 'aa'.repeat(32) : signed.txid
+    }))
+    const retry = createDid(w.asWallet, Object.assign(store, { recoverDocument }))
+    if (wrong) await expect(retry).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    else await expect(retry).resolves.toMatchObject({ documentTxid: signed.txid })
+    expect(recoverDocument).toHaveBeenCalledWith('reference', 'ref-1')
+    expect(w.aborted).toEqual([])
+    expect(w.documentCreates).toBe(1)
+    expect(w.sendWithCalls).toHaveLength(wrong ? 1 : 2)
+  })
+
+  it('reconstructs the exact acknowledged pair without issuing again', async () => {
+    const w = new FakeWallet(ROOT)
+    const result = await createDid(w.asWallet, new MemStore())
+    const first = Transaction.fromAtomicBEEF(w.documentArgs[0]!.inputBEEF!).toBinary()
+    const history = { ...result, first, second: w.signedDocument!.rawTx }
+    await expect(recoverCompletedDid(w.asWallet, history)).resolves.toEqual({ stage: 'done', ...result })
+    const altered = Transaction.fromBinary(history.second)
+    altered.inputs.find(input => input.sourceTXID === result.issuanceTxid)!.unlockingScript = UnlockingScript.fromHex('51')
+    await expect(recoverCompletedDid(w.asWallet, {
+      ...history, second: altered.toBinary(), documentTxid: altered.id('hex')
+    })).rejects.toThrow()
+    await expect(recoverCompletedDid(w.asWallet, { ...history, documentTxid: 'ab'.repeat(32) })).rejects.toThrow()
+    expect(w.documentCreates).toBe(1)
+  })
+
+  it('does not replace a known reservation when the provider lost its reference', async () => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    store.crashAfter = 'document-pending'
+    await expect(createDid(w.asWallet, store)).rejects.toThrow()
+    const retry = Object.assign(store, { recoverDocument: async () => null })
+    await expect(createDid(w.asWallet, retry)).rejects.toMatchObject({ name: 'DidHistoryPending' })
+    expect(w.documentCreates).toBe(1)
   })
 
   it('issuance state saved before first send', async () => {
@@ -233,6 +352,20 @@ describe('createDid', () => {
     await createDid(w.asWallet, new MemStore())
     expect(w.sendOptions).toHaveLength(2)
     for (const o of w.sendOptions) expect(o?.acceptDelayedBroadcast).toBe(false)
+  })
+
+  it.each(['missing', 'empty', 'sending', 'unrelated'])('resumes a signed document after a %s response', async kind => {
+    const w = new FakeWallet(ROOT)
+    const store = new MemStore()
+    const txid = 'ab'.repeat(32)
+    store.state = { stage: 'document-signed', issuanceTxid: '12'.repeat(32), documentTxid: txid }
+    const result: CreateActionResult = kind === 'missing' ? {} : { sendWithResults: kind === 'empty' ? [] :
+      [kind === 'sending' ? { txid, status: 'sending' } : { txid: '00'.repeat(32), status: 'unproven' }] }
+    vi.spyOn(w, 'createAction').mockResolvedValueOnce(result)
+    await expect(createDid(w.asWallet, store)).rejects.toMatchObject({ name: 'DidSendPending' })
+    expect(store.state.stage).toBe('document-signed')
+    await expect(createDid(w.asWallet, store)).resolves.toMatchObject({ documentTxid: txid })
+    expect(w.issuanceCreates + w.documentCreates).toBe(0)
   })
 
   it('done state returns without touching the wallet', async () => {

@@ -1,49 +1,35 @@
+import { issuerWarnings } from '@/platform/identityIntent';
+import { digest } from '@/recovery/identityFile';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
-import { loadWallet } from '@/platform/wallet';
-import { cardFromFields, type IdentityCardData } from './card';
+import { withWalletSession } from '@/platform/wallet';
+import { knownCertifierKeys, loadCertifier } from '@/platform/certifierStore';
+import { collectCards, waitForCards, type Collection, type Held } from './home';
 import { loadCardPhoto } from './photoChoice';
 
-/** `photo`: the passport photo kept for the card, on the newest certificate only (see portrait.ts). */
-export type Held = { serial: string; card: IdentityCardData; photo: string | null };
-
-/**
- * The holder's passport certificates, with each one's card data. Listed again whenever the
- * screen regains focus, so one issued by the flow shows without a relaunch. Decrypted fields
- * live in component state only, as does the card photo. `null` while loading or if the wallet could not be opened.
- * A new `attempt` lists them again (Home's "Try again" after a failed unlock).
- */
-export function useHeldCertificates(attempt = 0): Held[] | null {
-  const [held, setHeld] = useState<Held[] | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      (async () => {
-        const { wallet } = await loadWallet();
-        const out: Held[] = [];
-        for (const c of await listPassportCertificates(wallet)) {
-          const fields = await decryptOwnFields(wallet, c).catch(() => ({}));
-          out.push({ serial: c.serialNumber, card: cardFromFields(fields), photo: null });
-        }
-        const last = out[out.length - 1];
-        // Only while the holder keeps the photo on: a photo left behind by a failed removal never shows.
-        if (last !== undefined) last.photo = await loadCardPhoto(last.serial).catch(() => null);
-        if (!cancelled) setHeld(out);
-      })().catch(() => {
-        // The screen shows the wallet error, if any, from its own loadWallet().
-      });
-      return () => {
-        cancelled = true;
-      };
-      // `attempt` is the trigger itself: a new value lists again.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attempt])
-  );
-  return held;
+export function useHeldCertificates(attempt = 0) {
+  const [listing, setListing] = useState<Collection | 'failed' | null>(null);
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    setListing(null);
+    void waitForCards(withWalletSession(async wallet => {
+      const certs = await listPassportCertificates(wallet);
+      const known = await knownCertifierKeys().catch(() => []);
+      const warnings = certs[0] ? await issuerWarnings(certs[0].subject) : undefined;
+      const result = await collectCards(certs, known, c => decryptOwnFields(wallet, c),
+        serial => warnings?.[digest(serial)], await loadCertifier());
+      const last = result.cards.at(-1);
+      if (last && last.serial === certs.at(-1)?.serialNumber) last.photo = await loadCardPhoto(last.serial).catch(() => null);
+      return result;
+    })).then(value => { if (live) setListing(value); }, () => { if (live) setListing('failed'); });
+    return () => { live = false; setListing(null); };
+    // Refresh on an explicit retry as well as on focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]));
+  return listing;
 }
 
-/** The certificate the identity card shows: the last one listed. */
 export function currentOf(held: Held[] | null): Held | null {
-  return held !== null && held.length > 0 ? held[held.length - 1]! : null;
+  return held?.at(-1) ?? null;
 }

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, type TextInputProps } from 'react-native';
+import { ActivityIndicator, I18nManager, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
 import { haptic } from '@/platform/haptics';
 import { Page } from './Page';
+import { useAndroidKeyboardInset } from './layout';
 
 /**
  * The shared building blocks every screen is made of, in the style the prototype ports set
@@ -17,13 +18,51 @@ export function useTheme(): ThemeTokens {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** A scrolling page with the standard padding and spacing; `back` adds the back button on top. */
-export function Screen({ children, back }: { children: ReactNode; back?: boolean | (() => void) }) {
+/**
+ * Standard task and detail screen. The navigation row and actions stay in place.
+ * The heading starts at the same inset regardless of list length, artwork or loading state.
+ * Keep it in the scroll area so long titles leave room for the task on small screens.
+ */
+export function Screen({ back, toolbar, title, body, art, children, footer }: {
+  back?: boolean | (() => void);
+  toolbar?: ReactNode;
+  title?: string;
+  body?: ReactNode;
+  art?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { height, fontScale } = useWindowDimensions();
+  const keyboard = useAndroidKeyboardInset();
+  const compact = height < 720 || fontScale > 1.25;
+  const navigation = !!back || !!toolbar;
   return (
-    <Page contentContainerClassName="gap-6 px-5 pb-12 pt-4">
-      {back !== undefined && back !== false && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
-      {children}
-    </Page>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: keyboard }}>
+      <Page
+        className={compact ? 'px-5 py-2' : 'px-5 pb-5 pt-4'}
+        header={navigation ? (
+          <View className="min-h-11 flex-row items-center justify-between gap-3">
+            {back && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
+            {toolbar}
+          </View>
+        ) : undefined}
+        contentContainerStyle={{
+          paddingTop: navigation ? (compact ? 8 : 16) : 0,
+          paddingBottom: footer ? 16 : 28,
+          gap: compact ? 16 : 20,
+        }}
+        footer={footer ? <View className="gap-1 pt-2">{footer}</View> : undefined}
+      >
+        {title !== undefined && (
+          <View className="gap-2" accessibilityLiveRegion="polite">
+            <Title>{title}</Title>
+            {body != null && <Body tone="muted">{body}</Body>}
+          </View>
+        )}
+        {art}
+        {children}
+      </Page>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -32,16 +71,17 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Back"
+      hitSlop={8}
       onPress={onPress ?? (() => router.back())}
       className="size-9 items-center justify-center rounded-full bg-secondary/80"
     >
-      <ChevronLeft className="text-foreground" size={18} />
+      <ChevronLeft style={{ transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }] }} className="text-foreground" size={18} />
     </Pressable>
   );
 }
 
 export function Title({ children }: { children: ReactNode }) {
-  return <Text textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{children}</Text>;
+  return <Text accessibilityRole="header" textBreakStrategy="balanced" className="font-heading text-display font-semibold text-foreground">{children}</Text>;
 }
 
 export type Tone = 'default' | 'muted' | 'error';
@@ -81,7 +121,7 @@ export function Link({ children, onPress }: { children: ReactNode; onPress: () =
 }
 
 const BUTTON: Record<'primary' | 'secondary' | 'destructive', { box: string; text: string }> = {
-  primary: { box: 'bg-bolt', text: 'text-white' },
+  primary: { box: 'bg-[#0644ff]', text: 'text-white' },
   secondary: { box: 'bg-secondary', text: 'text-foreground' },
   destructive: { box: 'bg-destructive', text: 'text-white' },
 };
@@ -104,8 +144,8 @@ export function Button({
   size?: 'md' | 'lg';
 }) {
   const s = BUTTON[variant];
-  const box = size === 'lg' ? 'h-[52px] w-full' : 'h-11';
-  const text = size === 'lg' ? 'text-body' : 'text-body';
+  const box = size === 'lg' ? 'min-h-[52px] w-full' : 'min-h-11';
+  const text = 'text-body';
   return (
     <Pressable
       accessibilityRole="button"
@@ -115,9 +155,10 @@ export function Button({
         onPress();
       }}
       disabled={disabled === true || busy === true}
-      className={`${box} items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
+      accessibilityLabel={label}
+      className={`${box} px-4 py-2 items-center justify-center rounded-full active:opacity-90 ${s.box} ${disabled === true ? 'opacity-50' : ''}`}
     >
-      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} font-semibold ${s.text}`}>{label}</Text>}
+      {busy === true ? <Spinner light={variant !== 'secondary'} /> : <Text className={`${text} text-center font-semibold ${s.text}`}>{label}</Text>}
     </Pressable>
   );
 }
@@ -130,7 +171,7 @@ const TEXT_BUTTON: Record<'link' | 'quiet' | 'destructive', string> = {
 
 /**
  * A text-only action. `link` (bolt blue) in a page's body; `quiet` and `destructive` for the
- * alternative under a pinned main button, as the welcome flow's "Skip for now".
+ * alternative under a pinned main button, as the welcome flow's "Skip to wallet setup".
  */
 export function TextButton({
   label,
@@ -148,9 +189,9 @@ export function TextButton({
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      className={`${tone === 'link' ? 'py-3' : 'h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
+      className={`${tone === 'link' ? 'py-3' : 'min-h-11 justify-center self-center rounded-full px-4'} items-center ${disabled === true ? 'opacity-50' : ''}`}
     >
-      <Text className={TEXT_BUTTON[tone]}>{label}</Text>
+      <Text className={`text-center ${TEXT_BUTTON[tone]}`}>{label}</Text>
     </Pressable>
   );
 }
@@ -196,6 +237,7 @@ export function Field({ label, ...input }: TextInputProps & { label?: string }) 
   const t = useTheme();
   const field = (
     <TextInput
+      accessibilityLabel={label}
       placeholderTextColor={t.onSurfaceMuted}
       className="rounded-xl border border-border bg-card px-3 py-2.5 text-body text-foreground"
       {...input}
@@ -220,15 +262,16 @@ export function Card({ children, dashed, row }: { children: ReactNode; dashed?: 
   return <View className={`${layout} rounded-2xl border border-border p-4 ${surface}`}>{children}</View>;
 }
 
-/** The 24 recovery words, numbered, three to a row. */
+/** Numbered recovery words, with wider cells for compact screens and larger text. */
 export function PhraseGrid({ words }: { words: string[] }) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width < 360 || fontScale > 1.15 ? 2 : 3;
   return (
-    // Rows of three equal columns, so the grid's edges line up with the buttons below it.
     <View className="gap-2">
-      {Array.from({ length: Math.ceil(words.length / 3) }, (_, r) => (
+      {Array.from({ length: Math.ceil(words.length / columns) }, (_, r) => (
         <View key={r} className="flex-row gap-2">
-          {[0, 1, 2].map((c) => {
-            const i = r * 3 + c;
+          {Array.from({ length: columns }, (_, c) => {
+            const i = r * columns + c;
             return i < words.length ? (
               <View key={c} className="flex-1 rounded-lg border border-border bg-card px-2.5 py-2">
                 {/* Wraps rather than truncates: a cut-off word written down is a lost wallet. */}

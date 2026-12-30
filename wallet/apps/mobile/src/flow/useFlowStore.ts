@@ -1,20 +1,23 @@
 import type { BacKey, PassportResult } from 'expo-nfc-passport-reader';
 import { useSyncExternalStore } from 'react';
+import type { Certifier } from '../issuer/certifierChoice';
 import type { MatchVerdict } from '../face/faceEmbed';
 
 /**
- * Passport flow state. In memory only, by design: the read (names, dates, SOD,
- * portrait) must never reach AsyncStorage, the keychain, a file or a log.
- * The one exception is the portrait, sealed for the home card once the
- * certificate is issued (src/identity/portrait.ts).
+ * Keep the raw passport read in memory and out of storage and logs.
+ * The optional portrait is sealed for the home card. The wallet also holds
+ * encrypted certificate fields during issuance and the signed credential afterward.
  * Cleared when the flow finishes and whenever home is shown (flow abandoned).
  */
 export type FlowState = {
   /** Kept across chip retries so a failed read needs no rescan. */
   bacKey: BacKey | null;
   read: PassportResult | null;
-  /** null until /verify succeeds for this read; then whether it came with a sponsor payment. */
+  /** True only after receipt acceptance for this read. False when reusing an existing ID. */
   sponsored: boolean | null;
+  paymentKey?: string;
+  /** Pinned when the holder chooses Send. Retries must use that same service. */
+  service?: Certifier;
   did: { did: string; issuanceTxid: string; documentTxid: string } | null;
   /** The opt-in face check run on this read (src/face), kept with the certificate once issued. */
   faceCheck: { match: MatchVerdict; score: number } | null;
@@ -35,8 +38,8 @@ export function getFlow(): FlowState {
 
 /** A face check result belongs to the read it was run on: changing the read drops it. */
 export function setFlow(patch: Partial<FlowState>): void {
-  const newRead = 'read' in patch && !('faceCheck' in patch);
-  state = { ...state, ...(newRead ? { faceCheck: null } : {}), ...patch };
+  const newRead = 'read' in patch;
+  state = { ...state, ...(newRead ? { did: null, faceCheck: null, paymentKey: undefined, service: undefined, sponsored: null } : {}), ...patch };
   emit();
 }
 

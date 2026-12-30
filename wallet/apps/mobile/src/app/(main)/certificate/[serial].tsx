@@ -1,3 +1,7 @@
+import { localDay } from '@/i18n';
+import { IssuerPanel } from '@/recovery/IssuerPanel';
+import { issuerWarnings } from '@/platform/identityIntent';
+import { digest } from '@/recovery/identityFile';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -5,30 +9,35 @@ import { CheckRow } from '@/components/CheckRow';
 import { DidDetails } from '@/components/DidDetails';
 import { DocumentGrid } from '@/components/DocumentGrid';
 import { Group } from '@/components/Group';
-import { LevelMeter } from '@/components/home/IdentityCard';
+import { waitForCards } from '@/identity/home';
 import { BadgeCheck, IdCard, ScanFace } from '@/components/icons';
-import { Section } from '@/components/Section';
+import { Illustration } from '@/components/welcome/slides';
+import { OnboardingStep } from '@/components/OnboardingStep';
+import { Details } from '@/components/Section';
 import { StatusBadge, StatusCard } from '@/components/StatusCard';
-import { Button, Card, Screen, Title } from '@/components/ui';
+import { Button, Card, Screen } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
 import { faceCheckEnabled } from '@/config';
 import { loadFaceCheck, type FaceCheckRecord } from '@/face/faceCheckStore';
-import { cardFromFields, expiryLabel, expiryState, isSelfSigned } from '@/identity/card';
+import { heldCard, expiryLabel, expiryState } from '@/identity/card';
 import { loadCardPhoto } from '@/identity/photoChoice';
-import { didStore } from '@/platform/didStore';
-import { loadWallet } from '@/platform/wallet';
+import { knownCertifierKeys } from '@/platform/certifierStore';
+import { didStoreForWallet } from '@/platform/didStore';
+import { withWalletSession } from '@/platform/wallet';
 
 type Loaded = {
   /** Signed by the holder's own wallet (Settings > Testing): the DID is a local did:key from the certificate. */
   selfSigned: boolean;
+  issuer: string;
+  warning?: string;
   title: string;
   did: string | null;
   issuanceTxid: string | null;
   documentTxid: string | null;
   summary: LevelSummary;
   cells: DocCell[];
-  checks: { optical: DocCheck[]; chip: DocCheck[] };
+  checks: null | { optical: DocCheck[]; chip: DocCheck[] };
   /** The passport's expiry (YYYY-MM-DD) and how it reads, for the expiry notice. */
   expires: string | null;
   goodUntil: string | null;
@@ -43,6 +52,11 @@ type Loaded = {
 export default function CertificateScreen() {
   const params = useLocalSearchParams<{ serial: string }>();
   const serial = decodeURIComponent(String(params.serial));
+  return <CertificateDetails key={serial} serial={serial} />;
+}
+
+function CertificateDetails({ serial }: { serial: string }) {
+  const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The opt-in face check's result, and whether a card photo is here to check against. On focus,
@@ -63,71 +77,80 @@ export default function CertificateScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const { wallet } = await loadWallet();
-        const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
-        if (cert === undefined) throw new Error('missing');
-        const fields = await decryptOwnFields(wallet, cert);
-        const selfSigned = isSelfSigned(fields);
-        const state = selfSigned ? null : await didStore.load();
-        const done = state?.stage === 'done' ? state : null;
-        if (!cancelled) {
-          setData({
-            selfSigned,
-            title: cardFromFields(fields).document,
-            did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
-            issuanceTxid: done?.issuanceTxid ?? null,
-            documentTxid: done?.documentTxid ?? null,
-            summary: levelSummary(fields),
-            cells: documentCells(fields),
-            checks: documentChecks(fields, new Date()),
-            expires: cardFromFields(fields).expires,
-            goodUntil: cardFromFields(fields).goodUntil,
-          });
-        }
-      } catch {
-        if (!cancelled) setError("We couldn't open this certificate.");
+    void waitForCards(withWalletSession(async wallet => {
+      const cert = (await listPassportCertificates(wallet)).find((c) => c.serialNumber === serial);
+      if (cert === undefined) throw new Error('missing');
+      const fields = await decryptOwnFields(wallet, cert);
+      if (!fields.givenNames && !fields.surname) throw new Error('Missing passport details');
+      const card = heldCard(fields, cert, await knownCertifierKeys().catch(() => []));
+      const { selfSigned } = card;
+      const state = selfSigned ? null : await (await didStoreForWallet(wallet)).load();
+      const done = state?.stage === 'done' ? state : null;
+      const warning = (await issuerWarnings(cert.subject).catch(() => undefined))?.[digest(serial)];
+      if (!cancelled) {
+        setData({
+          issuer: cert.certifier, warning,
+          selfSigned,
+          title: card.document,
+          did: selfSigned ? (fields.holderDid ?? null) : (done?.did ?? null),
+          issuanceTxid: done?.issuanceTxid ?? null,
+          documentTxid: done?.documentTxid ?? null,
+          summary: levelSummary(fields, card.issuerUnchecked),
+          cells: documentCells(fields),
+          checks: card.issuerUnchecked ? null : documentChecks(fields, new Date()),
+          expires: card.expires,
+          goodUntil: card.expires ? localDay(card.expires, card.goodUntil) : card.goodUntil,
+        });
       }
-    })();
+    })).catch(() => {
+      if (!cancelled) { cancelled = true; setError("We couldn't open this card."); }
+    });
     return () => {
       cancelled = true;
     };
-  }, [serial]);
+  }, [serial, attempt]);
+
+  if (error !== null) {
+    return <OnboardingStep icon={IdCard} art={<Illustration scene="cards" compact />}
+      title={error} body="Try again. If the card is still missing, check your identity file or contact the issuer."
+      primary={{ label: 'Try again', onPress: () => { setError(null); setAttempt(value => value + 1); } }}
+      secondary={{ label: 'Back to Identity', onPress: () => router.navigate('/') }}
+    />;
+  }
 
   return (
-    <Screen back>
+    <Screen back title={data?.title ?? 'Passport certificate'}>
       <Stack.Screen options={{ headerShown: false }} />
-      <Title>{data?.title ?? 'Passport certificate'}</Title>
-      {data === null && error === null && <StatusCard status="working" title="Opening your certificate" />}
-      {error !== null && <StatusCard status="fail" title="Certificate not opened" text={error} />}
+      {data === null && <StatusCard status="working" title="Opening your card" />}
       {data !== null && (
-        <View className="gap-7">
+        <View className="gap-3">
           <ExpiryNotice expires={data.expires} goodUntil={data.goodUntil} />
-          <Summary summary={data.summary} />
+          {!data.selfSigned && <IssuerPanel key={serial} serial={serial} issuer={data.issuer} unchecked={!data.checks} warning={data.warning}
+            onWarning={warning => setData(value => value && { ...value, warning })} />}
+          {!data.warning && data.checks && <Summary summary={data.summary} />}
 
-          <Section icon={IdCard} title="Document">
+          <Details icon={IdCard} title="Passport details">
             <DocumentGrid cells={data.cells} />
-            <Text className="px-1 text-caption text-muted-foreground">Only you can read these details.</Text>
-          </Section>
+            <Text className="px-1 text-caption text-muted-foreground">Keep your recovery words and encrypted copies private.</Text>
+          </Details>
 
-          <Section icon={IdCard} title="Document verification">
-            <Group title="Optical">
+          {data.checks && <Details icon={IdCard} title="Document and chip checks">
+            <Group title="Printed details">
               {data.checks.optical.map((c) => (
                 <CheckRow key={c.label} check={c} />
               ))}
             </Group>
-            <Group title="RFID chip">
+            <Group title="Passport chip">
               <ChipSummary checks={data.checks.chip} />
               {data.checks.chip.map((c) => (
                 <CheckRow key={c.label} check={c} />
               ))}
             </Group>
-          </Section>
+          </Details>}
 
           {(faceCheckEnabled() || face.record !== null) && (
-            <Section icon={ScanFace} title="Biometric verification">
-              <Group footer="Checked on this phone and kept as your own result. It doesn't change the level above.">
+            <Details icon={ScanFace} title="Face check">
+              <Group footer="Checked on this phone and kept as your own result. It doesn’t change your card.">
                 {faceChecks(face.record).map((c) => (
                   <CheckRow key={c.label} check={c} />
                 ))}
@@ -139,10 +162,10 @@ export default function CertificateScreen() {
                   onPress={() => router.push({ pathname: '/flow/face-check', params: { serial: encodeURIComponent(serial) } })}
                 />
               )}
-            </Section>
+            </Details>
           )}
 
-          <Section icon={BadgeCheck} title="Certificate">
+          <Details icon={BadgeCheck} title="Certificate and digital ID">
             <DidDetails
               did={data.did}
               local={data.selfSigned}
@@ -150,19 +173,18 @@ export default function CertificateScreen() {
               documentTxid={data.documentTxid}
               serial={serial}
             />
-          </Section>
+          </Details>
         </View>
       )}
     </Screen>
   );
 }
 
-/** What the certificate is worth and what it rests on. A self-signed one has no level, so no meter, and a dashed edge as on Home. */
+/** Keep the source of the check visible before disclosing detailed fields. */
 function Summary({ summary: s }: { summary: LevelSummary }) {
   return (
-    <Card dashed={s.level === null}>
+    <Card>
       <Text textBreakStrategy="balanced" className="font-heading text-headline font-semibold text-foreground">{s.title}</Text>
-      {s.level !== null && <LevelMeter level={s.level} showLabel={false} />}
       <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.meaning}</Text>
       <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.evidence}</Text>
       {s.goodUntil !== null && <Text textBreakStrategy="balanced" className="text-footnote text-muted-foreground">{s.goodUntil}</Text>}

@@ -1,13 +1,17 @@
 import { VerifiableCertificate, type ProtoWallet, type CertificateResult, type WalletInterface } from '@bsv/sdk';
 import { PASSPORT_CERT_TYPE } from 'identity-core';
-import { knownCertifierKeys } from '@/platform/certifierStore';
 
-/** The holder's passport certificates: self-signed ones, and those from every certifier this phone has used. */
+/** Include credentials restored on a phone that has never contacted their issuer.
+ * Listing local records never changes the configured certifier or trust settings. */
 export async function listPassportCertificates(wallet: WalletInterface): Promise<CertificateResult[]> {
-  const { publicKey: me } = await wallet.getPublicKey({ identityKey: true });
-  const certifiers = [me, ...(await knownCertifierKeys()).filter((k) => k !== me)];
-  const { certificates } = await wallet.listCertificates({ certifiers, types: [PASSPORT_CERT_TYPE] });
-  return certificates;
+  const result: CertificateResult[] = [];
+  for (;;) {
+    const page = await wallet.listCertificates({
+      certifiers: [], types: [PASSPORT_CERT_TYPE], limit: 100, offset: result.length,
+    });
+    result.push(...page.certificates);
+    if (!page.certificates.length || result.length >= page.totalCertificates) return result;
+  }
 }
 
 /**

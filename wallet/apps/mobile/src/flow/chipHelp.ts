@@ -33,7 +33,7 @@ export function holdTips(os: 'ios' | 'android' | string): string[] {
 export function failureHelp(code: ReaderCode, os: 'ios' | 'android' | string): string | null {
   switch (code) {
     case 'TAG_LOST':
-      return 'Keep your phone flat on the cover and still until reading finishes.';
+      return 'Move back to the spot where the phone found the chip. Hold it flat and still until reading finishes.';
     case 'TIMEOUT':
       return os === 'ios'
         ? 'Move the top of your iPhone slowly over the cover until it finds the chip.'

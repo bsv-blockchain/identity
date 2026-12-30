@@ -1,27 +1,33 @@
-/**
- * What the home screen's identity card shows, ported from the prototype's
- * components/identity/identity-card.tsx and lib/assurance.ts. Pure data, no wallet access.
- *
- * The prototype's four-level meter stays, but 0.1 reaches one level only: a passport chip
- * checked with Passive Authentication. Its wording is narrower than the prototype's level 3,
- * because without Active Authentication the chip could be a copy (see certificate/detail.ts).
- */
-
 import { country } from '../certificate/country';
 
 export const CHIP_LEVEL = {
   level: 3,
-  name: 'Chip verified',
+  name: 'Passport chip checked',
   meaning:
     "The country that issued your passport signed the data on its chip, and that data hasn't been changed. It can't yet prove the chip is the original, or that the passport is yours.",
 } as const;
 
 /** A certificate the wallet signed itself (testing and dev phase): no level, no checks by anyone else. */
 export const SELF_SIGNED = {
-  name: 'Self-signed',
+  name: 'Signed on this phone',
   meaning:
-    "You signed this certificate yourself, on this phone, from your passport's chip data. No verification service has checked it.",
+    "You signed this certificate yourself from your passport's chip data. No verification service has checked it.",
 } as const;
+
+export const UNCHECKED_ISSUER = {
+  name: 'Issuer not confirmed',
+  meaning: 'This phone can’t confirm the issuer’s passport check. Ask the issuer whether this certificate is still accepted.',
+} as const;
+
+// A recovered certificate can be readable before this phone knows its
+// issuer. Never take the assurance level from the imported fields alone.
+export function heldCard(fields: Record<string, string>, cert: { certifier: string; subject: string }, known: string[]) {
+  const card = cardFromFields(fields);
+  if (card.selfSigned && cert.certifier === cert.subject) return card;
+  if (cert.certifier !== cert.subject && known.includes(cert.certifier) &&
+      fields.paResult === 'passive-authentication-passed' && fields.tier === '1') return card;
+  return { ...card, selfSigned: false, issuerUnchecked: true };
+}
 
 export const UNPROVED = {
   title: 'Nothing proved yet',
@@ -29,7 +35,7 @@ export const UNPROVED = {
 } as const;
 
 /** Under "Scan a document": two lines at most, so it reads at a glance. */
-export const SCAN_NOTE = 'A verification service checks your chip and keeps only your DID and certificate number.';
+export const SCAN_NOTE = 'A verification service checks your chip and keeps your ID, card number and request status.';
 
 /** Shown with the photo after a read: it is kept on this phone once the certificate is issued (portrait.ts). */
 export const PHOTO_NOTE = 'Your photo is kept on this phone, for your card. You can turn this off in Settings.';
@@ -50,6 +56,8 @@ export type IdentityCardData = {
   expires: string | null;
   /** Issued by the holder's own wallet (paResult 'self-signed'), not by a certifier. */
   selfSigned: boolean;
+  issuerUnchecked?: boolean;
+  warning?: string;
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -75,7 +83,7 @@ function titleCase(s: string): string {
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .map((w) => w.replace(/^./u, first => first.toUpperCase()))
     .join(' ');
 }
 
@@ -91,7 +99,7 @@ export function cardFromFields(fields: Record<string, string | undefined>): Iden
   const name = [given, surname].filter(Boolean).join(' ');
   const initials = [given, surname]
     .filter(Boolean)
-    .map((p) => p[0])
+    .map((p) => Array.from(p)[0])
     .join('');
   return {
     name: name || 'Passport holder',
