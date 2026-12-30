@@ -6,7 +6,7 @@ import { COLUMN_MAX, column } from './layout';
 /**
  * The shared page container for every screen: safe area, the page background, and one vertical
  * scroll area, optionally between a fixed header and footer (the welcome flow's back arrow and
- * buttons). `Screen` in ./ui.tsx is this with the older screens' padding. `scroll={false}` is for
+ * buttons). `Screen` in ./ui.tsx adds the shared task layout. `scroll={false}` is for
  * the camera viewfinder, which must not move: the middle is then a plain flex area.
  *
  * Overscroll is on: iOS bounces and Android stretches past the ends even when the content fits.

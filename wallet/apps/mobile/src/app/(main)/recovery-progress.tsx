@@ -1,3 +1,4 @@
+import { signInHelp } from '@/i18n';
 import { pilotEnabled } from '@/config';
 import { shortSerial } from '@/certificate/display';
 import { RecoveryArt } from '@/recovery/RecoveryArt';
@@ -152,13 +153,13 @@ export default function RecoveryProgress() {
         </>}
       </Group>}
       {checking && progress && <Group>
-        <Choice icon={IdCard} title="My cards and accounts" detail={checked ? checked.count + (checked.count === 1 ? ' readable card' : ' readable cards') + (checked.issued?.length ? ' · Check, pause or replace' : '') : 'Records need a check'}
+        <Choice icon={IdCard} title="My ID cards" detail={checked ? checked.count + (checked.count === 1 ? ' readable card' : ' readable cards') + (checked.issued?.length ? ' · Check, pause or replace' : '') : 'Records need a check'}
           expanded={expanded} onPress={() => expand(v => !v)} />
         {expanded && checked?.issued?.map(serial => <Choice key={serial} icon={BadgeCheck} title={'Card ' + shortSerial(serial)}
           detail="Check, pause or replace" onPress={() => router.push({ pathname: '/certificate/[serial]', params: { serial: encodeURIComponent(serial) } })} />)}
       </Group>}
       {!status ? <Spinner /> : progress && ((checking && expanded) || !checked || !!checked.unresolved) && <View className="gap-5 rounded-3xl bg-card p-5" accessibilityLiveRegion="polite">
-        <Tip icon={CircleCheck} title="Wallet checked on this phone" body="Keep your old phone until you’ve checked each account." />
+        <Tip icon={CircleCheck} title="Wallet checked on this phone" body="Keep your old phone until you’ve checked your ID and cards here." />
         {(!checked || checked.unresolved) && <Tip icon={TriangleAlert} title="Some records are incomplete"
           body="Keep your old phone. Open your saved file or ask the issuer about your request." />}
         {checked && <>
@@ -170,8 +171,8 @@ export default function RecoveryProgress() {
             title={checked.count ? checked.count + (checked.count === 1 ? ' readable certificate' : ' readable certificates') : 'No certificates found'}
             body={checked.count ? 'Ask each issuer if the cards still work.' : 'Use your encrypted file or ask your issuer about replacement.'} />
         </>}
-        <Tip icon={ShieldQuestion} title="Check your accounts" body="Sign in to each service separately."
-          info={{ title: 'Why check each account?', body: 'Opening your wallet doesn’t tell you which services will accept your ID. To share proof privately, you need to unlock your phone and have up-to-date proof.' }} />
+        <Tip icon={ShieldQuestion} title="Check where you use Assert" body="If you’ve used Assert to sign in to an app or website, try signing in again."
+          info={signInHelp} />
       </View>}
       {(checking || status === 'locked' || (progress && !checked)) && <TextButton label="Check again" onPress={() => setRetry(n => n + 1)} />}
       {progress?.resume && <Body tone="muted">Restoring here won’t lock another phone.</Body>}

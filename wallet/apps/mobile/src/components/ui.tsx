@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { I18nManager, ActivityIndicator, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
+import { ActivityIndicator, I18nManager, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native';
 import { dark, light, type ThemeTokens } from '@/theme/tokens';
 import { ChevronLeft } from './icons';
 import { haptic } from '@/platform/haptics';
 import { Page } from './Page';
+import { useAndroidKeyboardInset } from './layout';
 
 /**
  * The shared building blocks every screen is made of, in the style the prototype ports set
@@ -17,13 +18,51 @@ export function useTheme(): ThemeTokens {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** A scrolling page with the standard padding and spacing; `back` adds the back button on top. */
-export function Screen({ children, back }: { children: ReactNode; back?: boolean | (() => void) }) {
+/**
+ * Standard task and detail screen. The navigation row and actions stay in place.
+ * The heading starts at the same inset regardless of list length, artwork or loading state.
+ * Keep it in the scroll area so long titles leave room for the task on small screens.
+ */
+export function Screen({ back, toolbar, title, body, art, children, footer }: {
+  back?: boolean | (() => void);
+  toolbar?: ReactNode;
+  title?: string;
+  body?: ReactNode;
+  art?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { height, fontScale } = useWindowDimensions();
+  const keyboard = useAndroidKeyboardInset();
+  const compact = height < 720 || fontScale > 1.25;
+  const navigation = !!back || !!toolbar;
   return (
-    <Page contentContainerClassName="gap-6 px-5 pb-12 pt-4">
-      {back !== undefined && back !== false && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
-      {children}
-    </Page>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingBottom: keyboard }}>
+      <Page
+        className={compact ? 'px-5 py-2' : 'px-5 pb-5 pt-4'}
+        header={navigation ? (
+          <View className="min-h-11 flex-row items-center justify-between gap-3">
+            {back && <BackButton onPress={typeof back === 'function' ? back : undefined} />}
+            {toolbar}
+          </View>
+        ) : undefined}
+        contentContainerStyle={{
+          paddingTop: navigation ? (compact ? 8 : 16) : 0,
+          paddingBottom: footer ? 16 : 28,
+          gap: compact ? 16 : 20,
+        }}
+        footer={footer ? <View className="gap-1 pt-2">{footer}</View> : undefined}
+      >
+        {title !== undefined && (
+          <View className="gap-2" accessibilityLiveRegion="polite">
+            <Title>{title}</Title>
+            {body != null && <Body tone="muted">{body}</Body>}
+          </View>
+        )}
+        {art}
+        {children}
+      </Page>
+    </KeyboardAvoidingView>
   );
 }
 

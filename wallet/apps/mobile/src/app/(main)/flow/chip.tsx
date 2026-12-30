@@ -12,7 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { certifierClaims, readerErrorMessage, type ReaderRetry } from 'identity-core';
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
-import { Body, Button, Card, Label, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, Card, Label, Screen, TextButton } from '@/components/ui';
 import { FACE_OUTCOME, documentCells, type CheckStatus } from '@/certificate/detail';
 import { StatusCard } from '@/components/StatusCard';
 import { FlowSteps } from '@/components/flow/FlowSteps';
@@ -152,9 +152,7 @@ export default function Chip() {
     const claims = certifierClaims(read);
     const card = cardFromFields(claims);
     return (
-      <Screen>
-        <FlowSteps current={2} />
-        <Title>Passport read</Title>
+      <Screen toolbar={<View className="flex-1"><FlowSteps current={2} /></View>} title="Passport read">
 
         {/* who, after the prototype's assertion-result.tsx header */}
         <Card row>

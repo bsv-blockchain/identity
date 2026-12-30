@@ -3,7 +3,7 @@ import { certifierClaims, issueSelfSignedPassportCertificate, localDid, selfSign
 import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
 import { CertificateProgress, CertificateResult } from '@/components/flow/CertificateResult';
-import { Body, Screen, TextButton, Title } from '@/components/ui';
+import { Screen, TextButton } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { getFlow, useFlowStore } from '@/flow/useFlowStore';
@@ -64,11 +64,8 @@ export default function SelfSigned() {
 
   if (read === null) {
     return (
-      <Screen>
-        <Title>Self-signed certificate</Title>
-        <Body>This step needs a fresh passport read.</Body>
-        <TextButton label="Back to home" onPress={exitFlow} />
-      </Screen>
+      <Screen title="Self-signed certificate" body="This step needs a fresh passport read."
+        footer={<TextButton label="Back to home" onPress={exitFlow} />} />
     );
   }
 

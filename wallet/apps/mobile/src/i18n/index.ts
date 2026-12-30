@@ -1,4 +1,5 @@
 import { en } from './en';
+export { signInHelp } from './en';
 
 export const messages: typeof en = en;
 export function searchHelp(query: string) {

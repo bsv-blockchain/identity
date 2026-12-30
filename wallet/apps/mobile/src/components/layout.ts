@@ -1,4 +1,6 @@
-import { useWindowDimensions, type ViewStyle } from 'react-native';
+import { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Platform, useWindowDimensions, type ViewStyle } from 'react-native';
 
 /*
  * Layout on wide screens (tablets, and a phone app window that is wide), after the BSV Wallet
@@ -35,4 +37,25 @@ export function useRoomy(): boolean {
 export function useShortAndWide(): boolean {
   const { width, height } = useWindowDimensions();
   return width >= MEDIUM_AT && width > height && height < 900;
+}
+
+/**
+ * Android, edge-to-edge: the window no longer resizes for the keyboard, and KeyboardAvoidingView's
+ * padding was left stale after the keyboard closed (the footer's buttons then stopped taking
+ * taps). So on Android the step is padded by the keyboard's height from the keyboard events,
+ * less the bottom inset the page already keeps clear. iOS keeps KeyboardAvoidingView.
+ */
+export function useAndroidKeyboardInset(): number {
+  const insets = useSafeAreaInsets();
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height === 0 ? 0 : Math.max(0, height - insets.bottom);
 }

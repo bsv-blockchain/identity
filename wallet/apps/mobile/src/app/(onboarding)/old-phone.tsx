@@ -10,7 +10,7 @@ export default function OldPhone() {
     <RecoveryPage guide
       title="Use your old phone"
       art={<RecoveryArt scene="phones" />}
-      body="Keep your old phone until your ID, cards and accounts work here."
+      body="Keep your old phone until your ID and cards work here. If you used Assert to sign in anywhere, try those sign-ins too."
       primary={{ label: 'Choose identity file', onPress: () => router.push('/(onboarding)/restore-file') }}
       secondary={{ label: 'Use only my 24 words', onPress: () => router.push('/(onboarding)/restore') }}
     >

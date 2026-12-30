@@ -15,7 +15,7 @@ import { Illustration } from '@/components/welcome/slides';
 import { OnboardingStep } from '@/components/OnboardingStep';
 import { Details } from '@/components/Section';
 import { StatusBadge, StatusCard } from '@/components/StatusCard';
-import { Button, Card, Screen, Title } from '@/components/ui';
+import { Button, Card, Screen } from '@/components/ui';
 import { decryptOwnFields, listPassportCertificates } from '@/certificate/decrypt';
 import { documentCells, documentChecks, faceChecks, levelSummary, type DocCell, type DocCheck, type LevelSummary } from '@/certificate/detail';
 import { faceCheckEnabled } from '@/config';
@@ -119,9 +119,8 @@ function CertificateDetails({ serial }: { serial: string }) {
   }
 
   return (
-    <Screen back>
+    <Screen back title={data?.title ?? 'Passport certificate'}>
       <Stack.Screen options={{ headerShown: false }} />
-      <Title>{data?.title ?? 'Passport certificate'}</Title>
       {data === null && <StatusCard status="working" title="Opening your card" />}
       {data !== null && (
         <View className="gap-3">

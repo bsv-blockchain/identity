@@ -4,7 +4,7 @@ import { resumePassportCertificate, certifierClaims, verifyPassport, withDid } f
 import { useEffect, useState } from 'react';
 import { DidDetails } from '@/components/DidDetails';
 import { CertificateProgress, CertificateResult } from '@/components/flow/CertificateResult';
-import { Body, Screen, TextButton, Title } from '@/components/ui';
+import { Screen, TextButton } from '@/components/ui';
 import { exitFlow } from '@/flow/exitFlow';
 import { keepWithCertificate } from '@/flow/keepWithCertificate';
 import { CERT_CONNECTION, certificateStep } from '@/flow/steps';
@@ -70,11 +70,8 @@ export default function Certificate() {
 
   if (read === null || did === null) {
     return (
-      <Screen>
-        <Title>Passport certificate</Title>
-        <Body>This step needs a fresh passport read.</Body>
-        <TextButton label="Back to home" onPress={exitFlow} />
-      </Screen>
+      <Screen title="Passport certificate" body="This step needs a fresh passport read."
+        footer={<TextButton label="Back to home" onPress={exitFlow} />} />
     );
   }
 

@@ -2,7 +2,7 @@ import { InfoButton } from '@/components/InfoButton';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Body, Button, Field, Screen, Segmented, Title } from '@/components/ui';
+import { Body, Button, Field, Screen, Segmented } from '@/components/ui';
 import { certifierLabel, certifierUrlProblem, type Certifier } from '@/issuer/certifierChoice';
 import { fetchCertifierKey } from '@/issuer/mode';
 import { loadCertifier, saveCertifier } from '@/platform/certifierStore';
@@ -71,14 +71,8 @@ export default function CertifierScreen() {
   };
 
   return (
-    <Screen back>
-      <View className="gap-2">
-        <Title>Certifier</Title>
-        <Body tone="muted">
-          Choose who checks your passport. With “None”, your phone signs the certificate and keeps your details here.
-        </Body>
-      </View>
-
+    <Screen back title="Certifier"
+      body="Choose who checks your passport. With “None”, your phone signs the certificate and keeps your details here.">
       <Segmented
         options={[
           { value: 'none', label: 'None' },

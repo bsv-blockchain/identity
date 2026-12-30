@@ -58,7 +58,7 @@ export function IssuerPanel({ serial, issuer, unchecked, warning, onWarning }: {
     : 'This phone can read the card. Only the issuer can say if it still works.';
   return <View className="gap-3 rounded-3xl bg-card p-5">
     <Tip icon={ShieldQuestion} title={state ? issuerLabels[state] : unchecked ? 'Issuer not confirmed' : 'Check with your issuer'}
-      body={message} info={{ title: 'What can the issuer do?', body: 'A pause affects this card on every phone where services check with this issuer. Offline copies may still work. Your wallet key and other accounts stay open.\n\nOlder cards and some issuers don’t support these checks. If you can’t get an answer, contact the issuer directly.' }} />
+      body={message} info={{ title: 'What can the issuer do?', body: 'A pause affects this card on every phone where services check with this issuer. Offline copies may still work. Your wallet key still works. Pausing a card won’t sign you out of apps or websites.\n\nOlder cards and some issuers don’t support these checks. If you can’t get an answer, contact the issuer directly.' }} />
     {warning && (!state || state === 'unknown') && <Body tone="error">Last warning · {warning}</Body>}
     {result && <Body tone="muted">Reply received {new Date(result.time).toLocaleString()}</Body>}
     {error && <Body tone="error">No confirmed reply. Check again or contact the issuer. A request may have gone through.</Body>}

@@ -3,8 +3,7 @@ import { type ReactNode, useCallback } from 'react';
 import { BackHandler, I18nManager, Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { InfoButton, type InfoTopic } from '@/components/InfoButton';
-import { Page } from '@/components/Page';
-import { BackButton, Button, TextButton, Title } from '@/components/ui';
+import { Button, Screen, TextButton } from '@/components/ui';
 import { ChevronRight, type LifeBuoy } from '@/components/icons';
 import { haptic } from '@/platform/haptics';
 
@@ -49,51 +48,33 @@ export function RecoveryPage({
   );
 
   return (
-    <Page
-      className="gap-2 px-5 pb-5 pt-4"
-      header={
-        <View className="h-11 flex-row items-center justify-between">
-          <BackButton onPress={back ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))} />
+    <Screen
+      back={back ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+      toolbar={
+        <>
           {headerEnd}
           {practice && (
-            <Text className="rounded-full bg-bolt/10 px-3 py-1.5 text-footnote font-semibold text-bolt">Practice only</Text>
+            <Text className="shrink rounded-full bg-bolt/10 px-3 py-1.5 text-footnote font-semibold text-bolt">Practice only</Text>
           )}
-        </View>
+          {info && <InfoButton {...info} />}
+        </>
       }
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: guide ? 12 : 22 }}
-      footer={
-        primary || secondary ? (
-          <View className="gap-1 pt-2">
-            {primary && <Button size="lg" {...primary} />}
-            {secondary && <TextButton tone="quiet" {...secondary} />}
-          </View>
-        ) : undefined
-      }
+      title={title}
+      body={body}
+      art={art}
+      footer={primary || secondary ? (
+        <>
+          {primary && <Button size="lg" {...primary} />}
+          {secondary && <TextButton tone="quiet" {...secondary} />}
+        </>
+      ) : undefined}
     >
-      <Animated.View entering={still ? undefined : FadeIn.duration(190)} className={guide ? 'gap-4' : 'gap-6'}>
-        {art}
-        {guide ? (
-          <View className="items-center gap-2" accessibilityLiveRegion="polite">
-            <Text accessibilityRole="header" textBreakStrategy="balanced" className="text-center font-heading text-display text-foreground">{title}</Text>
-            <Text textBreakStrategy="balanced" className="max-w-[360px] text-center text-body text-muted-foreground">{body}</Text>
-            {info && <InfoButton {...info} showTitle />}
-          </View>
-        ) : (
-          <View className="gap-2" accessibilityLiveRegion="polite">
-            {info ? (
-              <View className="flex-row items-center gap-2">
-                <View className="min-w-0 flex-1"><Title>{title}</Title></View>
-                <InfoButton {...info} />
-              </View>
-            ) : <Title>{title}</Title>}
-            <Text textBreakStrategy="balanced" className="text-body text-muted-foreground">
-              {body}
-            </Text>
-          </View>
-        )}
-        {children}
-      </Animated.View>
-    </Page>
+      {children != null && (
+        <Animated.View entering={still ? undefined : FadeIn.duration(190)} className={guide ? 'gap-4' : 'gap-5'}>
+          {children}
+        </Animated.View>
+      )}
+    </Screen>
   );
 }
 

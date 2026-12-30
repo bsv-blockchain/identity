@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
 import { exitFlow } from '@/flow/exitFlow';
 import type { IdentityCardData } from '@/identity/card';
 import { IdentityCard } from '../home/IdentityCard';
 import { BadgeCheck } from '../icons';
 import { OnboardingStep } from '../OnboardingStep';
-import { Page } from '../Page';
 import { Details } from '../Section';
-import { Body, Button, Title } from '../ui';
+import { Body, Button, Screen } from '../ui';
 import { Illustration } from '../welcome/slides';
 
 export function CertificateResult({ card, photo, children }: {
@@ -16,18 +14,15 @@ export function CertificateResult({ card, photo, children }: {
   children: ReactNode;
 }) {
   return (
-    <Page className="gap-3 px-5 pb-5" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 20, paddingVertical: 24 }}
+    <Screen title="Saved to your wallet"
+      body={card.selfSigned
+        ? 'You signed this card on your phone. No outside service checked it.'
+        : 'The issuer checked the signature on your passport chip before issuing this card.'}
       footer={<Button size="lg" label="Done" onPress={exitFlow} />}>
-      <View className="gap-2">
-        <Title>Saved to your wallet</Title>
-        <Body tone="muted">{card.selfSigned
-          ? 'You signed this card on your phone. No outside service checked it.'
-          : 'The issuer checked the signature on your passport chip before issuing this card.'}</Body>
-      </View>
       <IdentityCard card={card} photo={photo} />
       <Details icon={BadgeCheck} title="Card details">{children}</Details>
       <Body tone="muted">Tap this card’s badge to see what was checked.</Body>
-    </Page>
+    </Screen>
   );
 }
 

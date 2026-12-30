@@ -44,7 +44,7 @@ export default function StartOver() {
         open={confirm}
         onClose={() => !checking && setConfirm(false)}
         title="Create a separate wallet?"
-        body="Your previous digital ID, certificates and accounts won’t transfer. Some accounts may be lost permanently."
+        body="Your old ID and cards won’t move to this wallet. If you used Assert to sign in to an app or website, you could lose access for good."
       >
         {error && (
           <Body tone="error">We can’t confirm this phone is empty. Check for an existing wallet before starting over.</Body>

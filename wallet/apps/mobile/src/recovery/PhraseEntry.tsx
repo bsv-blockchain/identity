@@ -230,7 +230,7 @@ export function PhraseEntry({ checkOnly, identityFile, onChangeFile }: { checkOn
       secondary={{ label: 'Open my wallet', onPress: home }}>
       {identityFile && <Body>Your file is checked. Review and add its records next.</Body>}
       <Body>1. Check your ID and certificates. Ask the issuer if anything is missing.</Body>
-      <Body>2. Try signing in to each account.</Body>
+      <Body>2. If you used Assert to sign in to an app or website, try signing in again.</Body>
       <Body>3. Check your 24 words in Settings. Practice contacts can’t restore your key.</Body>
     </OnboardingStep>
   );
